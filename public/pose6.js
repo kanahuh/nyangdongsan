@@ -19,6 +19,7 @@ const LOOKS={
   cheese:{n:'치즈태비',base:'#e3a05c',dark:'#a85f2a',light:'#f5d2a6',stripe:'#b8692e',white:'#f7efe4',eyes:'green'},
   mackerel:{n:'고등어',base:'#9a9ca3',dark:'#4f5159',light:'#c9cad0',stripe:'#55575f',white:'#f2f1ee',eyes:'green'},
   mackerelBlaze:{n:'고등어(콧등 흰 줄)',base:'#9a9ca3',dark:'#4f5159',light:'#c9cad0',stripe:'#55575f',white:'#f2f1ee',eyes:'green',blaze:1},
+  cheeseBlaze:{n:'치즈태비(콧등 흰 줄)',base:'#e3a05c',dark:'#a85f2a',light:'#f5d2a6',stripe:'#b8692e',white:'#f7efe4',eyes:'green',blaze:1},
   calico:{n:'삼색이',base:'#f2efe9',dark:'#c9c4bc',light:'#fbfaf7',patches:['#d98a46','#2f2d33'],eyes:'green'},
   cream:{n:'크림',base:'#ecd9bd',dark:'#c4a47e',light:'#f8eedf',eyes:'green'}
 };

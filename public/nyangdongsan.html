@@ -33,9 +33,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 .ntag .pl em{font-style:normal;font-size:11.5px;color:#ff8fae}
 .ntag .pl:before{content:'';position:absolute;left:50%;top:-9px;width:22px;height:6px;margin-left:-11px;border:2px solid #ffd76a;border-radius:50%;box-shadow:0 0 6px rgba(255,220,120,.8)}   /* 천사 고리 */
 .ntag .w{width:33px;height:24px;margin:0 -7px;position:relative;z-index:-1;animation:flapL 1s ease-in-out infinite;transform-origin:100% 60%}
-.ntag .w.r{transform:scaleX(-1);animation-name:flapR;transform-origin:0 60%}
+.ntag .w.r{animation-name:flapR;transform-origin:0 60%}   /* 오른쪽 날개: 그림 자체를 좌우로 뒤집어 둠, 날개 뿌리(왼쪽)를 축으로 펄럭 */
 @keyframes flapL{0%,100%{transform:rotate(8deg)}50%{transform:rotate(-14deg)}}
-@keyframes flapR{0%,100%{transform:scaleX(-1) rotate(8deg)}50%{transform:scaleX(-1) rotate(-14deg)}}
+@keyframes flapR{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(14deg)}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){.ntag .in,.ntag .w{animation:none}}
 .wigl{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s}.wigl.on{opacity:1}
@@ -284,7 +284,7 @@ const pawTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
 /* 아이 카드: 공용 공간에서 다른 보호자에게는 이름과 고양이별에 온 날만 보임 (04-prd D-2) */
 const starDay=d=>{const t=new Date(d),n=Math.max(1,Math.floor((Date.now()-t)/864e5));return `고양이별에 온 날 ${t.getFullYear()}.${t.getMonth()+1}.${t.getDate()} · 고양이별에서 지낸 지 ${n}일`};
-const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'mackerelBlaze',name:'곤지',date:starDay('2025-07-02')},{look:'grey',name:'쎄쎄',date:starDay('2023-11-20')},{look:'cream',name:'랄',date:starDay('2022-05-08')}];
+const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'grey',name:'곤지',date:starDay('2025-07-02')},{look:'cheeseBlaze',name:'쎄쎄',date:starDay('2023-11-20')},{look:'cream',name:'랄',date:starDay('2022-05-08')}];
 const POSES=['walkA','walkB','sit','loaf','curl'];
 const cats=[],paws=[];
 const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
@@ -300,12 +300,13 @@ async function makeCat(def,i){
   grp.rotation.order='YXZ';grp.userData.cat=cat;mesh.userData.cat=cat;
   cat.wig=Object.assign(document.createElement('div'),{className:'wigl',innerHTML:WIGSVG});document.body.appendChild(cat.wig);
   /* 이름표: 천사 날개 + 고리, 머리 위에 둥둥 */
-  cat.tag=Object.assign(document.createElement('div'),{className:'ntag',innerHTML:`<div class="in"><span class="w">${WING}</span><span class="pl"><b>${def.name}</b>${def.age?`<em>${def.age}살</em>`:''}</span><span class="w r">${WING}</span></div>`});document.body.appendChild(cat.tag);
+  cat.tag=Object.assign(document.createElement('div'),{className:'ntag',innerHTML:`<div class="in"><span class="w">${WING}</span><span class="pl"><b>${def.name}</b>${def.age?`<em>${def.age}살</em>`:''}</span><span class="w r">${WINGR}</span></div>`});document.body.appendChild(cat.tag);
   cat.purr=Object.assign(document.createElement('div'),{className:'purr',innerHTML:'<i>골골</i><i>골골</i>'});document.body.appendChild(cat.purr);
   cats.push(cat);pick(cat,true);
 }
 /* 천사 날개 (깃털 세 겹) */
 const WING=`<svg viewBox="0 0 44 32" width="100%" height="100%"><path d="M3 4.5 C2 2 4 1 6.5 1.4 C14 2.4 20 2.3 24.5 3.2 C30.5 5 36.5 13.5 40.2 19.8 C42.6 25 39.4 30.4 34 29.8 C31 31.6 26 31.2 25 28.2 C22 29.4 17.6 28 18 25 C14 25.6 10.8 23.2 12 20.4 C8 20.2 4.8 17.4 7 14.8 C3.6 12.6 2.2 8.6 3 4.5 Z" fill="#fff" stroke="#b8c8ee" stroke-width="1.5" stroke-linejoin="round"/><path d="M36.4 26.6 C32.6 27.4 30.8 23 33.4 21.3 C35.6 19.9 38 22.3 36.4 24 C35.3 25.1 33.9 23.9 34.7 22.9" fill="none" stroke="#b8c8ee" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+const WINGR=WING.replace('<path','<g transform="translate(44 0) scale(-1 1)"><path').replace('</svg>','</g></svg>');
 /* 씰룩 선 (자세 시안과 같은 모양, 오른쪽을 보는 냥이 기준) */
 const WIGSVG=(()=>{const arc=(cx,cy,r,a0,a1)=>{const p=a=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1)).join(' ');return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`};
   return `<svg viewBox="30 60 70 50" width="100%" height="100%" style="overflow:visible"><g fill="none" stroke="#3a3550" stroke-width="2.4" stroke-linecap="round"><path d="${arc(62,100,17,205,250)}"/><path d="${arc(62,100,23,210,245)}"/><path d="${arc(70,106,28,295,328)}"/><path d="${arc(70,106,34,300,323)}"/></g></svg>`})();
