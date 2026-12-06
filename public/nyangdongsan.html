@@ -8,13 +8,13 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'Gowun Dodum',system-ui,sans-serif;color:#2a3550;-webkit-font-smoothing:antialiased}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #grain{position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:soft-light}
-/* 나무 간판: 꽃 모양 나무판에 새긴 '냥동산' */
-#top{position:fixed;left:14px;top:12px;width:150px;height:150px;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(40,30,20,.35))}
+/* 나무 간판: '낭만 쉼터' 간판처럼 구름 모양 탄 나무판 + 노란 도톰한 글씨 */
+#top{position:fixed;left:12px;top:10px;width:228px;height:152px;pointer-events:none;filter:drop-shadow(0 6px 9px rgba(30,20,10,.4))}
 #top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
-#top svg{width:100%;height:100%;display:block}
-#top .tt{font-family:'Jua',sans-serif;fill:#ffd23c;stroke:#c9781e;stroke-width:1.6px;paint-order:stroke;filter:drop-shadow(0 1.6px 0 rgba(110,60,20,.55))}
-#top .sub{font-family:'Gowun Dodum',sans-serif;fill:#6e4222;font-size:9px;letter-spacing:.5px}
-@media (max-width:600px){#top{width:112px;height:112px;left:10px;top:10px}}
+#top svg{width:100%;height:100%;display:block;overflow:visible}
+#top .tt{font-family:'Jua',sans-serif;letter-spacing:1px}
+#top .sub{font-family:'Gowun Dodum',sans-serif;fill:#fff;font-size:11.5px;letter-spacing:.6px}
+@media (max-width:600px){#top{width:168px;height:112px;left:8px;top:8px}}
 #hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(255,255,255,.82);backdrop-filter:blur(6px);
   border-radius:99px;padding:9px 16px;font-size:12.5px;color:#4a4f66;box-shadow:0 4px 16px rgba(40,60,90,.15);white-space:nowrap;transition:opacity .6s}
 #load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
@@ -52,20 +52,32 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 <canvas id="c"></canvas>
 <canvas id="grain"></canvas>
 <div id="top"><h1>냥동산</h1></div>
-<script>/* 꽃 모양(가장자리가 둥글게 물결치는) 나무판을 그림 */
-(()=>{const P=(R,a,N=10,n=240)=>{let d='';for(let i=0;i<n;i++){const t=2*Math.PI*i/n,r=R+a*Math.pow(Math.abs(Math.sin(N*t/2)),.55);d+=(i?'L':'M')+(80+r*Math.sin(t)).toFixed(1)+' '+(80-r*Math.cos(t)).toFixed(1)}return d+'Z'};
- const o=P(66,10),n=P(61.5,9.3);
- document.getElementById('top').insertAdjacentHTML('beforeend',`<svg viewBox="0 0 160 160" aria-hidden="true"><defs>
- <filter id="wood" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.005 0.14" numOctaves="3" seed="7"/>
- <feColorMatrix type="matrix" values="0 0 0 0 .55  0 0 0 0 .34  0 0 0 0 .18  0 0 0 -1.8 1.15"/><feComposite in2="SourceGraphic" operator="in"/></filter>
- <radialGradient id="wl" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a4a22" stop-opacity=".18"/></radialGradient></defs>
- <path d="${o}" fill="#9a6a42"/><path d="${n}" fill="#d9a873"/><path d="${n}" fill="#000" filter="url(#wood)"/><path d="${n}" fill="url(#wl)"/>
- <g fill="none" stroke-width="3.2" stroke-linecap="round"><path d="M33 62a17 17 0 0 1 34 0" stroke="#ff7f98"/><path d="M37 62a13 13 0 0 1 26 0" stroke="#ffd23c"/><path d="M41 62a9 9 0 0 1 18 0" stroke="#6fbbec"/></g>
- <g transform="translate(118 58)"><g fill="#ff8a3d">${[0,72,144,216,288].map(r=>`<ellipse cx="0" cy="-4" rx="2.6" ry="4" transform="rotate(${r})"/>`).join('')}</g><circle r="2.2" fill="#ffe27a"/></g>
- <g transform="translate(44 116) scale(.8)"><g fill="#ffe14d">${[0,72,144,216,288].map(r=>`<ellipse cx="0" cy="-4" rx="2.6" ry="4" transform="rotate(${r})"/>`).join('')}</g><circle r="2.2" fill="#ff9a3d"/></g>
- <g transform="translate(116 112) scale(.7)"><g fill="#6fb7f0">${[0,72,144,216,288].map(r=>`<ellipse cx="0" cy="-4" rx="2.6" ry="4" transform="rotate(${r})"/>`).join('')}</g><circle r="2.2" fill="#fff3b0"/></g>
- <text class="tt" x="80" y="95" text-anchor="middle" font-size="34">냥동산</text>
- <text class="sub" x="80" y="114" text-anchor="middle">고양이별 근황</text></svg>`)})();</script>
+<script>/* 구름 모양(가장자리가 울퉁불퉁 둥근) 탄 나무 간판을 그림 */
+(()=>{const S=(rx,ry,n=260)=>{let d='';for(let i=0;i<n;i++){const t=2*Math.PI*i/n,
+   b=Math.pow(Math.abs(Math.sin(6.5*t+.4)),.5)*5.5+Math.sin(2*t+1)*2.5+Math.sin(3*t)*1.5,
+   x=120+(rx+b)*Math.cos(t),y=80+(ry+b*.8)*Math.sin(t);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}return d+'Z'};
+ const o=S(104,62),n=S(97,55.5);
+ const grain=()=>{let g='',sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+   for(let y=18;y<146;y+=2.2+rnd()*2.6){let d='M8 '+y.toFixed(1);const ph=rnd()*6,am=.6+rnd()*1.8,fr=.02+rnd()*.03;
+     for(let x=8;x<=236;x+=6)d+=' L'+x+' '+(y+Math.sin(x*fr+ph)*am+Math.sin(x*.11+ph*2)*.4).toFixed(1);
+     const lt=rnd()<.55;g+=`<path d="${d}" stroke="${lt?'#7a5640':'#140a06'}" stroke-width="${(.5+rnd()*1.3).toFixed(2)}" opacity="${(lt?.25+rnd()*.35:.3+rnd()*.4).toFixed(2)}"/>`}
+   g+='<ellipse cx="170" cy="44" rx="9" ry="3.4" stroke="#7a5640" stroke-width=".9" opacity=".45"/><ellipse cx="170" cy="44" rx="4.5" ry="1.6" stroke="#7a5640" stroke-width=".8" opacity=".4"/>';return g};
+ const fl=(x,y,k,c,cc)=>`<g transform="translate(${x} ${y}) scale(${k})"><g fill="${c}">${[0,72,144,216,288].map(r=>`<ellipse cx="0" cy="-4.4" rx="3" ry="4.4" transform="rotate(${r})"/>`).join('')}</g><circle r="2.4" fill="${cc}"/></g>`;
+ const word=(dy,fill,extra='')=>`<text class="tt" x="126" y="${90+dy}" text-anchor="middle" font-size="42" fill="${fill}" ${extra}>냥동산</text>`;
+ document.getElementById('top').insertAdjacentHTML('beforeend',`<svg viewBox="0 0 240 160" aria-hidden="true"><defs>
+ <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.003 0.16" numOctaves="4" seed="11"/>
+  <feColorMatrix type="matrix" values="0 0 0 0 .6  0 0 0 0 .4  0 0 0 0 .28  4.2 0 0 0 -1.75"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+ <radialGradient id="sh" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>
+ <path d="${o}" fill="#5e2f1e"/><path d="${o}" fill="none" stroke="#3a1a10" stroke-width="1.2"/>
+ <path d="${n}" fill="#35211a"/><clipPath id="bd"><path d="${n}"/></clipPath><g clip-path="url(#bd)" fill="none" stroke-linecap="round">${grain()}</g><path d="${n}" fill="url(#sh)"/>
+ <path d="${n}" fill="none" stroke="#1a0e08" stroke-width="1.4" opacity=".7"/>
+ <g fill="none" stroke-width="3.2" transform="translate(30 66)"><path d="M0 0a17 17 0 0 1 34 0" stroke="#ff5d73"/><path d="M3.4 0a13.6 13.6 0 0 1 27.2 0" stroke="#ff9f2e"/><path d="M6.8 0a10.2 10.2 0 0 1 20.4 0" stroke="#ffd51c"/><path d="M10.2 0a6.8 6.8 0 0 1 13.6 0" stroke="#3fa4ff"/></g>
+ ${fl(196,52,1.05,'#a6d93a','#e8f7a0')}${fl(214,66,.95,'#ff5f3a','#ffd0a0')}${fl(36,108,1,'#ffd51c','#ff9f2e')}${fl(50,120,.9,'#3fa4ff','#d8ecff')}
+ <ellipse cx="164" cy="108" rx="5" ry="2.6" fill="#a6d93a" transform="rotate(-20 164 108)"/><ellipse cx="178" cy="100" rx="4.4" ry="2.3" fill="#c3e46a" transform="rotate(-35 178 100)"/>
+ <path d="M168 120c10-9 28-12 46-6c-6 6-22 9-46 6z" fill="#2f9a3a"/><path d="M176 118c8-5 22-7 34-4" fill="none" stroke="#7dcf4a" stroke-width="2" stroke-linecap="round"/>
+ <path d="M196 113v-9" stroke="#5a3a1e" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="192.5" cy="104" rx="3.6" ry="2" fill="#7dcf4a" transform="rotate(25 192.5 104)"/><ellipse cx="199.5" cy="102.5" rx="3.6" ry="2" fill="#a6d93a" transform="rotate(-30 199.5 102.5)"/>
+ ${word(4.5,'#1a0e08','opacity=".6"')}${word(3,'#c98a0c')}${word(0,'#ffd51c')}
+ <text class="sub" x="120" y="122" text-anchor="middle">고양이별 근황</text></svg>`)})();</script>
 <div id="load">냥이들 그리는 중…</div>
 <div id="hint">끌어서 둘러보기 · 두 손가락(오른쪽 버튼)으로 옆으로 옮기기 · 냥이를 눌러보세요</div>
 <div id="card"><b id="cn"></b><span id="cd"></span><button onclick="document.getElementById('card').classList.remove('on')">닫기</button></div>
