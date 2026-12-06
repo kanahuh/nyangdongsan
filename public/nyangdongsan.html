@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>냥동산 3D 시안</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Gaegu:wght@400;700&family=Jua&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'Gowun Dodum',system-ui,sans-serif;color:#2a3550;-webkit-font-smoothing:antialiased}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#grain{position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:soft-light}
+#top{position:fixed;left:16px;top:14px;color:#fff;text-shadow:0 1px 8px rgba(30,50,90,.35);pointer-events:none}
+#top h1{font-family:'Gaegu',cursive;font-size:30px;margin:0;line-height:1}
+#top p{margin:4px 0 0;font-size:12.5px;opacity:.95}
+#hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(255,255,255,.82);backdrop-filter:blur(6px);
+  border-radius:99px;padding:9px 16px;font-size:12.5px;color:#4a4f66;box-shadow:0 4px 16px rgba(40,60,90,.15);white-space:nowrap;transition:opacity .6s}
+#load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
+#card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);opacity:0;pointer-events:none;background:#fffaf2;border-radius:22px;
+  padding:18px 22px 16px;box-shadow:0 14px 40px rgba(40,50,80,.25);text-align:center;transition:.25s;min-width:200px}
+#card.on{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+#card b{font-family:'Gaegu',cursive;font-size:26px;display:block}
+/* 고롱고롱: 식빵·웅크려 자기·그루밍 중에 머리 위로 살랑 */
+.purr{position:fixed;left:0;top:0;pointer-events:none;font-family:'Jua',sans-serif;color:#fff;letter-spacing:.5px;white-space:nowrap;
+  text-shadow:0 1px 5px rgba(50,60,100,.5);opacity:0;transition:opacity .9s;will-change:transform}
+.purr.on{opacity:.95}
+.purr i{display:inline-block;font-style:normal;animation:purr 2.6s ease-in-out infinite}
+.purr i:nth-child(2){animation-delay:-.35s}
+@keyframes purr{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-5px) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.purr i{animation:none}}
+.ntag{position:fixed;left:0;top:0;pointer-events:none;will-change:transform}
+.ntag .in{display:flex;align-items:center;animation:bob 2.8s ease-in-out infinite;transform-origin:50% 100%}
+.ntag .pl{position:relative;display:flex;align-items:baseline;gap:4px;background:linear-gradient(#fffdf8,#fff3f6);border:2px solid #ffc9d9;border-radius:99px;
+  padding:3px 11px 4px;font-family:'Jua',sans-serif;color:#5b4a72;font-size:15px;line-height:1;white-space:nowrap;box-shadow:0 3px 10px rgba(255,150,180,.28),inset 0 -2px 0 rgba(255,200,215,.5)}
+.ntag .pl em{font-style:normal;font-size:11.5px;color:#ff8fae}
+.ntag .pl:before{content:'';position:absolute;left:50%;top:-9px;width:22px;height:6px;margin-left:-11px;border:2px solid #ffd76a;border-radius:50%;box-shadow:0 0 6px rgba(255,220,120,.8)}   /* 천사 고리 */
+.ntag .w{width:33px;height:24px;margin:0 -7px;position:relative;z-index:-1;animation:flapL 1s ease-in-out infinite;transform-origin:100% 60%}
+.ntag .w.r{transform:scaleX(-1);animation-name:flapR;transform-origin:0 60%}
+@keyframes flapL{0%,100%{transform:rotate(8deg)}50%{transform:rotate(-14deg)}}
+@keyframes flapR{0%,100%{transform:scaleX(-1) rotate(8deg)}50%{transform:scaleX(-1) rotate(-14deg)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.ntag .in,.ntag .w{animation:none}}
+.wigl{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s}.wigl.on{opacity:1}
+#card span{font-size:13px;color:#7b7466;display:block;margin-top:4px}
+#card button{margin-top:12px;border:0;border-radius:99px;padding:7px 16px;background:#3a3550;color:#fff;font-family:inherit;cursor:pointer}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="grain"></canvas>
+<div id="top"><h1>냥동산</h1><p>3D 시안 · 고양이별 근황 · 다른 고양이들과 아프지 않고 행복하게</p></div>
+<div id="load">냥이들 그리는 중…</div>
+<div id="hint">끌어서 둘러보기 · 두 손가락(오른쪽 버튼)으로 옆으로 옮기기 · 냥이를 눌러보세요</div>
+<div id="card"><b id="cn"></b><span id="cd"></span><button onclick="document.getElementById('card').classList.remove('on')">닫기</button></div>
+<script src="pose5.js"></script><script src="pose6.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ---------- 기본 ---------- */
+const cv=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+/* E. 자동 화질: 처음엔 기기 해상도(최대 2배, 폰은 1.5배)로 시작하고, 버벅이면 한 단계씩 낮춤 */
+const PR_TOP=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:2);
+const PR_STEPS=[PR_TOP,1.5,1.25,1,.85].filter((v,i,a)=>v<=PR_TOP&&a.indexOf(v)===i);let prIdx=0;
+renderer.setPixelRatio(PR_STEPS[0]);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=false;   /* D. 그림자는 땅에 미리 그려 넣음 (아래 '땅 그림자') */
+const scene=new THREE.Scene();
+const HORIZON=new THREE.Color('#d6ecf6');
+scene.fog=new THREE.Fog(HORIZON,28,130);
+const camera=new THREE.PerspectiveCamera(40,1,.1,600);
+camera.position.set(0,3.6,16);
+const controls=new OrbitControls(camera,cv);
+controls.target.set(0,1.6,-2);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
+controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.48;
+controls.minAzimuthAngle=-.75;controls.maxAzimuthAngle=.75;controls.rotateSpeed=.55;controls.zoomSpeed=.6;
+controls.autoRotate=!matchMedia('(prefers-reduced-motion: reduce)').matches;controls.autoRotateSpeed=.35;
+let lastTouch=0;controls.addEventListener('start',()=>{lastTouch=performance.now();document.getElementById('hint').style.opacity=0});
+
+/* 시드 난수 */
+let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const rr=(a,b)=>a+R()*(b-a);
+/* 부드러운 노이즈 */
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,y)=>vnoise(x,y)*.6+vnoise(x*2.1,y*2.1)*.28+vnoise(x*4.3,y*4.3)*.12;
+
+/* ---------- 하늘 ---------- */
+/* B. 물감 하늘은 처음에 한 번만 그려 두고(2048×1024), 매 화면에서는 그 그림을 붙이고 종이 결만 얹음 */
+const skyRT=new THREE.WebGLRenderTarget(2048,1024,{depthBuffer:false});
+{const bake=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({depthTest:false,depthWrite:false,
+  uniforms:{top:{value:new THREE.Color('#3f7fd8')},mid:{value:new THREE.Color('#8fc0ef')},bot:{value:HORIZON},sunDir:{value:new THREE.Vector3(-.55,.62,-.56).normalize()}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:`uniform vec3 top,mid,bot,sunDir;varying vec2 vUv;
+   float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),u.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),u.x),u.y);}
+   float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+   void main(){float ph=vUv.x*6.2831853,th=(1.-vUv.y)*3.1415927;vec3 d=vec3(-cos(ph)*sin(th),cos(th),sin(ph)*sin(th));float h=d.y;
+    vec3 c=h>0.18?mix(mid,top,smoothstep(.18,.75,h)):mix(bot,mid,smoothstep(-.02,.18,h));
+    vec2 uv=vec2(atan(-d.x,-d.z)*3.2,h*7.);
+    float m=fbm(uv*1.1),m2=fbm(uv*3.6+7.3);
+    c=mix(c,min(c*1.1+vec3(.05,.06,.07),vec3(1.)),smoothstep(.48,.78,m)*.55);      /* 물감 번진 밝은 얼룩 */
+    c=mix(c,c*vec3(.9,.92,.97),smoothstep(.58,.86,m2)*.35);                          /* 색이 고인 곳 */
+    float w=fbm(vec2(uv.x*.55+h*2.,uv.y*2.6));                                       /* 새털구름 결 */
+    c=mix(c,vec3(.99,.99,1.),smoothstep(.62,.92,w)*smoothstep(.12,.45,h)*.42);
+    float s=max(dot(d,sunDir),0.);c+=vec3(1.,.9,.7)*pow(s,6.)*.28+vec3(1.,.96,.86)*pow(s,40.)*.35;   /* 해 쪽 빛무리 */
+    c=mix(c,vec3(.99,.94,.86),smoothstep(.14,-.02,h)*.38);                          /* 지평선 크림빛 */
+    gl_FragColor=vec4(c,1.);}`}));
+  const oc=new THREE.OrthographicCamera();renderer.setRenderTarget(skyRT);renderer.render(bake,oc);renderer.setRenderTarget(null);bake.geometry.dispose();bake.material.dispose()}
+const sky=new THREE.Mesh(new THREE.SphereGeometry(400,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,fog:false,depthWrite:false,
+  uniforms:{map:{value:skyRT.texture}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform sampler2D map;varying vec2 vUv;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   void main(){vec3 c=texture2D(map,vUv).rgb;c+=(hs(gl_FragCoord.xy*.71)-.5)*.03;gl_FragColor=vec4(c,1.);}`}));   /* 종이 결 */
+scene.add(sky);
+/* 해 */
+function radialTex(stops,size=256){const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');
+  const g=x.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);stops.forEach(([o,col])=>g.addColorStop(o,col));x.fillStyle=g;x.fillRect(0,0,size,size);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+const SUNDIR=new THREE.Vector3(-.55,.62,-.56).normalize();
+const sun=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTex([[0,'rgba(255,253,235,1)'],[.28,'rgba(255,246,205,1)'],[.34,'rgba(255,240,200,.45)'],[1,'rgba(255,240,200,0)']]),fog:false,depthWrite:false}));
+sun.position.copy(SUNDIR).multiplyScalar(300);sun.scale.set(70,70,1);scene.add(sun);
+
+/* ---------- 빛 ---------- */
+scene.add(new THREE.HemisphereLight('#d6ebff','#7fae4f',1.05));
+const dl=new THREE.DirectionalLight('#fff3dc',1.9);dl.position.copy(SUNDIR).multiplyScalar(40);
+scene.add(dl);
+
+/* ---------- 땅 ---------- */
+const grainTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,256,256);
+  for(let i=0;i<9000;i++){const v=200+R()*55|0;x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(R()*256,R()*256,1+R()*1.5,1+R()*2.5)}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(40,40);t.colorSpace=THREE.SRGBColorSpace;return t})();
+const groundH=(x,z)=>{const d=Math.hypot(x,z*1.15);const rise=Math.max(0,d-14);return (fbm(x*.05,z*.05)-.5)*.5+Math.min(2.2,Math.pow(rise,1.15)*.025)*(.6+fbm(x*.03+3,z*.03))};
+{const g=new THREE.PlaneGeometry(220,220,160,160);g.rotateX(-Math.PI/2);const p=g.attributes.position,col=[];
+  const C1=new THREE.Color('#b4e07a'),C2=new THREE.Color('#8fcb5c'),C3=new THREE.Color('#dff0a0'),tmp=new THREE.Color();
+  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,groundH(x,z));
+    const n=fbm(x*.08+10,z*.08);tmp.copy(C2).lerp(C1,n);tmp.lerp(C3,Math.max(0,fbm(x*.03,z*.03)-.55)*1.6);col.push(tmp.r,tmp.g,tmp.b)}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,map:grainTex}));scene.add(m)}
+/* 먼 언덕·산 */
+const HILLS=[];
+function hill(x,z,sx,sy,sz,color){const g=new THREE.SphereGeometry(1,48,24);const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<0)p.setY(i,y*.2);else p.setY(i,y*(1+(fbm(p.getX(i)*2+x,p.getZ(i)*2)-.5)*.25))}
+  g.computeVertexNormals();const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color}));m.position.set(x,0,z);m.scale.set(sx,sy,sz);scene.add(m);HILLS.push(m);return m}
+hill(-60,-95,55,16,20,'#7fb7c9');hill(30,-110,70,22,22,'#86b5d6');hill(90,-90,45,14,18,'#7fb9bd');   /* 푸른 먼 산 */
+hill(-38,-62,34,8,14,'#7fbf63');hill(24,-58,40,7,14,'#8cc96a');hill(62,-50,24,6,12,'#79b95c');hill(-80,-45,30,7,14,'#86c46a');
+
+/* ---------- D. 땅 그림자: 실시간 계산 대신 번진 그림자를 땅에 그려 둠 ---------- */
+const gShadowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(44,78,26,1)');g.addColorStop(.5,'rgba(44,78,26,.92)');g.addColorStop(.78,'rgba(44,78,26,.45)');g.addColorStop(1,'rgba(44,78,26,0)');
+  x.fillStyle=g;x.fillRect(0,0,128,128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+function groundShadow(x,z,len,wid,ang,op){const g=new THREE.PlaneGeometry(1,1,6,6);g.rotateX(-Math.PI/2);
+  const p=g.attributes.position,ca=Math.cos(ang),sa=Math.sin(ang);
+  for(let i=0;i<p.count;i++){const u=p.getX(i)*len,v=p.getZ(i)*wid;const wx=x+u*ca-v*sa,wz=z+u*sa+v*ca;p.setXYZ(i,wx,groundH(wx,wz)+.03,wz)}
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:gShadowTex,transparent:true,opacity:op,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  m.renderOrder=-1;scene.add(m);return m}
+
+/* ---------- 무지개 ---------- */
+{const cols=['#ff7f98','#ffa95e','#ffe066','#7fd77f','#6fbbec','#a98be8'];
+  cols.forEach((c,i)=>{const t=new THREE.Mesh(new THREE.TorusGeometry(36-i*1.35,.68,8,160,Math.PI),
+    new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8,fog:false,depthWrite:false,toneMapped:false}));t.position.set(6,-3,-100);t.scale.setScalar(1.6);scene.add(t)})}
+
+/* ---------- 꽃밭 띠 ---------- */
+const flowerMat=new THREE.ShaderMaterial({fog:true,uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uH:{value:800}}]),
+  vertexShader:`attribute float aSize;attribute vec3 color;varying vec3 vC;uniform float uH;
+   #include <fog_pars_vertex>
+   void main(){vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
+    gl_PointSize=max(1.5,aSize*projectionMatrix[1][1]*uH*.5/-mvPosition.z);vC=color;
+    #include <fog_vertex>
+   }`,
+  fragmentShader:`varying vec3 vC;
+   #include <fog_pars_fragment>
+   void main(){vec2 p=gl_PointCoord*2.-1.;p.y=(p.y-.25)/.55;float r=dot(p,p);if(r>1.)discard;
+    vec3 c=vC*mix(1.18,.86,smoothstep(-1.,1.,p.y))*mix(1.,.9,r);   /* 위는 햇빛, 아래는 살짝 그늘 */
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+   }`});
+function flowers(n,area,colors,size,yOff=0){const pos=new Float32Array(n*3),col=new Float32Array(n*3),sz=new Float32Array(n),c=new THREE.Color();
+  for(let i=0;i<n;i++){const [x,z]=area();const s=rr(.7,1.3);pos.set([x,groundH(x,z)+size*.6+yOff,z],i*3);sz[i]=size*2.1*s;
+    c.set(colors[(R()*colors.length)|0]);col.set([c.r,c.g,c.b],i*3)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('aSize',new THREE.BufferAttribute(sz,1));
+  const pts=new THREE.Points(g,flowerMat);scene.add(pts);return pts}
+flowers(5200,()=>[rr(-60,60),rr(-21,-17.5)+Math.sin(R()*6)*.4],['#ff9dbb','#ffb3c9','#f77fa6','#ffd0de'],.22);
+flowers(4200,()=>[rr(-60,60),rr(-24.5,-21.5)],['#fffaf0','#fff2cf','#fde8f0'],.22);
+flowers(700,()=>{const a=R()*Math.PI*2,r=Math.sqrt(R())*15;return [Math.cos(a)*r,Math.sin(a)*r*.9]},['#ffffff','#fff3a6','#ffc8d8','#ffe1ef'],.06,.2);
+
+/* ---------- 풀잎 (바람에 살랑) ---------- */
+const clock=new THREE.Clock();const uTime={value:0};
+{const n=9000;const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute([-.022,0,0,.022,0,0,0,.3,0],3));geo.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0],3));
+  const mat=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+  mat.onBeforeCompile=sh=>{sh.uniforms.uTime=uTime;sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.05,.6);\n#include <opaque_fragment>');sh.vertexShader='uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+    `#include <begin_vertex>
+     vec4 ip=instanceMatrix*vec4(0.,0.,0.,1.);float k=position.y/.3;
+     transformed.x+=sin(uTime*1.7+ip.x*.55+ip.z*.35)*.09*k*k; transformed.z+=cos(uTime*1.3+ip.x*.3)*.05*k*k;`)};
+  const mesh=new THREE.InstancedMesh(geo,mat,n);const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),c=new THREE.Color();
+  const GC=['#8fcb5c','#a6d872','#c2e68c','#7dbb4e'];
+  for(let i=0;i<n;i++){const a=R()*Math.PI*2,r=Math.pow(R(),.6)*17;const x=Math.cos(a)*r,z=Math.sin(a)*r*.95;
+    e.set(rr(-.25,.25),R()*Math.PI,rr(-.25,.25));q.setFromEuler(e);const s=rr(.5,1.2);m.compose(new THREE.Vector3(x,groundH(x,z),z),q,new THREE.Vector3(s,s,s));
+    mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.set(GC[(R()*4)|0]))}
+  mesh.instanceColor.needsUpdate=true;scene.add(mesh)}
+
+/* ---------- 덤불 ---------- */
+const BUSHM=[];
+function bush(x,z,s){const grp=new THREE.Group();const cols=['#8fcf5e','#9fd86d','#7fc152'];
+  for(let k=0;k<4+(R()*3|0);k++){const g=new THREE.IcosahedronGeometry(1,3);const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){const v=new THREE.Vector3().fromBufferAttribute(p,i);const n=fbm(v.x*2.3+k,v.y*2.3+v.z*2.3);v.multiplyScalar(1+(n-.5)*.22);p.setXYZ(i,v.x,v.y,v.z)}
+    g.computeVertexNormals();const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:cols[k%3],emissive:'#2f5a1c',emissiveIntensity:.35}));
+    const r=rr(.7,1.15)*s;m.scale.set(r,r*rr(.95,1.2),r);m.position.set(rr(-.9,.9)*s,r*.85+rr(0,.5)*s,rr(-.6,.6)*s);grp.add(m);BUSHM.push(m)}
+  grp.position.set(x,groundH(x,z)-.1,z);scene.add(grp);
+  groundShadow(x+.55*s*2.1,z+.56*s*2.1,s*6.4,s*3.6,.79,.78)}   /* 해 반대쪽(오른쪽 앞)으로 길게 */
+[[-15,-12,1.9],[-12.5,-14,1.5],[14,-13,2],[17,-11,1.6],[3,-15.5,1.1],[-22,-6,1.7],[22,-5,1.8],[-8,-16,1],[9,-16.5,1.3]].forEach(a=>bush(...a));
+
+/* ---------- 구름 ---------- */
+const clouds=[];
+function cloud(x,y,z,s,sky=true){const grp=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#dfe9f7',emissiveIntensity:.35,fog:!sky});
+  for(let k=0;k<6;k++){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),mat);const r=rr(.7,1.25);m.scale.set(r*1.2,r*.85,r);m.position.set((k-2.5)*.9,rr(0,.5)*(k%2?1:.4),rr(-.4,.4));grp.add(m)}
+  const base=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),mat);base.scale.set(3.4,.6,1.2);base.position.y=-.2;grp.add(base);
+  grp.scale.setScalar(s);grp.position.set(x,y,z);scene.add(grp);return grp}
+clouds.push(cloud(-30,26,-70,3.2),cloud(18,30,-85,3.8),cloud(48,22,-60,2.6),cloud(-60,20,-55,2.4));
+/* 구름 방석 (초원 위) */
+const CUSH=[[-5.5,2.5],[6,4.5],[1,-4]].map(([x,z])=>({x,z,r:1.55,top:.72,slots:[null,null]}));
+[[-5.5,2.5],[6,4.5],[1,-4]].forEach(([x,z])=>{cloud(x,groundH(x,z)+.32,z,.42,false);groundShadow(x+.75,z+.75,4.2,2.1,.79,.62)});
+
+/* ---------- 새 7마리 (냥동산의 비둘기 그림, 날갯짓 4장) ---------- */
+const BIRDS=[];
+(async()=>{
+  const g=(d,f)=>`<path d="${d}" fill="${f}"/>`;
+  const svgFor=(a,sprig)=>`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="240" viewBox="-16 -26 140 112">
+    <defs>
+     <linearGradient id="wg" x1="0" y1="1" x2=".9" y2="0"><stop offset="0" stop-color="#f6efe0"/><stop offset=".42" stop-color="#f7ead0"/><stop offset=".62" stop-color="#f4cf3e"/><stop offset=".78" stop-color="#7fa6d8"/><stop offset="1" stop-color="#2a63de"/></linearGradient>
+     <linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f6efe0"/><stop offset=".45" stop-color="#f4cf3e"/><stop offset="1" stop-color="#2f6be0"/></linearGradient>
+     <linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f6b3a"/><stop offset=".7" stop-color="#3f9a45"/><stop offset="1" stop-color="#f0df3a"/></linearGradient>
+     <filter id="st" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="2.4" numOctaves="1" seed="3"/><feColorMatrix values="0 0 0 0 .25  0 0 0 0 .22  0 0 0 0 .3  0 0 0 -2.2 1.25"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in="SourceGraphic" mode="multiply"/></filter>
+    </defs>
+    <g filter="url(#st)">
+    <g transform="rotate(${a*.8} 62 45)"><path d="M64 47 C76 36, 94 31, 115 31 C122 31, 123 37, 117 40 C105 46, 92 51, 78 54 Z" fill="url(#wg)" opacity=".92"/></g>
+    <path d="M78 46 L113 38 C117 38, 118 42, 116 45 L108 62 C106 65, 101 64, 99 61 Z" fill="url(#tg)"/>
+    <path d="M20 50 C23 41, 35 37, 49 38 C66 40, 82 45, 100 46 C106 47, 106 53, 100 55 C82 61, 58 63, 39 60 C28 59, 20 56, 20 50 Z" fill="#f6efe0"/>
+    <path d="M20.6 48.6 L11 51.2 L21 53.6 Z" fill="#f2b630"/><circle cx="30" cy="47.4" r="2.7" fill="#15161f"/>
+    ${sprig?`<g transform="translate(13 51) scale(.85)"><path d="M0 0 C-14 -8, -14 -30, 4 -40 C8 -42, 10 -39, 7 -36 C-4 -28, -6 -12, 2 -2 Z" fill="url(#lg)"/><path d="M0 0 C-4 -10, 2 -20, 14 -22 C17 -22, 17 -19, 14 -17 C6 -14, 3 -8, 2 -1 Z" fill="url(#lg)"/><path d="M0 0 C-8 8, -6 22, 4 30 C6 32, 9 30, 7 27 C1 20, 0 10, 3 2 Z" fill="url(#lg)"/></g>`:''}
+    <g transform="rotate(${a} 58 46)"><path d="M40 47 C46 28, 64 9, 96 2 C107 0, 112 7, 106 14 C95 28, 87 41, 79 50 Z" fill="url(#wg)"/></g>
+    </g></svg>`;
+  const mk=async sprig=>{const fr=[];for(const a of [0,28,62,28]){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svgFor(a,sprig));await img.decode();
+    const cv=document.createElement('canvas');cv.width=300;cv.height=240;cv.getContext('2d').drawImage(img,0,0);
+    const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;fr.push(t)}return fr};
+  const plain=await mk(false),withLeaf=await mk(true);
+  for(let i=0;i<7;i++){const frames=i<2?withLeaf:plain;const m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.68),new THREE.MeshBasicMaterial({map:frames[0],transparent:true,alphaTest:.3,side:THREE.DoubleSide,fog:true,toneMapped:false}));
+    scene.add(m);BIRDS.push({m,frames,cx:rr(-8,8),cz:rr(-14,2),rx:rr(9,20),rz:rr(5,10),h:rr(4.5,9),sp:rr(.12,.22)*(R()<.5?-1:1),ph:R()*6.28,fl:rr(9,13),s:rr(.8,1.15),dir:1,px:0})}
+})();
+function updateBirds(t){for(const b of BIRDS){const a=b.ph+t*b.sp;
+  const x=b.cx+Math.cos(a)*b.rx,z=b.cz+Math.sin(a)*b.rz,y=b.h+Math.sin(t*.9+b.ph)*.6;
+  const dx=-Math.sin(a)*b.rx*b.sp,dz=Math.cos(a)*b.rz*b.sp;const sd=dx*right.x+dz*right.z;if(Math.abs(sd)>.01)b.dir=sd>0?-1:1;   /* 그림은 왼쪽을 봄 */
+  b.m.position.set(x,y,z);b.m.lookAt(camera.position);b.m.scale.set(b.dir*b.s,b.s,1);
+  b.m.material.map=b.frames[Math.floor(t*b.fl+b.ph*3)%4]}}
+
+/* ---------- 하얀 나비 (운영본 냥동산의 나비 그림 그대로, 날갯짓) ---------- */
+const BFLY=[];
+(async()=>{const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="88" height="80" viewBox="0 0 44 40"><g stroke="rgba(150,160,190,.55)" stroke-width=".7">
+  <ellipse cx="14" cy="14" rx="12" ry="10" fill="#ffffff" opacity=".95"/><ellipse cx="30" cy="14" rx="12" ry="10" fill="#ffffff" opacity=".95"/>
+  <ellipse cx="16" cy="28" rx="8" ry="7" fill="#ffffff" opacity=".8"/><ellipse cx="28" cy="28" rx="8" ry="7" fill="#ffffff" opacity=".8"/></g>
+  <rect x="21" y="8" width="2.4" height="24" rx="1.2" fill="#3a4566"/></svg>`;
+  const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
+  const cv=document.createElement('canvas');cv.width=88;cv.height=80;cv.getContext('2d').drawImage(img,0,0);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const bg=new THREE.PlaneGeometry(.56,.5),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,side:THREE.DoubleSide,toneMapped:false});
+  const N=16;for(let i=0;i<N;i++){const m=new THREE.Mesh(bg,bm),a=i*2.399,r=2+((i*37)%11)*.85,k=.75+((i*53)%7)*.07;m.scale.y=k;   /* 황금각으로 동산 곳곳에 흩어 놓기 */
+    scene.add(m);BFLY.push({m,k,cx:Math.cos(a)*r,cz:Math.sin(a)*r*.8-1.5,ph:i*1.37+.7,sp:.7+((i*29)%9)*.07,flee:0,x:0,y:1,z:0})}})();
+function updateBflies(t,dt){for(const b of BFLY){b.flee=Math.max(0,b.flee-dt*.35);
+  b.x=b.cx+Math.sin(t*.29*b.sp+b.ph)*3.2+Math.sin(t*.83+b.ph*2)*1.1;b.z=b.cz+Math.cos(t*.21*b.sp+b.ph)*2.4+Math.sin(t*.67+b.ph)*.8;
+  b.y=groundH(b.x,b.z)+.95+Math.sin(t*1.6+b.ph)*.35+Math.sin(t*3.3+b.ph)*.12+b.flee*2.2;   /* 놀라면 높이 날아오름 */
+  b.m.position.set(b.x,b.y,b.z);b.m.quaternion.copy(camera.quaternion);b.m.scale.x=b.k*(.4+.6*Math.abs(Math.sin(t*(11+b.sp*3)+b.ph)))}}   /* 날갯짓 */
+
+/* ---------- 고양이 ---------- */
+const loader=new THREE.TextureLoader();
+const shadowTex=radialTex([[0,'rgba(30,50,20,.55)'],[.6,'rgba(30,50,20,.25)'],[1,'rgba(30,50,20,0)']],128);
+const pawTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(60,95,40,.55)';
+  x.beginPath();x.ellipse(32,40,11,9,0,0,7);x.fill();[[18,24],[28,17],[38,17],[47,24]].forEach(([a,b])=>{x.beginPath();x.ellipse(a,b,4.2,5.2,0,0,7);x.fill()});
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+/* 아이 카드: 공용 공간에서 다른 보호자에게는 이름과 고양이별에 온 날만 보임 (04-prd D-2) */
+const starDay=d=>{const t=new Date(d),n=Math.max(1,Math.floor((Date.now()-t)/864e5));return `고양이별에 온 날 ${t.getFullYear()}.${t.getMonth()+1}.${t.getDate()} · 고양이별에서 지낸 지 ${n}일`};
+const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'mackerelBlaze',name:'곤지',date:starDay('2025-07-02')},{look:'grey',name:'쎄쎄',date:starDay('2023-11-20')},{look:'cream',name:'랄',date:starDay('2022-05-08')}];
+const POSES=['walkA','walkB','sit','loaf','curl'];
+const cats=[],paws=[];
+const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
+async function makeCat(def,i){
+  const tex={};
+  for(const p of POSES){const url=await NyangFur.render(p,def.look);const t=await loader.loadAsync(url);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;tex[p]=t}
+  const mat=new THREE.MeshBasicMaterial({map:tex.sit,transparent:true,alphaTest:.3,depthWrite:true,side:THREE.DoubleSide});
+  const geo=new THREE.PlaneGeometry(CW,CH);geo.translate(0,CH/2-CH*(14/160),0);   /* 발바닥이 땅에 닿게 */
+  const mesh=new THREE.Mesh(geo,mat);
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;
+  const grp=new THREE.Group();grp.add(mesh);scene.add(grp);scene.add(sh);
+  const a=i*1.57+.9,cat={def,tex,mesh,grp,sh,x:Math.cos(a)*4,z:Math.sin(a)*3,y:0,tx:0,tz:0,state:'idle',pose:'sit',t:rr(1,4),dir:1,step:0,pawT:0,pawSide:0,walkT:0,lift:0,cd:10};
+  grp.rotation.order='YXZ';grp.userData.cat=cat;mesh.userData.cat=cat;
+  cat.wig=Object.assign(document.createElement('div'),{className:'wigl',innerHTML:WIGSVG});document.body.appendChild(cat.wig);
+  /* 이름표: 천사 날개 + 고리, 머리 위에 둥둥 */
+  cat.tag=Object.assign(document.createElement('div'),{className:'ntag',innerHTML:`<div class="in"><span class="w">${WING}</span><span class="pl"><b>${def.name}</b>${def.age?`<em>${def.age}살</em>`:''}</span><span class="w r">${WING}</span></div>`});document.body.appendChild(cat.tag);
+  cat.purr=Object.assign(document.createElement('div'),{className:'purr',innerHTML:'<i>골골</i><i>골골</i>'});document.body.appendChild(cat.purr);
+  cats.push(cat);pick(cat,true);
+}
+/* 천사 날개 (깃털 세 겹) */
+const WING=`<svg viewBox="0 0 44 32" width="100%" height="100%"><path d="M3 4.5 C2 2 4 1 6.5 1.4 C14 2.4 20 2.3 24.5 3.2 C30.5 5 36.5 13.5 40.2 19.8 C42.6 25 39.4 30.4 34 29.8 C31 31.6 26 31.2 25 28.2 C22 29.4 17.6 28 18 25 C14 25.6 10.8 23.2 12 20.4 C8 20.2 4.8 17.4 7 14.8 C3.6 12.6 2.2 8.6 3 4.5 Z" fill="#fff" stroke="#b8c8ee" stroke-width="1.5" stroke-linejoin="round"/><path d="M36.4 26.6 C32.6 27.4 30.8 23 33.4 21.3 C35.6 19.9 38 22.3 36.4 24 C35.3 25.1 33.9 23.9 34.7 22.9" fill="none" stroke="#b8c8ee" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+/* 씰룩 선 (자세 시안과 같은 모양, 오른쪽을 보는 냥이 기준) */
+const WIGSVG=(()=>{const arc=(cx,cy,r,a0,a1)=>{const p=a=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1)).join(' ');return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`};
+  return `<svg viewBox="30 60 70 50" width="100%" height="100%" style="overflow:visible"><g fill="none" stroke="#3a3550" stroke-width="2.4" stroke-linecap="round"><path d="${arc(62,100,17,205,250)}"/><path d="${arc(62,100,23,210,245)}"/><path d="${arc(70,106,28,295,328)}"/><path d="${arc(70,106,34,300,323)}"/></g></svg>`})();
+/* 구름 방석을 가로지르지 않는 길인지 */
+function clearPath(x0,z0,x1,z1,skip){return CUSH.every((k,i)=>{if(i===skip)return true;const dx=x1-x0,dz=z1-z0,l2=dx*dx+dz*dz||1;
+  let u=((k.x-x0)*dx+(k.z-z0)*dz)/l2;u=Math.max(0,Math.min(1,u));return Math.hypot(x0+dx*u-k.x,z0+dz*u-k.z)>k.r+.45})}
+/* 방석 자리: 0=왼쪽(오른쪽을 봄), 1=오른쪽(왼쪽을 봄). 자리는 고정이라 자는 동안 미끄러지지 않음. 둘이면 머리 맞대기 */
+const SLOT_X=.62;
+const slotPos=(k,slot)=>[k.x+(slot?SLOT_X:-SLOT_X),k.z];
+/* 방석 가장자리(바깥): 여기서부터 방석 위 자리까지 천천히 걸어 올라감 */
+function edgePos(k,fx,fz){const dx=fx-k.x,dz=fz-k.z,l=Math.hypot(dx,dz)||1;return [k.x+dx/l*(k.r+.5),k.z+dz/l*(k.r+.5)]}
+/* 걸어갈 자리: 방석과 다른 냥이(지금 자리·가는 자리)에서 떨어진 곳 */
+function freeSpot(x,z,c){return CUSH.every(q=>Math.hypot(x-q.x,z-q.z)>q.r+.6)&&cats.every(o=>o===c||(Math.hypot(x-o.x,z-o.z)>2.4&&(o.state!=='walk'||Math.hypot(x-o.tx,z-o.tz)>2.4)))}
+function setPose(c,p){c.pose=p;c.mesh.material.map=c.tex[p]}
+function startHop(c,tx,tz,then){const sd=tmpV.set(tx-c.x,0,tz-c.z).dot(right);if(Math.abs(sd)>.05)c.dir=sd>0?1:-1;
+  c.state='hop';c.hop={x0:c.x,z0:c.z,x1:tx,z1:tz,u:0,dur:Math.max(.6,Math.hypot(tx-c.x,tz-c.z)/.8),then}}
+function pick(c,first){c.prD=null;c.prT=0;
+  if(c.onCush!=null&&!first){
+    /* 방석에서 내려갈 때: 갈 곳을 먼저 찾고, 가장자리까지 걸어 내려간 뒤 계속 걸어감 */
+    const k=CUSH[c.onCush];
+    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*9,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.75;
+      if(!freeSpot(tx,tz,c))continue;const [ex,ez]=edgePos(k,tx,tz);
+      if(clearPath(ex,ez,tx,tz,c.onCush)){startHop(c,ex,ez,()=>{k.slots[c.slot]=null;c.onCush=null;c.slot=null;c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz});return}}
+    c.t=rr(4,8);return}
+  c.cush=null;
+  /* 가끔 가까운 나비를 보고 사냥: 낮게 웅크려 엉덩이 씰룩씰룩 → 폴짝 */
+  if(!first&&c.tex.leap&&BFLY.length&&R()<.25){
+    let best=null,bd=1e9;for(const b of BFLY){const d=Math.hypot(b.x-c.x,b.z-c.z);if(d>2.2&&d<7&&b.flee<.2&&d<bd){bd=d;best=b}}
+    if(best){const ux=(best.x-c.x)/bd,uz=(best.z-c.z)/bd,L=Math.min(1.9,bd-.6),lx=c.x+ux*L,lz=c.z+uz*L;
+      if(CUSH.every(q=>Math.hypot(lx-q.x,lz-q.z)>q.r+.5)&&clearPath(c.x,c.z,lx,lz,null)&&cats.every(o=>o===c||Math.hypot(lx-o.x,lz-o.z)>2.2)){
+        const sd=tmpV.set(ux,0,uz).dot(right);c.dir=sd>=0?1:-1;
+        c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
+  if(!first&&R()<.6){
+    const opts=[];CUSH.forEach((k,i)=>k.slots.forEach((v,j)=>{if(!v)opts.push([i,j])}));
+    if(opts.length&&R()<.4){const [i,j]=opts[(R()*opts.length)|0],k=CUSH[i];const [ex,ez]=edgePos(k,c.x,c.z);
+      if(clearPath(c.x,c.z,ex,ez,i)){k.slots[j]=c;c.cush=i;c.slot=j;c.state='walk';c.walkT=0;c.tx=ex;c.tz=ez;return}}
+    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*9,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.75;
+      if(freeSpot(tx,tz,c)&&clearPath(c.x,c.z,tx,tz,null)){c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz;return}}}
+  /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
+  c.state='idle';setPose(c,['sit','loaf','curl','loaf','curl','sit'][(R()*6)|0]);c.t=rr(5,11);
+  /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리) */
+  c.groomT=0;if(c.pose==='sit'&&c.tex.groomA&&R()<.6){c.groomT=rr(4.5,7.5);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
+(async()=>{for(let i=0;i<CATS.length;i++){document.getElementById('load').textContent=`냥이들 그리는 중… ${i+1}/${CATS.length}`;await makeCat(CATS[i],i)}
+  /* 그루밍 그림은 첫 화면이 뜬 뒤에 천천히 준비 (첫 로딩을 무겁게 하지 않음) */
+  setTimeout(async()=>{for(const c of cats)for(const p of ['groomA','groomB','crouchA','crouchB','leap']){const t=await loader.loadAsync(await NyangFur.render(p,c.def.look));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;c.tex[p]=t}},1500);
+  const l=document.getElementById('load');l.style.opacity=0;setTimeout(()=>l.remove(),700)})();
+
+/* ---------- 고양이 누르기 ---------- */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let downAt=null;
+cv.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
+cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
+  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+  const hit=ray.intersectObjects(cats.map(c=>c.mesh))[0];
+  if(hit){const c=hit.object.userData.cat;document.getElementById('cn').textContent=c.def.name;document.getElementById('cd').textContent=c.def.date;document.getElementById('card').classList.add('on')}});
+
+/* ---------- 결 오버레이: 화면 해상도 그대로, 아주 옅게 (모자이크 방지) ---------- */
+function grain(){const g=document.getElementById('grain'),dpr=Math.min(devicePixelRatio,2);g.width=innerWidth*dpr|0;g.height=innerHeight*dpr|0;
+  const x=g.getContext('2d'),id=x.createImageData(g.width,g.height);for(let i=0;i<id.data.length;i+=4){const v=118+R()*20|0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255}
+  x.putImageData(id,0,0);g.style.width='100%';g.style.height='100%'}
+grain();addEventListener('resize',()=>{clearTimeout(window.__gt);window.__gt=setTimeout(grain,300)});
+/* ---------- 루프 ---------- */
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;flowerMat.uniforms.uH.value=h*renderer.getPixelRatio();
+  camera.fov=w<h?52:40;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const right=new THREE.Vector3(),tmpV=new THREE.Vector3();
+function tick(){
+  const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);uTime.value+=dt;
+  /* 자동 둘러보기: 끝에 닿으면 방향 반대로, 만진 뒤 5초는 멈춤 */
+  if(controls.autoRotate){const az=controls.getAzimuthalAngle();if(az>.7)controls.autoRotateSpeed=-Math.abs(controls.autoRotateSpeed);if(az<-.7)controls.autoRotateSpeed=Math.abs(controls.autoRotateSpeed)}
+  controls.autoRotate=performance.now()-lastTouch>5000&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  controls.update();
+  /* 옆으로 옮길 수 있는 범위: 초원 안에서만, 높이는 고정 */
+  {const tg=controls.target,nx=Math.max(-9,Math.min(9,tg.x)),nz=Math.max(-9,Math.min(5,tg.z));
+   if(nx!==tg.x||nz!==tg.z||tg.y!==1.6){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=1.6-tg.y;tg.set(nx,1.6,nz)}}
+  updateBirds(uTime.value);updateBflies(uTime.value,dt);
+  clouds.forEach((c,i)=>{c.position.x+=dt*(.4+i*.08);if(c.position.x>90)c.position.x=-90});
+  right.set(1,0,0).applyQuaternion(camera.quaternion);
+  for(const c of cats){
+    if(c.state==='walk'){c.walkT+=dt;const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);
+      if(c.walkT>16){   /* 오래 막혀 있으면 포기하고 그 자리에서 쉼 */
+        if(c.cush!=null){CUSH[c.cush].slots[c.slot]=null;c.cush=null;c.slot=null}c.state='idle';setPose(c,'sit');c.t=rr(2,4)}
+      else if(d<.15){if(c.cush!=null){const p=slotPos(CUSH[c.cush],c.slot);
+          startHop(c,p[0],p[1],()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(10,18);c.dir=c.slot?-1:1;setPose(c,'curl')})}
+        else pick(c)}
+      else{let ux=dx/d,uz=dz/d;
+        /* 앞에 쉬는 냥이가 있으면 옆으로 비켜 돌아감 */
+        for(const o of cats){if(o===c||o.state==='walk')continue;const rx=o.x-c.x,rz=o.z-c.z,od=Math.hypot(rx,rz);
+          if(od<3&&rx*ux+rz*uz>0){const side=(ux*rz-uz*rx)>0?-1:1,w=(3-od)/3*1.6,px=-uz*side,pz=ux*side;ux+=px*w;uz+=pz*w;const l=Math.hypot(ux,uz);ux/=l;uz/=l}}
+        /* 1.5초 동안 거의 못 가면(제자리걸음) 다른 곳으로 */
+        c.prT=(c.prT||0)+dt;if(c.prD==null)c.prD=d;if(c.prT>1.5){const stuck=c.prD-d<.35;c.prT=0;c.prD=d;
+          if(stuck){c.prD=null;if(c.cush!=null){CUSH[c.cush].slots[c.slot]=null;c.cush=null;c.slot=null}pick(c);continue}}
+        const sp=Math.min(d,1.05*dt);c.x+=ux*sp;c.z+=uz*sp;c.step+=dt;
+        setPose(c,(c.step*4|0)%2?'walkB':'walkA');
+        const sd=tmpV.set(ux,0,uz).dot(right);if(Math.abs(sd)>.05)c.dir=sd>0?1:-1;
+        c.pawT-=dt;if(c.pawT<=0){c.pawT=.45;c.pawSide^=1;addPaw(c.x+(c.pawSide?.12:-.12)*uz,c.z-(c.pawSide?.12:-.12)*ux,Math.atan2(ux,uz))}}}
+    else if(c.state==='hunt'){const h=c.hunt;h.t+=dt;c.jy=0;
+      if(h.t<1.6)setPose(c,Math.floor(h.t/.2)%2?'crouchB':'crouchA');                         /* 씰룩씰룩 */
+      else if(h.t<2.3){const u=(h.t-1.6)/.7;if(!h.go){h.go=1;h.b.flee=1}setPose(c,'leap');      /* 폴짝! 나비는 놀라서 날아오름 */
+        c.x=h.x0+(h.lx-h.x0)*u;c.z=h.z0+(h.lz-h.z0)*u;c.jy=Math.sin(Math.PI*u)*.6}
+      else if(h.t<2.9)setPose(c,'crouchA');                                                     /* 착지 */
+      else{c.hunt=null;c.state='idle';setPose(c,'sit');c.t=rr(3,6);c.groomT=0}}
+    else if(c.state==='hop'){   /* 방석 오르내리기: 걷는 그림으로 조금 천천히 */
+      const h=c.hop;h.u=Math.min(1,h.u+dt/h.dur);c.x=h.x0+(h.x1-h.x0)*h.u;c.z=h.z0+(h.z1-h.z0)*h.u;c.step+=dt*.8;setPose(c,(c.step*4|0)%2?'walkB':'walkA');
+      if(h.u>=1){c.hop=null;h.then()}}
+    else{c.t-=dt;
+      if(c.groomT>0){c.groomT-=dt;setPose(c,c.groomT<=0?'sit':(c.groomT%1.8)>.9?'groomA':'groomB')}   /* 핥기 0.9초 ↔ 세수 0.9초 */
+      if(c.t<=0)pick(c)}
+    if(c.onCush!=null&&c.state!=='hop')c.dir=c.slot?-1:1;
+    let y=groundH(c.x,c.z);
+    /* 방석 위 높이: 가장자리부터 부드럽게 */
+    {const ki=c.onCush!=null?c.onCush:c.cush;if(ki!=null){const k=CUSH[ki],dd=Math.hypot(c.x-k.x,(c.z-k.z)*1.4);y+=k.top*Math.max(0,Math.min(1,(k.r+.2-dd)/.6))}}
+    if(c.state==='walk'||c.state==='hop')y+=Math.abs(Math.sin(c.step*12.5))*.035;
+    if(c.state==='hunt')y+=c.jy||0;
+    c.y=y;
+    /* 숨쉬기 */
+    if(c.state==='idle')c.mesh.scale.y=1+Math.sin(uTime.value*1.7+c.x)*.012;else c.mesh.scale.y=1;
+  }
+  /* 서로 통과하지 않게: 걷는 냥이만 밀려나고 비켜 감. 앉거나 자는 냥이는 제자리 (같은 방석 짝은 제외) */
+  const movable=c=>c.state==='walk';
+  for(let i=0;i<cats.length;i++)for(let j=i+1;j<cats.length;j++){const a=cats[i],b=cats[j];
+    if(a.onCush!=null&&a.onCush===b.onCush)continue;
+    const wa=movable(a)?1:0,wb=movable(b)?1:0;if(!wa&&!wb)continue;
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.001,min=2.1;
+    if(d<min){const push=(min-d)*.5,ux=dx/d,uz=dz/d,ma=wa/(wa+wb),mb=wb/(wa+wb);
+      a.x-=ux*push*ma*2*.5*(wa&&wb?1:2);a.z-=uz*push*ma*(wa&&wb?1:2);b.x+=ux*push*mb*(wa&&wb?1:2);b.z+=uz*push*mb*(wa&&wb?1:2);
+      [[a,-1],[b,1]].forEach(([c,sg])=>{if(movable(c)){c.x+=-uz*sg*dt*.9;c.z+=ux*sg*dt*.9}})}}
+  /* 걷는 냥이는 구름 방석 위를 밟지 않음 (오르내릴 때만 천천히 걸어서) */
+  for(const c of cats){if(c.state!=='walk')continue;
+    for(const k of CUSH){const dx=c.x-k.x,dz=c.z-k.z,d=Math.hypot(dx,dz)||.001;if(d<k.r+.4){c.x=k.x+dx/d*(k.r+.4);c.z=k.z+dz/d*(k.r+.4)}}}
+  /* 그리기: 앞에 있는 냥이가 앞에 보이게 깊이 검사는 항상 켬.
+     방석 근처에서는 그림판을 카메라 쪽으로 당기되 같은 비율로 줄여서 화면 크기·위치는 그대로 → 방석에 파묻히지 않음.
+     단, 더 앞에 있는 냥이보다 앞으로 나가지는 않게 막음 */
+  const cp=camera.position;
+  for(const c of cats){c.cd=Math.hypot(cp.x-c.x,cp.z-c.z);c.lat=((c.x-cp.x)*right.x+(c.z-cp.z)*right.z)/c.cd}
+  for(const c of cats){
+    let near=c.onCush!=null||c.state==='hop'||c.cush!=null;
+    if(!near)for(const k of CUSH){if(Math.hypot(c.x-k.x,c.z-k.z)<k.r+.8){near=true;break}}
+    let L=near?1.2+(c.onCush!=null&&c.slot===1?.25:0):0;
+    for(const o of cats){if(o===c||(c.onCush!=null&&o.onCush===c.onCush))continue;
+      if(o.cd<c.cd&&Math.abs(o.lat-c.lat)*c.cd<CW)L=Math.min(L,Math.max(0,c.cd-o.cd-.3))}
+    c.lift+=(L-c.lift)*Math.min(1,dt*10);
+    const k=Math.min(.6,c.lift/Math.max(2,Math.hypot(cp.x-c.x,cp.y-c.y,cp.z-c.z)));
+    c.grp.position.set(c.x+(cp.x-c.x)*k,c.y+(cp.y-c.y)*k,c.z+(cp.z-c.z)*k);c.grp.scale.setScalar(1-k);
+    /* 원통형 빌보드: 항상 카메라 쪽을 봄, 걷는 방향으로 좌우 뒤집기 */
+    c.grp.rotation.y=Math.atan2(cp.x-c.x,cp.z-c.z);c.grp.rotation.x=-Math.atan2(cp.y-c.y,Math.hypot(cp.x-c.x,cp.z-c.z));   /* 위에서 내려다봐도 그림이 정면으로 보이게 (발을 축으로 뒤로 기울임) */
+    c.mesh.scale.x=c.dir;c.mesh.position.z=.5;
+    const gy=c.y-(c.state==='walk'||c.state==='hop'?Math.abs(Math.sin(c.step*12.5))*.035:0)-(c.state==='hunt'?c.jy||0:0);
+    c.sh.position.set(c.x-SUNDIR.x*.35,gy+.02,c.z-SUNDIR.z*.35);const w=c.state==='idle'&&c.pose!=='sit'?1.8:1.5;c.sh.scale.set(w,.75,1);
+  }
+  /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
+  for(const c of cats){const on=c.state==='hunt'&&c.hunt&&c.hunt.t<1.6;if(on!==c.wigOn){c.wigOn=on;c.wig.classList.toggle('on',on)}
+    if(on){const sc=c.grp.scale.x,b=c.pose==='crouchB';tmpV.set(c.grp.position.x-right.x*c.dir*CW*.2*sc,c.grp.position.y+(b?.86:.8)*sc,c.grp.position.z-right.z*c.dir*CW*.2*sc).project(camera);
+      const w=Math.max(28,Math.min(90,1150/c.cd));c.wig.style.width=w+'px';c.wig.style.height=(w*50/70)+'px';
+      c.wig.style.transform=`translate(${((tmpV.x+1)/2*innerWidth).toFixed(1)}px,${((1-tmpV.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-50%) scaleX(${c.dir}) rotate(${b?-4:0}deg)`}}
+  /* 이름표 + 골골골골: 그림 속 머리 꼭대기(자세마다 다름)를 화면 좌표로 */
+  const H2=window.__headG||(window.__headG={});
+  for(const c of cats){
+    const hg=H2[c.pose]||(H2[c.pose]=NyangFur.geom(c.pose).head);const hs=hg.s||1;
+    c.grp.updateMatrixWorld(true);tmpV.set((hg.x-100)*CW/200,(146-(hg.y-31*hs))*CH/160,0);c.mesh.localToWorld(tmpV).project(camera);
+    const vis=tmpV.z<1,sx=(tmpV.x+1)/2*innerWidth,sy=(1-tmpV.y)/2*innerHeight,k=Math.max(.75,Math.min(1.3,13/c.cd));
+    const pair=c.onCush!=null&&CUSH[c.onCush].slots[0]&&CUSH[c.onCush].slots[1]&&CUSH[c.onCush].slots[0].onCush===c.onCush&&CUSH[c.onCush].slots[1].onCush===c.onCush;
+    const shift=pair?(c.slot?32:-32):0;   /* 머리 맞대고 자면 이름표를 양옆으로 */
+    c.tag.style.visibility=vis?'':'hidden';
+    c.tag.style.transform=`translate(${(sx+shift*k).toFixed(1)}px,${(sy-4).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;c.tag.style.transformOrigin='50% 100%';
+    const on=c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose)&&!(pair&&c.slot===1);   /* 머리 맞대고 자면 골골은 하나만 */
+    if(on!==c.purrOn){c.purrOn=on;c.purr.classList.toggle('on',on)}
+    if(on&&vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.purr.style.fontSize=fs+'px';
+      c.purr.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4-38*k).toFixed(1)}px) translate(-50%,-100%)`}}
+  /* 발자국: 천천히 사라짐 */
+  for(let i=paws.length-1;i>=0;i--){const p=paws[i];p.life-=dt;p.m.material.opacity=Math.min(.7,p.life/10*.7);if(p.life<=0){scene.remove(p.m);p.m.geometry.dispose();p.m.material.dispose();paws.splice(i,1)}}
+  renderer.render(scene,camera);autoQuality();requestAnimationFrame(tick)}
+/* E. 90프레임마다 평균을 보고, 45fps 아래면 해상도를 한 단계 낮춤. 많이 여유 있으면 한 단계 올림(최대 처음 값) */
+let qT=performance.now(),qN=0,qGood=0,qUps=0;const fpsEl=new URLSearchParams(location.search).has('fps')?Object.assign(document.body.appendChild(document.createElement('div')),{style:'position:fixed;right:16px;top:18px;font:12px monospace;background:#fff9;padding:4px 7px;border-radius:6px'}):null;
+function autoQuality(){const now=performance.now();if(now-qT>500&&qN===0){qT=now;return}   /* 탭 전환 뒤 첫 프레임은 버림 */
+  if(++qN<90)return;const ms=(now-qT)/qN;qT=now;qN=0;
+  if(fpsEl)fpsEl.textContent=`${(1000/ms).toFixed(0)}fps · ${PR_STEPS[prIdx]}x · ${renderer.info.render.triangles.toLocaleString()}△`;
+  if(document.getElementById('load'))return;                                   /* 냥이 그리는 중엔 판단 안 함 */
+  if(ms>22&&prIdx<PR_STEPS.length-1){prIdx++;qGood=0;setPR()}
+  else if(ms<14&&prIdx>0&&qUps<2){if(++qGood>=4){prIdx--;qGood=0;qUps++;setPR()}}else qGood=0}
+function setPR(){renderer.setPixelRatio(PR_STEPS[prIdx]);resize()}
+function addPaw(x,z,ang){const m=new THREE.Mesh(new THREE.PlaneGeometry(.2,.2),new THREE.MeshBasicMaterial({map:pawTex,transparent:true,depthWrite:false,opacity:.7}));
+  m.rotation.x=-Math.PI/2;m.rotation.z=-ang+Math.PI;m.position.set(x,groundH(x,z)+.025,z);scene.add(m);paws.push({m,life:14});if(paws.length>160){const p=paws.shift();scene.remove(p.m)}}
+/* ---------- C. 비교안: 붓 터치 재질(매트캡). 덤불·초록 언덕에만 적용, 버튼으로 바꿔 보기 ---------- */
+const brushCap=(()=>{const S=256,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  const g=x.createRadialGradient(S*.36,S*.3,S*.04,S*.5,S*.5,S*.52);g.addColorStop(0,'#f4f6ec');g.addColorStop(.45,'#cfd6c0');g.addColorStop(.8,'#8c977c');g.addColorStop(1,'#646f58');
+  x.fillStyle=g;x.beginPath();x.arc(S/2,S/2,S/2,0,7);x.fill();let sd=11;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  x.globalAlpha=.22;x.lineCap='round';for(let i=0;i<420;i++){const a=r()*6.28,d=Math.sqrt(r())*S*.48,px=S/2+Math.cos(a)*d,py=S/2+Math.sin(a)*d,l=6+r()*18,t=a+1.57+(r()-.5)*.6;
+    x.strokeStyle=r()<.5?'#ffffff':'#5d6a52';x.lineWidth=2+r()*4;x.beginPath();x.moveTo(px-Math.cos(t)*l/2,py-Math.sin(t)*l/2);x.lineTo(px+Math.cos(t)*l/2,py+Math.sin(t)*l/2);x.stroke()}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+const greenHills=HILLS.slice(3);const swapList=[...BUSHM,...greenHills].map(m=>{let sg=m.geometry;if(!sg.index){sg=sg.clone();sg.deleteAttribute('normal');sg.deleteAttribute('uv');sg=mergeVertices(sg);sg.computeVertexNormals()}   /* 붓 결이 보이게 매끈한 면으로 */
+  return {m,base:m.material,baseG:m.geometry,capG:sg,cap:new THREE.MeshMatcapMaterial({color:m.material.color.clone(),matcap:brushCap})}});
+let brush=false;function setBrush(on){brush=on;swapList.forEach(o=>{o.m.material=on?o.cap:o.base;o.m.geometry=on?o.capG:o.baseG});const b=document.getElementById('matBtn');if(b)b.textContent=on?'재질: 붓 터치 (비교안)':'재질: 기본';}
+{const b=document.createElement('button');b.id='matBtn';b.style.cssText='position:fixed;right:16px;bottom:18px;border:0;border-radius:99px;padding:8px 13px;background:rgba(255,255,255,.85);color:#4a4f66;font-size:12px;font-family:inherit;cursor:pointer;box-shadow:0 4px 16px rgba(40,60,90,.15)';
+  b.onclick=()=>setBrush(!brush);document.body.appendChild(b);setBrush(/[?&](mat=brush|재질=붓)/.test(decodeURIComponent(location.search)))}
+requestAnimationFrame(tick);
+window.__ok=true;window.__dbg={cats,CUSH};
+</script>
+</body></html>
