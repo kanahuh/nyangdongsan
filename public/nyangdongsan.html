@@ -73,8 +73,8 @@ scene.fog=new THREE.Fog(HORIZON,28,130);
 const camera=new THREE.PerspectiveCamera(40,1,.1,600);
 camera.position.set(0,3.6,16);
 const controls=new OrbitControls(camera,cv);
-controls.target.set(0,1.6,-2);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
-controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.48;
+controls.target.set(0,2.6,-2);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
+controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.54;
 controls.minAzimuthAngle=-.75;controls.maxAzimuthAngle=.75;controls.rotateSpeed=.55;controls.zoomSpeed=.6;
 controls.autoRotate=!matchMedia('(prefers-reduced-motion: reduce)').matches;controls.autoRotateSpeed=.35;
 let lastTouch=0;controls.addEventListener('start',()=>{lastTouch=performance.now();document.getElementById('hint').style.opacity=0});
@@ -161,7 +161,7 @@ function groundShadow(x,z,len,wid,ang,op){const g=new THREE.PlaneGeometry(1,1,6,
 /* ---------- 무지개 ---------- */
 {const cols=['#ff7f98','#ffa95e','#ffe066','#7fd77f','#6fbbec','#a98be8'];
   cols.forEach((c,i)=>{const t=new THREE.Mesh(new THREE.TorusGeometry(36-i*1.35,.68,8,160,Math.PI),
-    new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8,fog:false,depthWrite:false,toneMapped:false}));t.position.set(6,-3,-100);t.scale.setScalar(1.6);scene.add(t)})}
+    new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8,fog:false,depthWrite:false,toneMapped:false}));t.position.set(6,-3,-100);t.scale.setScalar(.95);scene.add(t)})}
 
 /* ---------- 꽃밭 띠 ---------- */
 const flowerMat=new THREE.ShaderMaterial({fog:true,uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uH:{value:800}}]),
@@ -284,7 +284,7 @@ const pawTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
 /* 아이 카드: 공용 공간에서 다른 보호자에게는 이름과 고양이별에 온 날만 보임 (04-prd D-2) */
 const starDay=d=>{const t=new Date(d),n=Math.max(1,Math.floor((Date.now()-t)/864e5));return `고양이별에 온 날 ${t.getFullYear()}.${t.getMonth()+1}.${t.getDate()} · 고양이별에서 지낸 지 ${n}일`};
-const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'grey',name:'곤지',date:starDay('2025-07-02')},{look:'cheeseBlaze',name:'쎄쎄',date:starDay('2023-11-20')},{look:'cream',name:'랄',date:starDay('2022-05-08')}];
+const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'grey',name:'곤지',age:15,date:starDay('2025-07-02')},{look:'cheeseBlaze',name:'쎄쎄',age:7,date:starDay('2023-11-20')},{look:'cream',name:'랄',age:13,date:starDay('2022-05-08')}];
 const POSES=['walkA','walkB','sit','loaf','curl'];
 const cats=[],paws=[];
 const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
@@ -380,7 +380,7 @@ function tick(){
   controls.update();
   /* 옆으로 옮길 수 있는 범위: 초원 안에서만, 높이는 고정 */
   {const tg=controls.target,nx=Math.max(-9,Math.min(9,tg.x)),nz=Math.max(-9,Math.min(5,tg.z));
-   if(nx!==tg.x||nz!==tg.z||tg.y!==1.6){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=1.6-tg.y;tg.set(nx,1.6,nz)}}
+   if(nx!==tg.x||nz!==tg.z||tg.y!==2.6){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=2.6-tg.y;tg.set(nx,2.6,nz)}}
   updateBirds(uTime.value);updateBflies(uTime.value,dt);
   clouds.forEach((c,i)=>{c.position.x+=dt*(.4+i*.08);if(c.position.x>90)c.position.x=-90});
   right.set(1,0,0).applyQuaternion(camera.quaternion);
