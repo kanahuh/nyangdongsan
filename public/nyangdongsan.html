@@ -7,7 +7,6 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'Gowun Dodum',system-ui,sans-serif;color:#2a3550;-webkit-font-smoothing:antialiased}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#grain{position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:soft-light}
 /* 나무 간판: '낭만 쉼터' 간판처럼 구름 모양 탄 나무판 + 노란 도톰한 글씨 */
 #top{position:fixed;left:12px;top:10px;width:228px;height:152px;pointer-events:none;filter:drop-shadow(0 6px 9px rgba(30,20,10,.4))}
 #top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
@@ -50,7 +49,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 </head>
 <body>
 <canvas id="c"></canvas>
-<canvas id="grain"></canvas>
+
 <div id="top"><h1>냥동산</h1></div>
 <script>/* 구름 모양(가장자리가 울퉁불퉁 둥근) 탄 나무 간판을 그림 */
 (()=>{const S=(rx,ry,n=260)=>{let d='';for(let i=0;i<n;i++){const t=2*Math.PI*i/n,
@@ -91,7 +90,7 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 const cv=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
 /* E. 자동 화질: 처음엔 기기 해상도(최대 2배, 폰은 1.5배)로 시작하고, 버벅이면 한 단계씩 낮춤 */
-const PR_TOP=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:2);
+const PR_TOP=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.25:1.5);   /* 가볍게: 최대 1.5배 */
 const PR_STEPS=[PR_TOP,1.5,1.25,1,.85].filter((v,i,a)=>v<=PR_TOP&&a.indexOf(v)===i);let prIdx=0;
 renderer.setPixelRatio(PR_STEPS[0]);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -138,6 +137,8 @@ const skyRT=new THREE.WebGLRenderTarget(2048,1024,{depthBuffer:false});
     c=mix(c,vec3(.99,.99,1.),smoothstep(.62,.92,w)*smoothstep(.12,.45,h)*.42);
     float s=max(dot(d,sunDir),0.);c+=vec3(1.,.9,.7)*pow(s,6.)*.28+vec3(1.,.96,.86)*pow(s,40.)*.35;   /* 해 쪽 빛무리 */
     c=mix(c,vec3(.99,.94,.86),smoothstep(.14,-.02,h)*.38);                          /* 지평선 크림빛 */
+    float st=vn(vUv*vec2(1900.,950.)),st2=vn(vUv*vec2(520.,260.)+3.1);              /* 새 그림처럼 점점이 찍힌 질감 (약하게) */
+    c*=1.-smoothstep(.6,.95,st)*.06;c=mix(c,c*vec3(.95,.96,1.),smoothstep(.55,.9,st2)*.25);
     gl_FragColor=vec4(c,1.);}`}));
   const oc=new THREE.OrthographicCamera();renderer.setRenderTarget(skyRT);renderer.render(bake,oc);renderer.setRenderTarget(null);bake.geometry.dispose();bake.material.dispose()}
 const sky=new THREE.Mesh(new THREE.SphereGeometry(400,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,fog:false,depthWrite:false,
@@ -217,6 +218,10 @@ function flowers(n,area,colors,size,yOff=0){const pos=new Float32Array(n*3),col=
   const pts=new THREE.Points(g,flowerMat);scene.add(pts);return pts}
 flowers(5200,()=>[rr(-60,60),rr(-21,-17.5)+Math.sin(R()*6)*.4],['#ff9dbb','#ffb3c9','#f77fa6','#ffd0de'],.22);
 flowers(4200,()=>[rr(-60,60),rr(-24.5,-21.5)],['#fffaf0','#fff2cf','#fde8f0'],.22);
+/* 먼 초원: 풀잎 대신 가벼운 점으로 잔디·꽃 */
+{const far=()=>{for(;;){const a=R()*Math.PI*2,r=16+Math.pow(R(),.8)*52,x=Math.cos(a)*r,z=Math.sin(a)*r*.9;if(z<12)return [x,z]}};
+ flowers(9000,far,['#8fcb5c','#a6d872','#7dbb4e','#b9e283'],.16,-.05);
+ flowers(3600,far,['#ffffff','#fff3a6','#ffc8d8','#ffe1ef','#ffd27a'],.13,.05)}
 flowers(700,()=>{const a=R()*Math.PI*2,r=Math.sqrt(R())*15;return [Math.cos(a)*r,Math.sin(a)*r*.9]},['#ffffff','#fff3a6','#ffc8d8','#ffe1ef'],.06,.2);
 
 /* ---------- 풀잎 (바람에 살랑) ---------- */
@@ -254,10 +259,11 @@ function cloud(x,y,z,s,sky=true){const grp=new THREE.Group();const mat=new THREE
   grp.scale.setScalar(s);grp.position.set(x,y,z);scene.add(grp);return grp}
 clouds.push(cloud(-30,26,-70,3.2),cloud(18,30,-85,3.8),cloud(48,22,-60,2.6),cloud(-60,20,-55,2.4));
 /* 구름 방석 (초원 위) */
-const CUSH=[[-5.5,2.5],[6,4.5],[1,-4]].map(([x,z])=>({x,z,r:1.55,top:.72,slots:[null,null]}));
-[[-5.5,2.5],[6,4.5],[1,-4]].forEach(([x,z])=>{cloud(x,groundH(x,z)+.32,z,.42,false);groundShadow(x+.75,z+.75,4.2,2.1,.79,.62)});
+const CUSHP=[[-5.5,2.5],[6,4.5],[1,-4],[-11,-5],[11.5,-2.5],[-9.5,8.5]];
+const CUSH=CUSHP.map(([x,z])=>({x,z,r:1.55,top:.72,slots:[null,null]}));
+CUSHP.forEach(([x,z])=>{cloud(x,groundH(x,z)+.32,z,.42,false);groundShadow(x+.75,z+.75,4.2,2.1,.79,.62)});
 
-/* ---------- 새 7마리 (냥동산의 비둘기 그림, 날갯짓 4장) ---------- */
+/* ---------- 새 5마리 (냥동산의 비둘기 그림, 날갯짓 4장): 멀리 하늘을 가끔 가로질러 날아감 ---------- */
 const BIRDS=[];
 (async()=>{
   const g=(d,f)=>`<path d="${d}" fill="${f}"/>`;
@@ -280,14 +286,21 @@ const BIRDS=[];
     const cv=document.createElement('canvas');cv.width=300;cv.height=240;cv.getContext('2d').drawImage(img,0,0);
     const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;fr.push(t)}return fr};
   const plain=await mk(false),withLeaf=await mk(true);
-  for(let i=0;i<7;i++){const frames=i<2?withLeaf:plain;const m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.68),new THREE.MeshBasicMaterial({map:frames[0],transparent:true,alphaTest:.3,side:THREE.DoubleSide,fog:true,toneMapped:false}));
-    scene.add(m);BIRDS.push({m,frames,cx:rr(-8,8),cz:rr(-14,2),rx:rr(9,20),rz:rr(5,10),h:rr(4.5,9),sp:rr(.12,.22)*(R()<.5?-1:1),ph:R()*6.28,fl:rr(9,13),s:rr(.8,1.15),dir:1,px:0})}
+  for(let i=0;i<5;i++){const frames=i<1?withLeaf:plain;const m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.68),new THREE.MeshBasicMaterial({map:frames[0],transparent:true,alphaTest:.3,side:THREE.DoubleSide,fog:true,toneMapped:false}));
+    m.visible=false;scene.add(m);BIRDS.push({m,frames,ph:R()*6.28,fl:rr(9,13),dir:1,wait:rr(2,40),fly:null})}
 })();
-function updateBirds(t){for(const b of BIRDS){const a=b.ph+t*b.sp;
-  const x=b.cx+Math.cos(a)*b.rx,z=b.cz+Math.sin(a)*b.rz,y=b.h+Math.sin(t*.9+b.ph)*.6;
-  const dx=-Math.sin(a)*b.rx*b.sp,dz=Math.cos(a)*b.rz*b.sp;const sd=dx*right.x+dz*right.z;if(Math.abs(sd)>.01)b.dir=sd>0?-1:1;   /* 그림은 왼쪽을 봄 */
-  b.m.position.set(x,y,z);b.m.lookAt(camera.position);b.m.scale.set(b.dir*b.s,b.s,1);
-  b.m.material.map=b.frames[Math.floor(t*b.fl+b.ph*3)%4]}}
+/* 한 번 날 때: 멀리(z -22~-65) 높은 하늘을 한쪽 끝에서 다른 쪽 끝으로. 멀수록 원근에 맞게 작고 느려 보임. 다 날고 나면 한참 쉬었다가 다시 */
+let birdT0=null;
+function updateBirds(t){if(birdT0==null)birdT0=t;const dt=Math.min(.05,t-(updateBirds.lt??t));updateBirds.lt=t;
+  for(const b of BIRDS){
+    if(!b.fly){b.wait-=dt;if(b.wait>0){b.m.visible=false;continue}
+      const z=rr(-65,-22),w=(16-z)*.62+6,L=R()<.5;   /* 그 거리에서 화면 가로폭보다 조금 넓게 */
+      b.fly={z,y:rr(9,22)+(-z)*.12,x0:L?-w:w,x1:L?w:-w,u:0,dur:2*w/rr(2.6,3.6),s:rr(2.1,2.9)*(-z/40),bob:rr(.3,.7)};b.m.visible=true}
+    const f=b.fly;f.u+=dt/f.dur;if(f.u>=1){b.fly=null;b.wait=rr(20,55);b.m.visible=false;continue}
+    const x=f.x0+(f.x1-f.x0)*f.u,y=f.y+Math.sin(t*.9+b.ph)*f.bob;
+    const sd=(f.x1-f.x0)*right.x;b.dir=sd>0?-1:1;   /* 그림은 왼쪽을 봄 */
+    b.m.position.set(x,y,f.z);b.m.lookAt(camera.position);b.m.scale.set(b.dir*f.s,f.s,1);
+    b.m.material.map=b.frames[Math.floor(t*b.fl+b.ph*3)%4]}}
 
 /* ---------- 하얀 나비 (운영본 냥동산의 나비 그림 그대로, 날갯짓) ---------- */
 const BFLY=[];
@@ -299,12 +312,15 @@ const BFLY=[];
   const cv=document.createElement('canvas');cv.width=88;cv.height=80;cv.getContext('2d').drawImage(img,0,0);
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
   const bg=new THREE.PlaneGeometry(.56,.5),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,side:THREE.DoubleSide,toneMapped:false});
-  const N=16;for(let i=0;i<N;i++){const m=new THREE.Mesh(bg,bm),a=i*2.399,r=2+((i*37)%11)*.85,k=.75+((i*53)%7)*.07;m.scale.y=k;   /* 황금각으로 동산 곳곳에 흩어 놓기 */
+  const N=16;for(let i=0;i<N;i++){const m=new THREE.Mesh(bg,bm),a=i*2.399,r=2.5+((i*37)%11)*1.15,k=.75+((i*53)%7)*.07;m.scale.y=k;   /* 황금각으로 동산 곳곳에 흩어 놓기 */
     scene.add(m);BFLY.push({m,k,cx:Math.cos(a)*r,cz:Math.sin(a)*r*.8-1.5,ph:i*1.37+.7,sp:.7+((i*29)%9)*.07,flee:0,x:0,y:1,z:0})}})();
 function updateBflies(t,dt){for(const b of BFLY){b.flee=Math.max(0,b.flee-dt*.35);
-  b.x=b.cx+Math.sin(t*.29*b.sp+b.ph)*3.2+Math.sin(t*.83+b.ph*2)*1.1;b.z=b.cz+Math.cos(t*.21*b.sp+b.ph)*2.4+Math.sin(t*.67+b.ph)*.8;
+  /* 정해진 자리 없이 초원을 천천히 떠돌아다님 */
+  b.x=b.cx+Math.sin(t*.045*b.sp+b.ph)*7+Math.sin(t*.29*b.sp+b.ph)*2.4+Math.sin(t*.83+b.ph*2)*.9;b.z=b.cz+Math.cos(t*.037*b.sp+b.ph*1.3)*5+Math.cos(t*.21*b.sp+b.ph)*1.8+Math.sin(t*.67+b.ph)*.6;
+  {const rr2=Math.hypot(b.x,b.z/.8);if(rr2>14){b.x*=14/rr2;b.z*=14/rr2}}
   b.y=groundH(b.x,b.z)+.95+Math.sin(t*1.6+b.ph)*.35+Math.sin(t*3.3+b.ph)*.12+b.flee*2.2;   /* 놀라면 높이 날아오름 */
-  b.m.position.set(b.x,b.y,b.z);b.m.quaternion.copy(camera.quaternion);b.m.scale.x=b.k*(.4+.6*Math.abs(Math.sin(t*(11+b.sp*3)+b.ph)))}}   /* 날갯짓 */
+  b.m.position.set(b.x,b.y,b.z);b.m.rotation.set(0,Math.atan2(camera.position.x-b.x,camera.position.z-b.z),0);   /* 똑바로 선 채 카메라 쪽을 봄 */
+  b.m.scale.x=b.k*(.4+.6*Math.abs(Math.sin(t*(11+b.sp*3)+b.ph)))}}   /* 날갯짓 */
 
 /* ---------- 고양이 ---------- */
 const loader=new THREE.TextureLoader();
@@ -318,9 +334,14 @@ const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{loo
 const POSES=['walkA','walkB','sit','loaf','curl'];
 const cats=[],paws=[];
 const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
+/* 털 그림은 처음 한 번만 그리고 브라우저에 저장해 둠 → 다시 열 때 바로 뜸. pose6.js 그림을 바꾸면 FURV의 v42도 같이 올릴 것 */
+const FURV='v42-'+(NyangFur.LOOKS?Object.keys(NyangFur.LOOKS).length:0);
+async function furURL(p,look){const k='nyang-fur|'+FURV+'|'+p+'|'+look+'|'+(window.__eyeMode||'');
+  try{const v=localStorage.getItem(k);if(v)return v}catch(e){}
+  const u=await NyangFur.render(p,look);try{localStorage.setItem(k,u)}catch(e){}return u}
 async function makeCat(def,i){
   const tex={};
-  for(const p of POSES){const url=await NyangFur.render(p,def.look);const t=await loader.loadAsync(url);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;tex[p]=t}
+  for(const p of POSES){const url=await furURL(p,def.look);const t=await loader.loadAsync(url);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;tex[p]=t}
   const mat=new THREE.MeshBasicMaterial({map:tex.sit,transparent:true,alphaTest:.3,depthWrite:true,side:THREE.DoubleSide});
   const geo=new THREE.PlaneGeometry(CW,CH);geo.translate(0,CH/2-CH*(14/160),0);   /* 발바닥이 땅에 닿게 */
   const mesh=new THREE.Mesh(geo,mat);
@@ -357,7 +378,7 @@ function pick(c,first){c.prD=null;c.prT=0;
   if(c.onCush!=null&&!first){
     /* 방석에서 내려갈 때: 갈 곳을 먼저 찾고, 가장자리까지 걸어 내려간 뒤 계속 걸어감 */
     const k=CUSH[c.onCush];
-    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*9,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.75;
+    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*14,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.7;
       if(!freeSpot(tx,tz,c))continue;const [ex,ez]=edgePos(k,tx,tz);
       if(clearPath(ex,ez,tx,tz,c.onCush)){startHop(c,ex,ez,()=>{k.slots[c.slot]=null;c.onCush=null;c.slot=null;c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz});return}}
     c.t=rr(4,8);return}
@@ -369,11 +390,11 @@ function pick(c,first){c.prD=null;c.prT=0;
       if(CUSH.every(q=>Math.hypot(lx-q.x,lz-q.z)>q.r+.5)&&clearPath(c.x,c.z,lx,lz,null)&&cats.every(o=>o===c||Math.hypot(lx-o.x,lz-o.z)>2.2)){
         const sd=tmpV.set(ux,0,uz).dot(right);c.dir=sd>=0?1:-1;
         c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
-  if(!first&&R()<.6){
+  if(!first&&R()<.75){
     const opts=[];CUSH.forEach((k,i)=>k.slots.forEach((v,j)=>{if(!v)opts.push([i,j])}));
     if(opts.length&&R()<.4){const [i,j]=opts[(R()*opts.length)|0],k=CUSH[i];const [ex,ez]=edgePos(k,c.x,c.z);
       if(clearPath(c.x,c.z,ex,ez,i)){k.slots[j]=c;c.cush=i;c.slot=j;c.state='walk';c.walkT=0;c.tx=ex;c.tz=ez;return}}
-    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*9,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.75;
+    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*14,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.7;
       if(freeSpot(tx,tz,c)&&clearPath(c.x,c.z,tx,tz,null)){c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz;return}}}
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
   c.state='idle';setPose(c,['sit','loaf','curl','loaf','curl','sit'][(R()*6)|0]);c.t=rr(5,11);
@@ -381,7 +402,7 @@ function pick(c,first){c.prD=null;c.prT=0;
   c.groomT=0;if(c.pose==='sit'&&c.tex.groomA&&R()<.6){c.groomT=rr(4.5,7.5);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 (async()=>{for(let i=0;i<CATS.length;i++){document.getElementById('load').textContent=`냥이들 그리는 중… ${i+1}/${CATS.length}`;await makeCat(CATS[i],i)}
   /* 그루밍 그림은 첫 화면이 뜬 뒤에 천천히 준비 (첫 로딩을 무겁게 하지 않음) */
-  setTimeout(async()=>{for(const c of cats)for(const p of ['groomA','groomB','crouchA','crouchB','leap']){const t=await loader.loadAsync(await NyangFur.render(p,c.def.look));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;c.tex[p]=t}},1500);
+  setTimeout(async()=>{for(const c of cats)for(const p of ['groomA','groomB','crouchA','crouchB','leap']){const t=await loader.loadAsync(await furURL(p,c.def.look));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;c.tex[p]=t}},1500);
   const l=document.getElementById('load');l.style.opacity=0;setTimeout(()=>l.remove(),700)})();
 
 /* ---------- 고양이 누르기 ---------- */
@@ -392,11 +413,7 @@ cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e
   const hit=ray.intersectObjects(cats.map(c=>c.mesh))[0];
   if(hit){const c=hit.object.userData.cat;document.getElementById('cn').textContent=c.def.name;document.getElementById('cd').textContent=c.def.date;document.getElementById('card').classList.add('on')}});
 
-/* ---------- 결 오버레이: 화면 해상도 그대로, 아주 옅게 (모자이크 방지) ---------- */
-function grain(){const g=document.getElementById('grain'),dpr=Math.min(devicePixelRatio,2);g.width=innerWidth*dpr|0;g.height=innerHeight*dpr|0;
-  const x=g.getContext('2d'),id=x.createImageData(g.width,g.height);for(let i=0;i<id.data.length;i+=4){const v=118+R()*20|0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255}
-  x.putImageData(id,0,0);g.style.width='100%';g.style.height='100%'}
-grain();addEventListener('resize',()=>{clearTimeout(window.__gt);window.__gt=setTimeout(grain,300)});
+/* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;flowerMat.uniforms.uH.value=h*renderer.getPixelRatio();
   camera.fov=w<h?52:40;camera.updateProjectionMatrix()}
