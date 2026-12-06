@@ -1,16 +1,20 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>냥동산 3D 시안</title>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Gaegu:wght@400;700&family=Jua&display=swap" rel="stylesheet">
+<title>냥동산</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&family=Gaegu:wght@400;700&family=Jua&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'Gowun Dodum',system-ui,sans-serif;color:#2a3550;-webkit-font-smoothing:antialiased}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #grain{position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:soft-light}
-#top{position:fixed;left:16px;top:14px;color:#fff;text-shadow:0 1px 8px rgba(30,50,90,.35);pointer-events:none}
-#top h1{font-family:'Gaegu',cursive;font-size:30px;margin:0;line-height:1}
-#top p{margin:4px 0 0;font-size:12.5px;opacity:.95}
+/* 나무 간판: 꽃 모양 나무판에 새긴 '냥동산' */
+#top{position:fixed;left:14px;top:12px;width:150px;height:150px;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(40,30,20,.35))}
+#top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+#top svg{width:100%;height:100%;display:block}
+#top .eng text{font-family:'Gowun Batang',serif;font-weight:700;fill:#2a1f17;paint-order:stroke;stroke:rgba(255,240,220,.16);stroke-width:.8px}
+#top .eng text.sm{font-family:'Gowun Dodum',sans-serif;font-weight:400;fill:#2f241b}
+@media (max-width:600px){#top{width:112px;height:112px;left:10px;top:10px}}
 #hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(255,255,255,.82);backdrop-filter:blur(6px);
   border-radius:99px;padding:9px 16px;font-size:12.5px;color:#4a4f66;box-shadow:0 4px 16px rgba(40,60,90,.15);white-space:nowrap;transition:opacity .6s}
 #load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
@@ -47,7 +51,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 <body>
 <canvas id="c"></canvas>
 <canvas id="grain"></canvas>
-<div id="top"><h1>냥동산</h1><p>3D 시안 · 고양이별 근황 · 다른 고양이들과 아프지 않고 행복하게</p></div>
+<div id="top"><h1>냥동산</h1></div>
+<script>/* 꽃 모양(가장자리가 둥글게 물결치는) 나무판을 그림 */
+(()=>{const P=(R,a,N=10,n=240)=>{let d='';for(let i=0;i<n;i++){const t=2*Math.PI*i/n,r=R+a*Math.pow(Math.abs(Math.sin(N*t/2)),.55);d+=(i?'L':'M')+(80+r*Math.sin(t)).toFixed(1)+' '+(80-r*Math.cos(t)).toFixed(1)}return d+'Z'};
+ const o=P(66,10),n=P(57,8.6);
+ document.getElementById('top').insertAdjacentHTML('beforeend',`<svg viewBox="0 0 160 160" aria-hidden="true"><defs>
+ <filter id="wood" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.006 0.16" numOctaves="3" seed="7"/>
+ <feColorMatrix type="matrix" values="0 0 0 0 .16  0 0 0 0 .12  0 0 0 0 .09  0 0 0 -2.2 1.45"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+ <radialGradient id="wl" cx=".32" cy=".25" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></radialGradient></defs>
+ <path d="${o}" fill="#6b5748"/><path d="${o}" fill="#000" filter="url(#wood)"/><path d="${o}" fill="url(#wl)"/>
+ <path d="${n}" fill="none" stroke="#f3ead8" stroke-width="2.2" stroke-linejoin="round"/>
+ <g class="eng"><text x="80" y="64" text-anchor="middle" font-size="30">냥</text><text x="80" y="95" text-anchor="middle" font-size="30">동</text><text x="80" y="126" text-anchor="middle" font-size="30">산</text>
+ <text class="sm" x="52" y="52" font-size="7.6" writing-mode="vertical-rl" letter-spacing="1.2">고양이별 근황</text>
+ <text class="sm" x="109" y="44" font-size="7.6" writing-mode="vertical-rl" letter-spacing="1">아프지 않고 행복하게</text></g></svg>`)})();</script>
 <div id="load">냥이들 그리는 중…</div>
 <div id="hint">끌어서 둘러보기 · 두 손가락(오른쪽 버튼)으로 옆으로 옮기기 · 냥이를 눌러보세요</div>
 <div id="card"><b id="cn"></b><span id="cd"></span><button onclick="document.getElementById('card').classList.remove('on')">닫기</button></div>
