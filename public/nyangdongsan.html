@@ -251,10 +251,13 @@ function bush(x,z,s){const grp=new THREE.Group();const cols=['#8fcf5e','#9fd86d'
 /* ---------- 구름 ---------- */
 const clouds=[];
 function cloud(x,y,z,s,sky=true){const grp=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#dfe9f7',emissiveIntensity:.35,fog:!sky});
-  for(let k=0;k<6;k++){const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,10),mat);const r=rr(.7,1.25);m.scale.set(r*1.2,r*.85,r);m.position.set((k-2.5)*.9,rr(0,.5)*(k%2?1:.4),rr(-.4,.4));grp.add(m)}
+  const sg=sky?[12,8]:[16,10];   /* 먼 하늘 구름은 면 수를 줄여 가볍게 */
+  for(let k=0;k<6;k++){const m=new THREE.Mesh(new THREE.SphereGeometry(1,sg[0],sg[1]),mat);const r=rr(.7,1.25);m.scale.set(r*1.2,r*.85,r);m.position.set((k-2.5)*.9,rr(0,.5)*(k%2?1:.4),rr(-.4,.4));grp.add(m)}
   const base=new THREE.Mesh(new THREE.SphereGeometry(1,16,8),mat);base.scale.set(3.4,.6,1.2);base.position.y=-.2;grp.add(base);
   grp.scale.setScalar(s);grp.position.set(x,y,z);scene.add(grp);return grp}
-clouds.push(cloud(-30,26,-70,3.2),cloud(18,30,-85,3.8),cloud(48,22,-60,2.6),cloud(-60,20,-55,2.4));
+/* 하늘 구름: 정면뿐 아니라 좌우로 둘러볼 때도 보이게, 앞쪽 반원(좌우 약 80도)에 고루 둠 */
+[[-98,80,23,3],[-80,72,19,2.6],[-62,84,27,3.4],[-44,70,22,2.5],[-25,86,30,3.6],[-8,74,24,3],[10,88,29,3.8],[28,72,21,2.6],[46,82,27,3.3],[63,70,20,2.5],[80,84,25,3.1],[97,76,21,2.7]]
+  .forEach(([deg,r,y,sc])=>{const a=deg*Math.PI/180,c=cloud(Math.sin(a)*r,y,-Math.cos(a)*r,sc);c.userData={a,r};c.rotation.y=-a;clouds.push(c)});
 /* 구름 방석 (초원 위) */
 const CUSHP=[[-5.5,2.5],[6,4.5],[1,-4],[-11,-5],[11.5,-2.5],[-9.5,8.5]];
 const CUSH=CUSHP.map(([x,z])=>({x,z,r:1.55,top:.72,slots:[null,null]}));
@@ -426,7 +429,8 @@ function tick(){
   {const tg=controls.target,nx=Math.max(-9,Math.min(9,tg.x)),nz=Math.max(-9,Math.min(5,tg.z));
    if(nx!==tg.x||nz!==tg.z||tg.y!==2.6){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=2.6-tg.y;tg.set(nx,2.6,nz)}}
   updateBirds(uTime.value);updateBflies(uTime.value,dt);
-  clouds.forEach((c,i)=>{c.position.x+=dt*(.4+i*.08);if(c.position.x>90)c.position.x=-90});
+  clouds.forEach((c,i)=>{const u=c.userData;u.a+=dt*(.005+(i%4)*.0012);if(u.a>1.85)u.a-=3.7;   /* 반원을 따라 천천히 흘러감 (화면 밖 뒤쪽에서 되돌아감) */
+    c.position.x=Math.sin(u.a)*u.r;c.position.z=-Math.cos(u.a)*u.r;c.rotation.y=-u.a});
   right.set(1,0,0).applyQuaternion(camera.quaternion);
   for(const c of cats){
     if(c.state==='walk'){c.walkT+=dt;const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);
@@ -533,18 +537,15 @@ function autoQuality(){const now=performance.now();if(now-qT>500&&qN===0){qT=now
 function setPR(){renderer.setPixelRatio(PR_STEPS[prIdx]);resize()}
 function addPaw(x,z,ang){const m=new THREE.Mesh(new THREE.PlaneGeometry(.2,.2),new THREE.MeshBasicMaterial({map:pawTex,transparent:true,depthWrite:false,opacity:.7}));
   m.rotation.x=-Math.PI/2;m.rotation.z=-ang+Math.PI;m.position.set(x,groundH(x,z)+.025,z);scene.add(m);paws.push({m,life:14});if(paws.length>160){const p=paws.shift();scene.remove(p.m)}}
-/* ---------- C. 비교안: 붓 터치 재질(매트캡). 덤불·초록 언덕에만 적용, 버튼으로 바꿔 보기 ---------- */
+/* ---------- 붓 터치 재질(매트캡): 덤불·초록 언덕 (12/12 기본 재질로 확정) ---------- */
 const brushCap=(()=>{const S=256,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
   const g=x.createRadialGradient(S*.36,S*.3,S*.04,S*.5,S*.5,S*.52);g.addColorStop(0,'#f4f6ec');g.addColorStop(.45,'#cfd6c0');g.addColorStop(.8,'#8c977c');g.addColorStop(1,'#646f58');
   x.fillStyle=g;x.beginPath();x.arc(S/2,S/2,S/2,0,7);x.fill();let sd=11;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
   x.globalAlpha=.22;x.lineCap='round';for(let i=0;i<420;i++){const a=r()*6.28,d=Math.sqrt(r())*S*.48,px=S/2+Math.cos(a)*d,py=S/2+Math.sin(a)*d,l=6+r()*18,t=a+1.57+(r()-.5)*.6;
     x.strokeStyle=r()<.5?'#ffffff':'#5d6a52';x.lineWidth=2+r()*4;x.beginPath();x.moveTo(px-Math.cos(t)*l/2,py-Math.sin(t)*l/2);x.lineTo(px+Math.cos(t)*l/2,py+Math.sin(t)*l/2);x.stroke()}
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
-const greenHills=HILLS.slice(3);const swapList=[...BUSHM,...greenHills].map(m=>{let sg=m.geometry;if(!sg.index){sg=sg.clone();sg.deleteAttribute('normal');sg.deleteAttribute('uv');sg=mergeVertices(sg);sg.computeVertexNormals()}   /* 붓 결이 보이게 매끈한 면으로 */
-  return {m,base:m.material,baseG:m.geometry,capG:sg,cap:new THREE.MeshMatcapMaterial({color:m.material.color.clone(),matcap:brushCap})}});
-let brush=false;function setBrush(on){brush=on;swapList.forEach(o=>{o.m.material=on?o.cap:o.base;o.m.geometry=on?o.capG:o.baseG});const b=document.getElementById('matBtn');if(b)b.textContent=on?'재질: 붓 터치 (비교안)':'재질: 기본';}
-{const b=document.createElement('button');b.id='matBtn';b.style.cssText='position:fixed;right:16px;bottom:18px;border:0;border-radius:99px;padding:8px 13px;background:rgba(255,255,255,.85);color:#4a4f66;font-size:12px;font-family:inherit;cursor:pointer;box-shadow:0 4px 16px rgba(40,60,90,.15)';
-  b.onclick=()=>setBrush(!brush);document.body.appendChild(b);setBrush(/[?&](mat=brush|재질=붓)/.test(decodeURIComponent(location.search)))}
+const greenHills=HILLS.slice(3);[...BUSHM,...greenHills].forEach(m=>{let sg=m.geometry;if(!sg.index){sg=sg.clone();sg.deleteAttribute('normal');sg.deleteAttribute('uv');sg=mergeVertices(sg);sg.computeVertexNormals()}   /* 붓 결이 보이게 매끈한 면으로 */
+  if(sg!==m.geometry)m.geometry.dispose();m.geometry=sg;const old=m.material;m.material=new THREE.MeshMatcapMaterial({color:old.color.clone(),matcap:brushCap});old.dispose()});
 requestAnimationFrame(tick);
 window.__ok=true;window.__dbg={cats,CUSH};
 </script>
