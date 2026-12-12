@@ -14,8 +14,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 #top .tt{font-family:'Jua',sans-serif;letter-spacing:1px}
 #top .sub{font-family:'Gowun Dodum',sans-serif;fill:#fff;font-size:11.5px;letter-spacing:.6px}
 @media (max-width:600px){#top{width:168px;height:112px;left:8px;top:8px}}
-#hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(255,255,255,.82);backdrop-filter:blur(6px);
-  border-radius:99px;padding:9px 16px;font-size:12.5px;color:#4a4f66;box-shadow:0 4px 16px rgba(40,60,90,.15);white-space:nowrap;transition:opacity .6s}
 #load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
 #card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);opacity:0;pointer-events:none;background:#fffaf2;border-radius:22px;
   padding:18px 22px 16px;box-shadow:0 14px 40px rgba(40,50,80,.25);text-align:center;transition:.25s;min-width:200px}
@@ -78,7 +76,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
  ${word(4.5,'#1a0e08','opacity=".6"')}${word(3,'#c98a0c')}${word(0,'#ffd51c')}
  <text class="sub" x="120" y="122" text-anchor="middle">고양이별 근황</text></svg>`)})();</script>
 <div id="load">냥이들 그리는 중…</div>
-<div id="hint">끌어서 둘러보기 · 두 손가락(오른쪽 버튼)으로 옆으로 옮기기 · 냥이를 눌러보세요</div>
 <div id="card"><b id="cn"></b><span id="cd"></span><button onclick="document.getElementById('card').classList.remove('on')">닫기</button></div>
 <script src="pose5.js"></script><script src="pose6.js"></script>
 <script type="module">
@@ -106,7 +103,7 @@ controls.target.set(0,2.6,-2);controls.enableDamping=true;controls.dampingFactor
 controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.54;
 controls.minAzimuthAngle=-.75;controls.maxAzimuthAngle=.75;controls.rotateSpeed=.55;controls.zoomSpeed=.6;
 controls.autoRotate=!matchMedia('(prefers-reduced-motion: reduce)').matches;controls.autoRotateSpeed=.35;
-let lastTouch=0;controls.addEventListener('start',()=>{lastTouch=performance.now();document.getElementById('hint').style.opacity=0});
+let lastTouch=0;controls.addEventListener('start',()=>{lastTouch=performance.now()});
 
 /* 시드 난수 */
 let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
