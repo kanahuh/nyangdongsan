@@ -506,7 +506,7 @@ const quiltMat=(()=>{const S=256,c=document.createElement('canvas');c.width=c.he
   for(let k=-n;k<=2*n;k++){x.beginPath();x.moveTo(k*st+3,0);x.lineTo(k*st+S+3,S);x.stroke();x.beginPath();x.moveTo(k*st+3,0);x.lineTo(k*st-S+3,S);x.stroke()}
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2.6,2.6);t.anisotropy=4;
   const m=new THREE.MeshLambertMaterial({map:t,side:THREE.DoubleSide,emissive:'#857b6c',emissiveIntensity:.8});m.color.setScalar(1.1);return m})();
-const whiteMat=new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#d8d2c6'}),ropeMat=new THREE.MeshLambertMaterial({color:'#fff3d8',emissive:'#bfae8a'});   /* 흰 아치·테두리·고리 */
+const whiteMat=new THREE.MeshLambertMaterial({color:'#ffffff',emissive:'#d8d2c6'}),ropeMat=new THREE.MeshLambertMaterial({color:'#fff3d8',emissive:'#bfae8a'}),noseMat=new THREE.MeshLambertMaterial({color:'#1c1c22'});   /* 흰 아치·테두리·고리 */
 const wpart=(geo,x=0,y=0,z=0,o)=>{const m=new THREE.Mesh(geo,whiteMat);m.position.set(x,y,z);if(o&&o.r)m.rotation.set(...o.r);m.userData.keep=1;return m};
 const GBUILD={
   churu(){const g=new THREE.Group();   /* 길쭉한 츄르 한 봉: 흰 봉지 + 분홍 띠 + 뜯은 끝에 짜 놓은 한 방울 */
@@ -534,8 +534,9 @@ const GBUILD={
     g.add(gpart(new THREE.SphereGeometry(.05,10,8),'#e3b93c',.66,.05,.2));return g},
   mouse(){const g=new THREE.Group();   /* 쥐돌이: 흰 몸·흰 꼬리 + 파란 귀, 눈·코·입은 검정 */
     const bd=wpart(new THREE.SphereGeometry(.2,14,10),0,.14,0);bd.scale.set(1.4,.8,.9);g.add(bd);
-    g.add(gpart(new THREE.SphereGeometry(.035,8,6),'#1c1c22',.29,.13,0));   /* 코 */
-    g.add(gpart(new THREE.SphereGeometry(.03,8,5),'#1c1c22',.265,.08,0,{s:[.3,.28,1.1]}));   /* 입 */
+    {const sh=new THREE.Shape([new THREE.Vector2(-.042,.022),new THREE.Vector2(.042,.022),new THREE.Vector2(0,-.03)]),ng=new THREE.ExtrudeGeometry(sh,{depth:.014,bevelEnabled:false});
+     ng.rotateY(Math.PI/2);const nose=new THREE.Mesh(ng,noseMat);nose.position.set(.282,.135,0);nose.userData.keep=1;g.add(nose)}   /* 코: 납작한 세모 */
+    g.add(gpart(new THREE.SphereGeometry(.03,8,5),'#1c1c22',.262,.078,0,{s:[.3,.28,1.1]}));   /* 입 */
     [-1,1].forEach(s=>{g.add(gpart(new THREE.SphereGeometry(.085,10,8),'#6aa6f2',.13,.28,s*.095,{s:[.35,1,1]}));g.add(gpart(new THREE.SphereGeometry(.024,6,5),'#1c1c22',.24,.185,s*.07))});
     const tail=new THREE.CatmullRomCurve3([[-.27,.1,0],[-.45,.05,.05],[-.58,.03,-.06],[-.7,.06,.02]].map(p=>new THREE.Vector3(...p)));
     g.add(wpart(new THREE.TubeGeometry(tail,12,.016,5)));return g},
