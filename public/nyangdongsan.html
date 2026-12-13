@@ -17,6 +17,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 #load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
 #card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);opacity:0;pointer-events:none;background:#fffaf2;border-radius:22px;
   padding:18px 22px 16px;box-shadow:0 14px 40px rgba(40,50,80,.25);text-align:center;transition:.25s;min-width:200px}
+#card{z-index:20}
 #card.on{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
 #card b{font-family:'Gaegu',cursive;font-size:26px;display:block}
 /* 고롱고롱: 식빵·웅크려 자기·그루밍 중에 머리 위로 살랑 */
@@ -44,9 +45,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 #card button{margin-top:12px;border:0;border-radius:99px;padding:7px 16px;background:#3a3550;color:#fff;font-family:inherit;cursor:pointer}
 #card .row{display:flex;gap:8px;justify-content:center}
 #card #giftBtn{background:#e8875f}
-#gifts{display:none;grid-template-columns:repeat(4,auto);gap:6px;justify-content:center;margin-top:10px}
+#gifts{display:none;grid-template-columns:repeat(4,76px);gap:6px;justify-content:center;margin-top:10px}
 #gifts.on{display:grid}
-#gifts button{margin:0;padding:6px 10px;background:#f1e7d6;color:#4a3f30;font-size:13px}
+#gifts button{margin:0;padding:4px 2px 6px;border-radius:14px;background:#f1e7d6;color:#4a3f30;font-size:11.5px;line-height:1.25;display:flex;flex-direction:column;align-items:center;gap:2px;word-break:keep-all}
+#gifts img{width:60px;height:60px;display:block}
 #gifts button:hover{background:#ead9bd}
 .say{position:fixed;left:0;top:0;pointer-events:none;font-family:'Jua',sans-serif;color:#fff;letter-spacing:.5px;white-space:nowrap;
   text-shadow:0 1px 5px rgba(50,60,100,.55);opacity:0;transition:opacity .5s;will-change:transform}
@@ -474,7 +476,7 @@ function pick(c,first){c.prD=null;c.prT=0;const P=prof();if(c.mood==null)c.mood=
   const l=document.getElementById('load');l.style.opacity=0;setTimeout(()=>l.remove(),700)})();
 
 /* ---------- 선물 두고 가기 (04-prd C-1~C-5): 선물 7종을 3D로 그려 아이 곁에 둠. 이 기기에 저장 ---------- */
-const GIFT_NAMES={churu:'츄르',house:'숨숨집',toy:'장난감',mouse:'쥐돌이',peanut:'캣잎 인형',scratch:'스크래쳐',bowl:'전용 물그릇'};
+const GIFT_NAMES={churu:'츄르',house:'숨숨집',toy:'장난감',mouse:'쥐돌이',peanut:'땅콩 캣잎 인형',scratch:'스크래쳐',bowl:'전용 물그릇'};
 const GKEY='nyang-gifts-v1',GMAX=16;
 const gmat={};const GM=col=>gmat[col]||(gmat[col]=new THREE.MeshLambertMaterial({color:col}));
 const gpart=(geo,col,x=0,y=0,z=0,o)=>{const m=new THREE.Mesh(geo,GM(col));m.position.set(x,y,z);if(o){if(o.s)m.scale.set(...o.s);if(o.r)m.rotation.set(...o.r)}return m};
@@ -613,13 +615,28 @@ function updateGifts(dt){const t=uTime.value;
     g.m.position.set(g.x,groundH(g.x,g.z),g.z);g.m.rotation.y=g.ry;
     g.m.rotation.z=busyRoll?Math.sin(t*3.2)*.35:Math.sin(t*34)*g.shake*.08;g.sh.position.set(g.x,groundH(g.x,g.z)+.015,g.z);
     if(moved)g.sh.position.y+=0}}
+/* 선물 고르는 칸의 그림: 실제 3D 선물을 작은 장면에서 한 번씩 찍어 둠 (처음 열 때만) */
+let thumbsDone=false;
+function giftThumbs(box){if(thumbsDone)return;thumbsDone=true;
+  const S=128,rt=new THREE.WebGLRenderTarget(S,S);rt.texture.colorSpace=THREE.SRGBColorSpace;
+  const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight('#ffffff','#d9cfbf',1.05));const dl2=new THREE.DirectionalLight('#fff4e0',1.1);dl2.position.set(2,4,5);sc.add(dl2);
+  const cam=new THREE.PerspectiveCamera(30,1,.01,50),buf=new Uint8Array(S*S*4),cv2=document.createElement('canvas');cv2.width=cv2.height=S;const x2=cv2.getContext('2d'),img=x2.createImageData(S,S);
+  const prevBg=renderer.getClearColor(new THREE.Color()),prevA=renderer.getClearAlpha();renderer.setClearColor(0x000000,0);
+  for(const btn of box.querySelectorAll('button')){const k=btn.dataset.k,m=bakeGift(GBUILD[k](0));m.scale.setScalar(GSC[k]);m.rotation.y=k==='house'?-.35:-.25;sc.add(m);
+    const bb=new THREE.Box3().setFromObject(m),c=bb.getCenter(new THREE.Vector3()),r=bb.getSize(new THREE.Vector3()).length()/2;
+    const tall=k==='house'||k==='peanut';cam.position.set(c.x,c.y+r*(tall?.7:1.9),c.z+r*(tall?3.4:2.6));cam.lookAt(c);
+    renderer.setRenderTarget(rt);renderer.clear();renderer.render(sc,cam);renderer.readRenderTargetPixels(rt,0,0,S,S,buf);renderer.setRenderTarget(null);
+    for(let y=0;y<S;y++)img.data.set(buf.subarray((S-1-y)*S*4,(S-y)*S*4),y*S*4);   /* 위아래 뒤집기 */
+    x2.putImageData(img,0,0);btn.querySelector('img').src=cv2.toDataURL();
+    sc.remove(m);m.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  renderer.setClearColor(prevBg,prevA);rt.dispose()}
 /* 카드 버튼 */
 let cardCat=null;
 {const box=document.getElementById('gifts'),card=document.getElementById('card');
-  box.innerHTML=Object.entries(GIFT_NAMES).map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('');
-  document.getElementById('giftBtn').onclick=()=>box.classList.toggle('on');
+  box.innerHTML=Object.entries(GIFT_NAMES).map(([k,n])=>`<button data-k="${k}"><img alt=""><span>${n}</span></button>`).join('');
+  document.getElementById('giftBtn').onclick=()=>{box.classList.toggle('on');giftThumbs(box)};
   document.getElementById('closeBtn').onclick=()=>{card.classList.remove('on');box.classList.remove('on')};
-  box.onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k||!cardCat)return;placeGift(k,cardCat);card.classList.remove('on');box.classList.remove('on')}}
+  box.onclick=e=>{const b=e.target.closest&&e.target.closest('button'),k=b&&b.dataset.k;if(!k||!cardCat)return;placeGift(k,cardCat);card.classList.remove('on');box.classList.remove('on')}}
 window.__gift=(k,i=0)=>placeGift(k,cats[i]);   /* 확인용 */
 
 /* ---------- 고양이 누르기 ---------- */
