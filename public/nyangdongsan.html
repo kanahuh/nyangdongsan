@@ -90,7 +90,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ---------- 기본 ---------- */
 const cv=document.getElementById('c');
@@ -501,14 +501,21 @@ const GBUILD={
     g.add(gpart(new THREE.SphereGeometry(.05,8,5),'#6fae52',-.2,.31,0,{s:[1.6,.4,.8],r:[0,0,.5]}));return g},   /* 캣닢 잎 하나 */
   scratch(){const g=new THREE.Group();   /* 골판지 스크래쳐 */
     g.add(gpart(new THREE.BoxGeometry(1,.16,.46),'#c79c66',0,.08,0));
-    const top=new THREE.Mesh(new THREE.PlaneGeometry(.96,.42),new THREE.MeshLambertMaterial({map:stripeTex}));top.rotation.x=-Math.PI/2;top.position.y=.162;g.add(top);return g},
+    const top=new THREE.Mesh(new THREE.PlaneGeometry(.96,.42),new THREE.MeshLambertMaterial({map:stripeTex}));top.userData.keep=1;top.rotation.x=-Math.PI/2;top.position.y=.162;g.add(top);return g},
   bowl(){const g=new THREE.Group();   /* 전용 물그릇: 하늘색 그릇 + 물 */
     const pr=[[0,0],[.26,0],[.33,.03],[.38,.15],[.36,.17],[.31,.07],[0,.07]].map(([a,b])=>new THREE.Vector2(a,b));
     g.add(gpart(new THREE.LatheGeometry(pr,22),'#86bde8'));
-    const w=new THREE.Mesh(new THREE.CircleGeometry(.33,22),new THREE.MeshLambertMaterial({color:'#bfe6ff',emissive:'#5aa7d6',emissiveIntensity:.25}));w.rotation.x=-Math.PI/2;w.position.y=.13;g.add(w);return g}};
+    const w=new THREE.Mesh(new THREE.CircleGeometry(.33,22),new THREE.MeshLambertMaterial({color:'#bfe6ff',emissive:'#5aa7d6',emissiveIntensity:.25}));w.rotation.x=-Math.PI/2;w.position.y=.13;w.userData.keep=1;g.add(w);return g}};
 const GSH={churu:[.8,.35],house:[2,1.6],toy:[1.6,.7],mouse:[.9,.5],peanut:[.8,.5],scratch:[1.4,.8],bowl:[.9,.75]};
 const GSC={churu:1.5,house:1,toy:1.5,mouse:1.6,peanut:1.6,scratch:1.2,bowl:1.4};   /* 고양이 크기에 맞춘 배율 */
-function makeGift(k,x,z,ry){const m=GBUILD[k]();m.scale.setScalar(GSC[k]);m.rotation.y=ry;m.position.set(x,groundH(x,z),z);scene.add(m);
+/* 가볍게: 한 선물의 여러 조각을 색을 꼭짓점에 담아 한 덩어리로 합침 → 선물 하나당 그리기 1~2번 */
+const giftMat=new THREE.MeshLambertMaterial({vertexColors:true});
+function bakeGift(src){const out=new THREE.Group(),geos=[];src.updateMatrixWorld(true);
+  for(const o of [...src.children]){if(o.userData.keep){out.add(o);continue}
+    const g=o.geometry.clone().applyMatrix4(o.matrix),c=o.material.color,n=g.attributes.position.count,col=new Float32Array(n*3);
+    for(let i=0;i<n;i++){col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}g.setAttribute('color',new THREE.BufferAttribute(col,3));geos.push(g);o.geometry.dispose()}
+  const merged=mergeGeometries(geos);geos.forEach(g=>g.dispose());out.add(new THREE.Mesh(merged,giftMat));return out}
+function makeGift(k,x,z,ry){const m=bakeGift(GBUILD[k]());m.scale.setScalar(GSC[k]);m.rotation.y=ry;m.position.set(x,groundH(x,z),z);scene.add(m);
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.8}));sh.rotation.x=-Math.PI/2;
   sh.scale.set(GSH[k][0]*GSC[k],GSH[k][1]*GSC[k],1);sh.position.set(x,groundH(x,z)+.015,z);scene.add(sh);
   const g={k,x,z,ry,m,sh,busy:null,tx:x,tz:z,shake:0};GIFTS.push(g);return g}
