@@ -387,8 +387,8 @@ const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{loo
 const POSES=['walkA','walkB','sit','loaf','curl'];
 const cats=[],paws=[],GIFTS=[];
 const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
-/* 털 그림은 처음 한 번만 그리고 브라우저에 저장해 둠 → 다시 열 때 바로 뜸. pose6.js 그림을 바꾸면 FURV의 v42도 같이 올릴 것 */
-const FURV='v42-'+(NyangFur.LOOKS?Object.keys(NyangFur.LOOKS).length:0);
+/* 털 그림은 처음 한 번만 그리고 브라우저에 저장해 둠 → 다시 열 때 바로 뜸. pose6.js 그림을 바꾸면 FURV의 v43도 같이 올릴 것 */
+const FURV='v43-'+(NyangFur.LOOKS?Object.keys(NyangFur.LOOKS).length:0);
 async function furURL(p,look){const k='nyang-fur|'+FURV+'|'+p+'|'+look+'|'+(window.__eyeMode||'');
   try{const v=localStorage.getItem(k);if(v)return v}catch(e){}
   const u=await NyangFur.render(p,look);try{localStorage.setItem(k,u)}catch(e){}return u}
