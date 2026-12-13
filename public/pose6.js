@@ -23,6 +23,8 @@ const LOOKS={
   mackerelBlaze:{n:'고등어(콧등 흰 줄)',base:'#9a9ca3',dark:'#4f5159',light:'#c9cad0',stripe:'#55575f',white:'#f2f1ee',eyes:'green',blaze:1},
   cheeseBlaze:{n:'치즈태비(콧등 흰 줄)',base:'#e3a05c',dark:'#a85f2a',light:'#f5d2a6',stripe:'#b8692e',white:'#f7efe4',eyes:'green',blaze:1},
   calico:{n:'삼색이',base:'#f2efe9',dark:'#c9c4bc',light:'#fbfaf7',patches:['#d98a46','#2f2d33'],eyes:'green'},
+  /* 카오스(랄 사진 기준): 검정 바탕에 주황 얼룩, 얼굴 비대칭(고양이 오른쪽 눈만 검은 패치·반대쪽은 주황 줄무늬), 흰 주둥이·턱·작은 턱받이, 네 발 흰 양말, 연두 눈 */
+  chaos:{n:'카오스',base:'#2c2522',dark:'#151110',light:'#4a3a30',orange:'#c9823f',orangeD:'#9a5a26',white:'#f6f1ea',eyes:'green',eyeC:'#b7c98c',tort:1},
   cream:{n:'크림',base:'#ecd9bd',dark:'#c4a47e',light:'#f8eedf',eyes:'green'}
 };
 
@@ -146,6 +148,9 @@ async function render(pose,lookKey,long=false,part='full'){
   const sp=G.spine.map(([x,y])=>[x*S,y*S]);
   const spineParam=(x,y)=>{let best=1e9,t=0;for(let i=0;i<sp.length-1;i++){const [x1,y1]=sp[i],[x2,y2]=sp[i+1];const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
     let u=((x-x1)*dx+(y-y1)*dy)/l2;u=Math.max(0,Math.min(1,u));const px=x1+dx*u,py=y1+dy*u,d=(x-px)**2+(y-py)**2;if(d<best){best=d;t=(i+u)}}return [t,Math.sqrt(best)]};
+  const vh=(i,j)=>{let h=(Math.imul(i,374761393)+Math.imul(j,668265263))|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+  const vn=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),a=vh(i,j),b=vh(i+1,j),c2=vh(i,j+1),d=vh(i+1,j+1);return a+(b-a)*u+(c2-a)*v+(a-b-c2+d)*u*v};
+  const vfbm=(x,y)=>(vn(x,y)+vn(x*2.1+5,y*2.1+1)*.5+vn(x*4.3+9,y*4.3+3)*.25)/1.75;
   const noise=(x,y,f)=>Math.sin(x*f+1.3)*Math.cos(y*f*1.3+.7)+Math.sin((x+y)*f*.7+2.1)*.6;
 
   const ss=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
@@ -154,7 +159,7 @@ async function render(pose,lookKey,long=false,part='full'){
     let c=C.base.slice();
     const depth=Bl(x,y);
     c=lerp(lerp(C.dark,C.base,.35),lerp(C.base,C.light,.55),ss(.3,.97,depth));
-    if(isDarkCoat&&!L.white){const dh0=Math.hypot(x-hx,y-hy)/hr;c=lerp(c,C.dark,Math.max(0,.55-dh0*.45))}
+    if(isDarkCoat&&!L.white&&!L.tort){const dh0=Math.hypot(x-hx,y-hy)/hr;c=lerp(c,C.dark,Math.max(0,.55-dh0*.45))}
     /* 위쪽 밝게, 아래쪽 어둡게 */
     const v=(y-cy)/(H*.3);c=lerp(c,v<0?C.light:C.dark,Math.min(.2,Math.abs(v)*.2));
     const dh=Math.hypot(x-hx,y-hy)/hr;
@@ -168,7 +173,35 @@ async function render(pose,lookKey,long=false,part='full'){
       tailPts.forEach(([tx,ty,tt])=>{if(Math.hypot(x-tx,y-ty)<7*S&&Math.sin(tt*22)>.3)c=lerp(c,hex(L.stripe),.7*hf)})}
     if(L.patches){const nv=noise(x/S,y/S,.06);
       if(nv>.75)c=lerp(c,hex(L.patches[0]),.95);else if(nv<-.8)c=lerp(c,hex(L.patches[1]),.95)}
+    if(L.tort){const OR=hex(L.orange),ORD=hex(L.orangeD);
+      /* 몸: 둥글둥글 불규칙한 주황 얼룩 + 얼룩 안 붓결(털 방향 줄) + 검은 부분의 작은 주황 털 점. 꼬리는 거의 검정 */
+      const px=x/S,py=y/S,f=vfbm(px*.055+3.1,py*.055+7.7),st=vn(px*.5+11,py*.13+5),fl=vn(px*.35+40,py*.35);
+      let ow=ss(.46,.57,f)*(.75+.25*st)+ss(.74,.88,fl)*.4*(1-ss(.46,.57,f));
+      if(part.startsWith('tail'))ow*=.2;else if(tailPts.length){let td=1e9;tailPts.forEach(([tx,ty])=>{td=Math.min(td,Math.hypot(x-tx,y-ty))});ow*=.2+.8*ss(((G.tw||10)*.5)*S,((G.tw||10)*.5+4)*S,td)}
+      if(ow>0)c=lerp(c,lerp(ORD,OR,st),Math.min(.95,ow));
+      if(!part.startsWith('tail')&&!OVER&&VIEW!=='back'){const [lx,ly]=hloc(x,y),o=G.head.off||0;
+        if(VIEW==='side'){const inH=Math.hypot((lx+2)/22,ly/19);
+          if(inH<1.08){const k=ss(-8,0,lx+(vn(ly*.4,3)-.5)*4)*(1-ss(.95,1.08,inH));let oc=lerp(ORD,OR,.4+.5*vn(lx*.5,ly*.3));
+            if(ly<-4&&Math.sin(lx*.9+1)>.55)oc=lerp(oc,C.dark,.4);c=lerp(c,oc,k*.95)}}
+        else{const inH=Math.hypot((lx-o)/25,ly/20);
+          if(inH<1.1){const dx=lx-o,edgeN=(vn(ly*.35+2,dx*.1)-.5)*3.2,out=1-ss(.95,1.1,inH);
+            /* 얼굴 가운데를 경계로: 보는 사람 왼쪽(고양이 오른쪽 눈 쪽) = 검정, 오른쪽 = 주황 + 이마 줄무늬 */
+            const orW=ss(-3.2,-.6,dx+edgeN);
+            let oc=lerp(ORD,OR,.45+.45*vn(dx*.45+5,ly*.35));
+            if(ly<-3&&Math.sin(dx*1.05+.8)>.5)oc=lerp(oc,C.dark,.42*ss(-3,-10,ly));
+            c=lerp(c,lerp(C.dark,c,.25),(1-orW)*out*.85);c=lerp(c,oc,orW*out)}}}}
     if(part.startsWith('tail')){}
+    else if(L.tort){let w=0;
+      if(!OVER&&VIEW!=='back'){const [lx,ly]=hloc(x,y),o=G.head.off||0;
+        if(VIEW==='side'){w=Math.max(w,1-ss(.75,1.05,Math.hypot((lx-21)/6.5,(ly-7)/5.2)));w=Math.max(w,1-ss(.75,1.05,Math.hypot((lx-15)/6,(ly-13)/3.2)))}
+        else{w=Math.max(w,1-ss(.75,1.05,Math.hypot((lx-o+.6)/6.6,(ly-8.4)/4.6)));                    /* 코 둘레·주둥이 */
+          w=Math.max(w,1-ss(.7,1.05,Math.hypot((lx-o+2.2)/1.9,(ly-2.6)/4.6)));                          /* 검은 패치 옆 콧등 흰 줄 */
+          w=Math.max(w,1-ss(.75,1.05,Math.hypot((lx-o)/5.2,(ly-13.2)/3)))}                              /* 턱 */
+        if(VIEW!=='side'){const hs=G.head.s||1,bx=(G.head.x+o*.8)*S,by=(G.head.y+20*hs)*S;w=Math.max(w,(1-ss(.6,1,Math.hypot((x-bx)/(5*S*hs),(y-by)/(6.5*S*hs))))*.95)}}   /* 턱 바로 아래 작은 흰 턱받이 */
+      LG.forEach(l=>{const e=l.pts[l.pts.length-1],wl=(l.ws||[10]).slice(-1)[0],r=(l.rot||0)*Math.PI/180,lx=1.3*(l.dir||1),ly=-3.6;     /* 네 발 흰 양말 */
+        const pcx=e[0]+lx*Math.cos(r)-ly*Math.sin(r),pcy=e[1]+wl*.32+lx*Math.sin(r)+ly*Math.cos(r);
+        w=Math.max(w,1-ss(5.6,7,Math.hypot(x/S-pcx,y/S-pcy)))});
+      if(w>0)c=lerp(c,hex(L.white),Math.min(1,w*1.4))}
     else if(L.tux){const w=tuxW(x,y);if(w>0)c=lerp(c,hex(L.white),w)}
     else if(L.white){const ch=G.chest;let w=0;
       if(ch&&!OVER){const dx=(x/S-ch[0])/ch[2],dy=(y/S-ch[1])/ch[3];w=Math.max(w,1-Math.hypot(dx,dy))}

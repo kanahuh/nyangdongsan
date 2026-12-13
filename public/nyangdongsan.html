@@ -383,7 +383,7 @@ const pawTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
 /* 아이 카드: 공용 공간에서 다른 보호자에게는 이름과 고양이별에 온 날만 보임 (04-prd D-2) */
 const starDay=d=>{const t=new Date(d),n=Math.max(1,Math.floor((Date.now()-t)/864e5));return `고양이별에 온 날 ${t.getFullYear()}.${t.getMonth()+1}.${t.getDate()} · 고양이별에서 지낸 지 ${n}일`};
-const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'gonji',name:'곤지',age:15,tall:1.1,wide:1.04,date:starDay('2025-07-02')},{look:'cheeseBlaze',name:'쎄쎄',age:7,date:starDay('2023-11-20')},{look:'cream',name:'랄',age:13,date:starDay('2022-05-08')}];
+const CATS=[{look:'tuxedo',name:'잼잼',age:15,date:starDay('2024-03-12')},{look:'gonji',name:'곤지',age:15,tall:1.1,wide:1.04,date:starDay('2025-07-02')},{look:'cheeseBlaze',name:'쎄쎄',age:7,date:starDay('2023-11-20')},{look:'chaos',name:'랄',age:13,date:starDay('2022-05-08')}];
 const POSES=['walkA','walkB','sit','loaf','curl'];
 const cats=[],paws=[],GIFTS=[];
 const CW=2.8,CH=CW*160/200;   /* 그림 비율 200x160 */
