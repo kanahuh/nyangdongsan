@@ -24,7 +24,7 @@ const LOOKS={
   cheeseBlaze:{n:'치즈태비(콧등 흰 줄)',base:'#e3a05c',dark:'#a85f2a',light:'#f5d2a6',stripe:'#b8692e',white:'#f7efe4',eyes:'green',blaze:1},
   calico:{n:'삼색이',base:'#f2efe9',dark:'#c9c4bc',light:'#fbfaf7',patches:['#d98a46','#2f2d33'],eyes:'green'},
   /* 카오스(랄 사진 기준): 검정 바탕에 주황 얼룩, 얼굴 비대칭(고양이 오른쪽 눈만 검은 패치·반대쪽은 주황 줄무늬), 흰 주둥이·턱·작은 턱받이, 네 발 흰 양말, 연두 눈 */
-  chaos:{n:'카오스',base:'#2c2522',dark:'#151110',light:'#4a3a30',orange:'#c9823f',orangeD:'#9a5a26',white:'#f6f1ea',eyes:'green',eyeC:'#b7c98c',tort:1},
+  chaos:{n:'카오스',base:'#2c2522',dark:'#151110',light:'#4a3a30',orange:'#c9823f',orangeD:'#9a5a26',white:'#f6f1ea',eyes:'green',eyeC:'#b7c98c',tort:1,whisk:1},
   cream:{n:'크림',base:'#ecd9bd',dark:'#c4a47e',light:'#f8eedf',eyes:'green'}
 };
 
@@ -295,6 +295,9 @@ async function render(pose,lookKey,long=false,part='full'){
     const gr=a=>{const g=ox.createLinearGradient(pts[0][0],pts[0][1],pts[3][0],pts[3][1]);g.addColorStop(0,'rgba(246,245,242,0)');g.addColorStop(.3,`rgba(246,245,242,${a*.8})`);g.addColorStop(.85,`rgba(246,245,242,${a})`);g.addColorStop(1,`rgba(246,245,242,${a*.5})`);return g};
     [[5,.25],[3.2,.55],[1.9,.95]].forEach(([w,a])=>{path();ox.lineWidth=w;ox.strokeStyle=gr(a);ox.stroke()});
     ox.restore()}
+  /* 수염: 길고 하얀 수염 (L.whisk 있는 생김새만). 바탕과 섞이지 않게 아주 옅은 그림자 위에 흰 선 */
+  const whisk=(lines)=>{ox.save();ox.lineCap='round';lines.forEach(([x0,y0,cx,cy,x1,y1])=>{ox.beginPath();ox.moveTo(x0,y0);ox.quadraticCurveTo(cx,cy,x1,y1);
+    ox.strokeStyle='rgba(40,30,30,.22)';ox.lineWidth=.75;ox.stroke();ox.strokeStyle='rgba(255,255,255,.95)';ox.lineWidth=.45;ox.stroke()});ox.restore()};
   if(VIEW==='side'){   /* 옆모습: 눈 하나(앞쪽으로 갸름), 코는 주둥이 끝 */
     if(Hd.face==='shut'){ox.strokeStyle=isDarkCoat?'rgba(245,242,236,.9)':'rgba(40,36,42,.85)';ox.lineWidth=1.5;ox.lineCap='round';ox.beginPath();ox.moveTo(5,0);ox.quadraticCurveTo(8.5,2.2,12,0);ox.stroke()}
     else{const ex=9.5,ey=-.5;ox.save();ox.translate(ex,ey);ox.rotate(-.12);
@@ -304,6 +307,7 @@ async function render(pose,lookKey,long=false,part='full'){
       ox.beginPath();ox.arc(1.4,-1.1,.55,0,7);ox.fillStyle='rgba(255,255,255,.9)';ox.fill();ox.restore()}
     ox.beginPath();ox.moveTo(24.6,3.6);ox.quadraticCurveTo(26.4,4.4,25.8,6.2);ox.quadraticCurveTo(24.6,7.4,23,6.4);ox.quadraticCurveTo(22.6,4.4,24.6,3.6);ox.closePath();
     ox.fillStyle=isDarkCoat&&!L.white?'#c98a96':'#eb9aa8';ox.fill();
+    if(L.whisk)whisk([[21,7.6,28,4.6,35,5.2],[21,8.4,28.5,7.6,35.5,9.4],[20.6,9.2,27,10.6,33,13.6]]);
     ox.beginPath();ox.moveTo(24.2,7.2);ox.lineTo(23.8,9);ox.quadraticCurveTo(22.4,11.4,19,11.3);ox.strokeStyle=isDarkCoat&&!L.white?'rgba(215,205,210,.6)':'rgba(78,58,62,.62)';ox.lineWidth=.75;ox.lineCap='round';ox.stroke();
     ox.restore();
   } else if(VIEW==='back'){ox.restore()}
@@ -336,6 +340,7 @@ async function render(pose,lookKey,long=false,part='full'){
    const mc=isDarkCoat&&!L.white?'rgba(215,205,210,.6)':'rgba(78,58,62,.62)',my=ny+2.6;
    ox.strokeStyle=mc;ox.lineWidth=.75;ox.lineCap='round';ox.lineJoin='round';
    ox.beginPath();ox.moveTo(nx,my-.2);ox.lineTo(nx,my+1.6);ox.stroke();
+   if(L.whisk){const W=[];[-1,1].forEach(d=>{const bx=nx+d*3.6;W.push([bx,my-.6,bx+d*8,my-3.4,bx+d*17,my-3],[bx,my+.3,bx+d*8.5,my-.4,bx+d*18,my+1.2],[bx-d*.2,my+1.2,bx+d*7.5,my+2.6,bx+d*15.5,my+5.4])});whisk(W)}
    ox.beginPath();ox.moveTo(nx-3.2,my+2.1);ox.quadraticCurveTo(nx-1.3,my+3.2,nx,my+1.6);ox.quadraticCurveTo(nx+1.3,my+3.2,nx+3.2,my+2.1);ox.stroke()}
   ox.restore();
   }
