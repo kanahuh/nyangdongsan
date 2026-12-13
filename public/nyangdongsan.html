@@ -532,12 +532,13 @@ const GBUILD={
     g.add(gpart(new THREE.CylinderGeometry(.006,.006,.34,4),'#8a8f9c',.58,.03,.12,{r:[Math.PI/2,0,.9]}));
     [['#ff8fb1',-.5],['#7fc8ff',0],['#ffd84d',.5]].forEach(([c,a])=>g.add(gpart(new THREE.ConeGeometry(.055,.32,5),c,.72+Math.cos(a)*.12,.06,.3+Math.sin(a)*.12,{r:[Math.PI/2,0,a-.4]})));
     g.add(gpart(new THREE.SphereGeometry(.05,10,8),'#e3b93c',.66,.05,.2));return g},
-  mouse(){const g=new THREE.Group();   /* 쥐돌이: 회색 몸 + 분홍 귀·코·꼬리 */
-    g.add(gpart(new THREE.SphereGeometry(.2,14,10),'#a3a7b3',0,.14,0,{s:[1.4,.8,.9]}));
-    g.add(gpart(new THREE.SphereGeometry(.035,8,6),'#f29bb0',.29,.13,0));
-    [-1,1].forEach(s=>{g.add(gpart(new THREE.SphereGeometry(.08,10,8),'#f3b8c4',.14,.27,s*.09,{s:[.35,1,1]}));g.add(gpart(new THREE.SphereGeometry(.022,6,5),'#22232b',.25,.18,s*.065))});
+  mouse(){const g=new THREE.Group();   /* 쥐돌이: 흰 몸·흰 꼬리 + 파란 귀, 눈·코·입은 검정 */
+    const bd=wpart(new THREE.SphereGeometry(.2,14,10),0,.14,0);bd.scale.set(1.4,.8,.9);g.add(bd);
+    g.add(gpart(new THREE.SphereGeometry(.035,8,6),'#1c1c22',.29,.13,0));   /* 코 */
+    g.add(gpart(new THREE.SphereGeometry(.03,8,5),'#1c1c22',.265,.08,0,{s:[.3,.28,1.1]}));   /* 입 */
+    [-1,1].forEach(s=>{g.add(gpart(new THREE.SphereGeometry(.085,10,8),'#6aa6f2',.13,.28,s*.095,{s:[.35,1,1]}));g.add(gpart(new THREE.SphereGeometry(.024,6,5),'#1c1c22',.24,.185,s*.07))});
     const tail=new THREE.CatmullRomCurve3([[-.27,.1,0],[-.45,.05,.05],[-.58,.03,-.06],[-.7,.06,.02]].map(p=>new THREE.Vector3(...p)));
-    g.add(gpart(new THREE.TubeGeometry(tail,12,.014,5),'#f29bb0'));return g},
+    g.add(wpart(new THREE.TubeGeometry(tail,12,.016,5)));return g},
   peanut(e=0){const g=new THREE.Group();   /* 캣잎 인형: 겨자색 천 땅콩 + 흰 바느질 + 꼭지 끈. 표정 3가지(윙크·눈 감고 웃음·동그란 눈).
     실제는 입에 물 만큼 작지만 화면에서 보이게 고양이 머리 높이쯤으로. 얼굴이 보이게 살짝 뒤로 기대 세움 */
     const L=.62,T=.24,pr=[[0,0],[.17,.04],[.26,.12],[.29,.22],[.27,.32],[.2,.44],[.19,.5],[.22,.58],[.26,.68],[.27,.79],[.22,.9],[.12,.97],[0,1]].map(([r,y])=>new THREE.Vector2(r*L,y*L));
