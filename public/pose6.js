@@ -15,6 +15,8 @@ const LOOKS={
   grey:{n:'회색이',base:'#7d7d84',dark:'#3d3d44',light:'#b9b9bf',eyes:'green'},
   point:{n:'포인트(샴)',base:'#e2ded8',dark:'#2c2a2e',light:'#f4f2ee',points:true,eyes:'white'},
   white:{n:'백묘',base:'#efede8',dark:'#b9b7b4',light:'#fbfaf7',eyes:'green'},
+  /* 곤지 전용(생김새 고르기 목록에는 넣지 않음): 이마 가운데서 코까지 넓어지는 흰 ㅅ자, 눈 주위 검은 가면, 흰 주둥이·가슴·배·네 다리, 분홍 코, 연두빛 눈 */
+  gonji:{n:'곤지',base:'#232227',dark:'#0f0e11',light:'#3a3940',white:'#f6f4ef',eyes:'green',eyeC:'#b5c27e',tux:2,custom:1},
   tuxedo:{n:'턱시도',base:'#2a292e',dark:'#121114',light:'#424047',white:'#f4f2ee',eyes:'green',tux:1},
   cheese:{n:'치즈태비',base:'#e3a05c',dark:'#a85f2a',light:'#f5d2a6',stripe:'#b8692e',white:'#f7efe4',eyes:'green'},
   mackerel:{n:'고등어',base:'#9a9ca3',dark:'#4f5159',light:'#c9cad0',stripe:'#55575f',white:'#f2f1ee',eyes:'green'},
@@ -91,7 +93,7 @@ async function render(pose,lookKey,long=false,part='full'){
   const legInfo=LG.map(l=>{const p0=l.pts[0];return {pts:l.pts,dir:l.dir,rot:l.rot,ws:l.ws,front:Math.hypot(p0[0]-chestP[0],p0[1]-chestP[1])<Math.hypot(p0[0]-rearP[0],p0[1]-rearP[1])}});
   /* 턱시도 흰 무늬 (사진 기준): 이마-코 흰 줄, 주둥이·턱, 넓은 가슴, 앞다리 전체, 뒷발 */
   /* 턱시도 점: 왼쪽 뒷다리 아래쪽 뒤편에 검은 점 하나 (보는 방향 따라 가까운/먼 다리) */
-  const tuxSpot=(()=>{if(!L.tux||VIEW==='back')return null;const rr=legInfo.filter(l=>!l.front&&l.pts.length>1);if(!rr.length)return null;
+  const tuxSpot=(()=>{if(!L.tux||L.tux===2||VIEW==='back')return null;const rr=legInfo.filter(l=>!l.front&&l.pts.length>1);if(!rr.length)return null;
     let leg;if(VIEW==='front'){leg=rr.reduce((a,b)=>a.pts[0][0]>b.pts[0][0]?a:b)}
     else{const dir=(legInfo.find(l=>l.front)||rr[0]).dir||1;const want=dir<0;   /* 오른쪽을 보면 왼쪽=가까운 다리, 왼쪽을 보면 먼 다리 */
       const c=rr.filter(l=>!!(LG.find(g=>g.pts===l.pts)||{}).far===want);leg=c.length?c[0]:rr[0]}
@@ -108,24 +110,31 @@ async function render(pose,lookKey,long=false,part='full'){
       w=Math.max(w,edge(Math.max(17-lx-(ly+12)*.25,-ly-13)));                     /* 콧등 흰 줄(옆에서 보면 얼굴 앞선) */
       if(ly>6&&ly<20)w=Math.max(w,edge((Math.hypot((lx+2)/22,ly/19)-1.02)*22)*edge(-2-lx));
       if(G.chest){const ch=G.chest,chin=[G.head.x+4,G.head.y+14];w=Math.max(w,edge(segD(px,py,chin[0],chin[1],ch[0],ch[1]+ch[3]*.5)-Math.max(ch[2],ch[3]*.55)*1.05))}
-      legInfo.forEach(l=>{if(l.front)w=Math.max(w,edge(polyD(px,py,l.pts)-6.5));else{const q=l.pts.slice(-2),r=((l.ws||[10]).slice(-1)[0])*.5+1;w=Math.max(w,edge(polyD(px,py,q)-r))}
+      legInfo.forEach(l=>{if(l.front||L.tux===2)w=Math.max(w,edge(polyD(px,py,l.pts)-6.5));else{const q=l.pts.slice(-2),r=((l.ws||[10]).slice(-1)[0])*.5+1;w=Math.max(w,edge(polyD(px,py,q)-r))}
         const e=l.pts[l.pts.length-1];w=Math.max(w,edge(Math.hypot(px-e[0]-(l.dir||1)*2.6,py-e[1]-1)-6.5))});
-      if(sp.length>1){const [t,d]=spineParam(x,y);const i=Math.min(sp.length-2,Math.floor(t)),u=t-i;const sy=sp[i][1]+(sp[i+1][1]-sp[i][1])*u;if(y>sy&&Math.hypot((lx+2)/22,ly/19)>1.15)w=Math.max(w,edge((G.sr||18)*S*1.05-d))}
+      if(sp.length>1){const [t,d]=spineParam(x,y);const i=Math.min(sp.length-2,Math.floor(t)),u=t-i;const sy=sp[i][1]+(sp[i+1][1]-sp[i][1])*u;if(y>sy&&Math.hypot((lx+2)/22,ly/19)>1.15)w=Math.max(w,edge((G.sr||18)*S*(L.tux===2?1.22:1.05)-d))}
       if(w>0&&tailPts.length){let td=1e9;tailPts.forEach(([tx,ty])=>{td=Math.min(td,Math.hypot(x-tx,y-ty))});w*=ss(((G.tw||10)*.5+.5)*S,((G.tw||10)*.5+3)*S,td)}
       return w}
+    if(L.tux===2){   /* 곤지: 이마 가운데에서 시작해 눈 사이로 넓어지는 ㅅ자 → 코 아래 얼굴 전체 흰색, 눈 둘레·눈 밑은 검은 가면 */
+      const cx0=lx-o*.9;
+      if(ly>-14&&ly<10){const half=1+Math.max(0,ly+14)*.28+Math.max(0,ly)*.5;w=Math.max(w,edge(Math.abs(cx0)-half))}
+      w=Math.max(w,edge((Math.hypot((lx-o)/19,(ly-11)/9)-1)*10));
+      const ef=1-Math.min(1,Math.abs(o)/9)*.18,mask=Math.min(...[-1,1].map(sd=>Math.hypot((lx-(sd*10.6*ef+o))/5.7,(ly-1.8)/5.4)));   /* 눈 둘레·눈 밑 검정 */
+      if(mask<1)w*=ss(.8,1,mask)}
+    else{
     if(ly>-12&&ly<8){const half=.8+(ly+12)*.17;w=Math.max(w,edge(Math.abs(lx-o*.9)-half))}      /* 이마→코 흰 줄 */
-    w=Math.max(w,edge((Math.hypot((lx-o)/13.5,(ly-11.2)/7.4)-1)*10));                          /* 주둥이·볼 아래 */
+    w=Math.max(w,edge((Math.hypot((lx-o)/13.5,(ly-11.2)/7.4)-1)*10));}                          /* 주둥이·볼 아래 */
     if(ly>8&&ly<19)w=Math.max(w,edge(Math.max(Math.abs(lx-o*.6)-(16-(ly-8)*.2),(Math.hypot(lx/25,ly/20)-1.02)*25)));                            /* 턱 아래 */
     if(G.chest){const ch=G.chest,chin=[G.head.x+o*.8,G.head.y+16*(G.head.s||1)];
       w=Math.max(w,edge(segD(px,py,chin[0],chin[1],ch[0],ch[1]+ch[3]*.5)-Math.max(ch[2],ch[3]*.55)*1.05));}
     legInfo.forEach(l=>{const e=l.pts[l.pts.length-1];{const wl=(l.ws||[10]).slice(-1)[0],r=(l.rot||0)*Math.PI/180,lx=2.6*(l.dir||1),ly=-2.8;
       const pc=[e[0]+lx*Math.cos(r)-ly*Math.sin(r),e[1]+wl*.32+lx*Math.sin(r)+ly*Math.cos(r)];
       w=Math.max(w,edge(Math.hypot(px-pc[0],py-pc[1])-(l.front?7:6.4)))}
-      if(l.front)w=Math.max(w,edge(polyD(px,py,l.pts)-7.5));else{const q=l.pts.slice(1),r=((l.ws||[12,10]).slice(1).reduce((a,b)=>a+b,0)/Math.max(1,(l.ws||[1,1]).length-1))*.5+1;w=Math.max(w,edge(polyD(px,py,q)-r))}
+      if(l.front||L.tux===2)w=Math.max(w,edge(polyD(px,py,l.pts)-(l.front?7.5:6.8)));else{const q=l.pts.slice(1),r=((l.ws||[12,10]).slice(1).reduce((a,b)=>a+b,0)/Math.max(1,(l.ws||[1,1]).length-1))*.5+1;w=Math.max(w,edge(polyD(px,py,q)-r))}
       });
     /* 배: 등선에서 멀리 아래쪽은 흰색 */
     if(VIEW==='q'&&sp.length>1){const [t,d]=spineParam(x,y);const i=Math.min(sp.length-2,Math.floor(t)),u=t-i;
-      const sy=sp[i][1]+(sp[i+1][1]-sp[i][1])*u;if(y>sy&&Math.hypot(lx/25,ly/20)>1.15)w=Math.max(w,edge((G.sr||22)*S*1.12-d))}
+      const sy=sp[i][1]+(sp[i+1][1]-sp[i][1])*u;if(y>sy&&Math.hypot(lx/25,ly/20)>1.15)w=Math.max(w,edge((G.sr||22)*S*(L.tux===2?1.3:1.12)-d))}
     /* 꼬리는 항상 검정 */
     if(w>0&&tailPts.length){let td=1e9;tailPts.forEach(([tx,ty])=>{td=Math.min(td,Math.hypot(x-tx,y-ty))});
       w*=ss(((G.tw||10)*.5+.5)*S,((G.tw||10)*.5+3)*S,td)}
@@ -249,7 +258,7 @@ async function render(pose,lookKey,long=false,part='full'){
   if(VIEW==='side'){   /* 옆모습: 눈 하나(앞쪽으로 갸름), 코는 주둥이 끝 */
     if(Hd.face==='shut'){ox.strokeStyle=isDarkCoat?'rgba(245,242,236,.9)':'rgba(40,36,42,.85)';ox.lineWidth=1.5;ox.lineCap='round';ox.beginPath();ox.moveTo(5,0);ox.quadraticCurveTo(8.5,2.2,12,0);ox.stroke()}
     else{const ex=9.5,ey=-.5;ox.save();ox.translate(ex,ey);ox.rotate(-.12);
-      ox.beginPath();ox.moveTo(-2.4,0);ox.quadraticCurveTo(0,-3.6,2.8,-.2);ox.quadraticCurveTo(0,3.4,-2.4,0);ox.closePath();ox.fillStyle=L.eyes==='green'?'#9fa860':'#2b272d';ox.fill();
+      ox.beginPath();ox.moveTo(-2.4,0);ox.quadraticCurveTo(0,-3.6,2.8,-.2);ox.quadraticCurveTo(0,3.4,-2.4,0);ox.closePath();ox.fillStyle=L.eyes==='green'?(L.eyeC||'#9fa860'):'#2b272d';ox.fill();
       ox.strokeStyle='rgba(20,20,18,.7)';ox.lineWidth=.55;ox.stroke();
       ox.beginPath();ox.ellipse(.6,0,.9,2.5,0,0,7);ox.fillStyle='#121112';ox.fill();
       ox.beginPath();ox.arc(1.4,-1.1,.55,0,7);ox.fillStyle='rgba(255,255,255,.9)';ox.fill();ox.restore()}
@@ -271,7 +280,7 @@ async function render(pose,lookKey,long=false,part='full'){
         let t=0,c=0;for(let q=0;q<dd.length;q+=4){if(dd[q+3]>100){t+=(dd[q]+dd[q+1]+dd[q+2])/3;c++}}lumE=c?t/c:200}
       ox.strokeStyle=lumE<110?'rgba(245,242,236,.9)':'rgba(40,36,42,.85)';ox.lineWidth=1.6;ox.lineCap='round';
       ox.beginPath();Hd.face==='shut'?(ox.moveTo(ex-3.6,ey),ox.quadraticCurveTo(ex,ey+2.6,ex+3.6,ey)):(ox.moveTo(ex-3.6,ey+1.2),ox.quadraticCurveTo(ex,ey-2.4,ex+3.6,ey+1.2));ox.stroke();return}
-    if(L.eyes==='green'){ox.beginPath();ox.ellipse(ex,ey,4.3,3.4,0,0,7);ox.fillStyle='#9fa860';ox.fill();
+    if(L.eyes==='green'){ox.beginPath();ox.ellipse(ex,ey,4.3,3.4,0,0,7);ox.fillStyle=L.eyeC||'#9fa860';ox.fill();
       ox.beginPath();ox.ellipse(ex,ey,4.3,3.4,0,0,7);ox.strokeStyle='rgba(20,20,18,.7)';ox.lineWidth=.6;ox.stroke();
       const pk=Hd.pupil||1;ox.beginPath();ox.ellipse(ex+.3,ey+.1,Math.min(3.7,2.1*pk),Math.min(3.2,2.9*pk),0,0,7);ox.fillStyle='#121112';ox.fill();   /* pupil: 사냥할 땐 동공이 커짐 */
       ox.beginPath();ox.arc(ex+1.3,ey-1,.7,0,7);ox.fillStyle='rgba(255,255,255,.9)';ox.fill();return}
