@@ -117,9 +117,10 @@ async function render(pose,lookKey,long=false,part='full'){
       return w}
     if(L.tux===2){   /* 곤지: 이마 가운데에서 시작해 눈 사이로 넓어지는 ㅅ자 → 코 아래 얼굴 전체 흰색, 눈 둘레·눈 밑은 검은 가면 */
       const cx0=lx-o*.9;
-      if(ly>-14&&ly<10){const half=1+Math.max(0,ly+14)*.28+Math.max(0,ly)*.5;w=Math.max(w,edge(Math.abs(cx0)-half))}
-      w=Math.max(w,edge((Math.hypot((lx-o)/19,(ly-11)/9)-1)*10));
-      const ef=1-Math.min(1,Math.abs(o)/9)*.18,mask=Math.min(...[-1,1].map(sd=>Math.hypot((lx-(sd*10.6*ef+o))/5.7,(ly-1.8)/5.4)));   /* 눈 둘레·눈 밑 검정 */
+      /* 이마 흰 띠: 정수리는 검정, 눈썹 위에서 둥글고 뭉툭하게 시작해 거의 같은 폭으로 내려오다 눈 높이에서 눈 안쪽 끝까지, 눈 아래에서 양 볼로 퍼짐 */
+      if(ly>-11.5&&ly<10){const half=ly<-9?2.8*Math.sqrt(Math.max(0,1-((ly+9)/2.5)**2)):2.8+(ly+9)*.16+Math.max(0,ly)*.55;w=Math.max(w,edge(Math.abs(cx0)-half))}
+      w=Math.max(w,edge((Math.hypot((lx-o)/21,(ly-11)/8.2)-1)*10));
+      const ef=1-Math.min(1,Math.abs(o)/9)*.18,mask=Math.min(...[-1,1].map(sd=>Math.hypot((lx-(sd*10.4*ef+o))/5.8,(ly-1.2)/4.4)));   /* 눈 둘레·눈 밑 검은 가면 */
       if(mask<1)w*=ss(.8,1,mask)}
     else{
     if(ly>-12&&ly<8){const half=.8+(ly+12)*.17;w=Math.max(w,edge(Math.abs(lx-o*.9)-half))}      /* 이마→코 흰 줄 */
