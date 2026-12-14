@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <title>선물을 받은 냥동산 아이들</title>
+  <desc>쎄쎄의 물컵과 랄이 옆 캣잎 인형, 구름 베개 앞의 쥐돌이와 스크래쳐</desc>
+  <defs>
+    <radialGradient id="shade">
+      <stop stop-color="#234e43" stop-opacity=".54"/>
+      <stop offset=".67" stop-color="#37624b" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#37624b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="touch">
+      <stop stop-color="#403e24" stop-opacity=".66"/>
+      <stop offset=".65" stop-color="#49432a" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#49432a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <image id="meadow" xlink:href="../meadow-ground.png" width="1536" height="1024"/>
+  <g id="hideaway">
+    <ellipse fill="url(#shade)" cx="1329.5" cy="608" rx="178.61" ry="28.645000000000003"/>
+    <image xlink:href="hideaway.png" x="1161" y="325" width="337" height="308"/>
+  </g>
+  <g id="ground-shadows">
+    <ellipse fill="url(#shade)" cx="225" cy="801" rx="156" ry="36" transform="rotate(3 225 801)"/>
+    <ellipse fill="url(#touch)" cx="171" cy="796" rx="117" ry="15"/>
+    <ellipse fill="url(#touch)" cx="226" cy="799" rx="56" ry="9"/>
+    <g transform="translate(36 0)">
+    <ellipse fill="url(#shade)" cx="559" cy="783" rx="177" ry="36" transform="rotate(3 559 783)"/>
+    <ellipse fill="url(#touch)" cx="495" cy="782" rx="111" ry="14"/>
+    <ellipse fill="url(#touch)" cx="579" cy="790" rx="66" ry="16"/>
+    </g>
+    <g transform="translate(74 0)">
+    <ellipse fill="url(#shade)" cx="1020" cy="774" rx="359" ry="71"/>
+    <ellipse fill="url(#touch)" cx="967" cy="781" rx="286" ry="48"/>
+    </g>
+  </g>
+  <image id="ssesse" xlink:href="../ssesse-cheese-soft.png" x="30" y="454" width="352" height="352"/>
+  <image id="ral" xlink:href="../ral-tortie-preview.png" x="361" y="458" width="346" height="346"/>
+  <image id="gonji-jamjam" xlink:href="../gonji-jamjam-cloud-pillow.png" x="716" y="493" width="650" height="325"/>
+  <g id="cup-dog">
+    <ellipse fill="url(#shade)" cx="340" cy="821" rx="56.24" ry="12.768"/>
+    <image xlink:href="cup-dog.png" x="274" y="693" width="152" height="152"/>
+  </g>
+  <g id="catnip-peanut">
+    <ellipse fill="url(#shade)" cx="599" cy="860" rx="60.800000000000004" ry="12.16"/>
+    <image xlink:href="catnip-peanut.png" x="520" y="785" width="152" height="101"/>
+  </g>
+  <g id="mouse">
+    <ellipse fill="url(#shade)" cx="938" cy="878" rx="60.75" ry="9.719999999999999"/>
+    <image xlink:href="mouse.png" x="838" y="814" width="162" height="81"/>
+  </g>
+  <g id="scratcher">
+    <ellipse fill="url(#shade)" cx="1320" cy="951" rx="145" ry="30"/>
+    <ellipse fill="url(#touch)" cx="1320" cy="952" rx="99" ry="12"/>
+    <image xlink:href="scratcher-dish.png" x="1151" y="748" width="351" height="234"/>
+  </g>
+  <g id="churu">
+    <ellipse fill="url(#shade)" cx="335.5" cy="905" rx="91.35000000000001" ry="9.541"/>
+    <image xlink:href="churu.png" x="237" y="863" width="203" height="68"/>
+  </g>
+</svg>

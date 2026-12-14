@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <title>숨숨이에서 잠든 랄이</title>
+  <desc>쎄쎄 곁의 숨숨집 안에서 랄이가 흰 앞발에 턱을 얹고 동그랗게 몸을 말고 잔다. 오른쪽에는 곤지와 잼잼이가 볼을 맞대고 잔다.</desc>
+  <defs>
+    <radialGradient id="shade">
+      <stop stop-color="#234e43" stop-opacity=".54"/>
+      <stop offset=".67" stop-color="#37624b" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#37624b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="touch">
+      <stop stop-color="#403e24" stop-opacity=".66"/>
+      <stop offset=".65" stop-color="#49432a" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#49432a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <image id="meadow" xlink:href="../meadow-ground.png" width="1536" height="1024"/>
+  <g id="ground-shadows">
+    <ellipse fill="url(#shade)" cx="225" cy="801" rx="156" ry="36" transform="rotate(3 225 801)"/>
+    <ellipse fill="url(#touch)" cx="171" cy="796" rx="117" ry="15"/>
+    <ellipse fill="url(#touch)" cx="226" cy="799" rx="56" ry="9"/>
+    <ellipse fill="url(#shade)" cx="586" cy="761" rx="235" ry="49"/>
+    <ellipse fill="url(#touch)" cx="573" cy="761" rx="193" ry="25"/>
+    <g transform="translate(74 0)">
+    <ellipse fill="url(#shade)" cx="1020" cy="774" rx="359" ry="71"/>
+    <ellipse fill="url(#touch)" cx="967" cy="781" rx="286" ry="48"/>
+    </g>
+  </g>
+  <image id="ssesse" xlink:href="../ssesse-cheese-soft.png" x="30" y="454" width="352" height="352"/>
+  <image id="ral" xlink:href="actions/ral-hideaway.png" x="346" y="369" width="452" height="413"/>
+  <image id="gonji-jamjam" xlink:href="../gonji-jamjam-cloud-pillow.png" x="716" y="493" width="650" height="325"/>
+  <g id="cup-cat">
+    <ellipse fill="url(#shade)" cx="337.5" cy="821" rx="48.644" ry="10.575"/>
+    <image xlink:href="cup-cat.png" x="277" y="694" width="141" height="141"/>
+  </g>
+  <g id="catnip-peanut">
+    <ellipse fill="url(#shade)" cx="599" cy="860" rx="60.800" ry="12.16"/>
+    <image xlink:href="catnip-peanut.png" x="520" y="785" width="152" height="101"/>
+  </g>
+  <g id="mouse">
+    <ellipse fill="url(#shade)" cx="938" cy="878" rx="60.75" ry="9.719"/>
+    <image xlink:href="mouse.png" x="838" y="814" width="162" height="81"/>
+  </g>
+  <g id="scratcher">
+    <ellipse fill="url(#shade)" cx="1320" cy="951" rx="145" ry="30"/>
+    <ellipse fill="url(#touch)" cx="1320" cy="952" rx="99" ry="12"/>
+    <image xlink:href="scratcher-dish.png" x="1151" y="748" width="351" height="234"/>
+  </g>
+  <g id="churu">
+    <ellipse fill="url(#shade)" cx="335.5" cy="905" rx="91.350" ry="9.541"/>
+    <image xlink:href="churu.png" x="237" y="863" width="203" height="68"/>
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1520" height="640" viewBox="0 0 1520 640">
+<title>냥동산 스크래쳐 두 가지</title>
+<desc>왼쪽에는 작은 꽃이 그려진 연두색 접시형, 오른쪽에는 낮은 아이보리 타원형이 있다.</desc>
+<defs>
+<radialGradient id="felt"><stop stop-color="#634020" stop-opacity=".26"/><stop offset=".63" stop-color="#795c34" stop-opacity=".17"/><stop offset="1" stop-color="#83683c" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1520" height="640" fill="#fffbf2"/>
+<ellipse cx="395" cy="484" rx="300" ry="42" fill="url(#felt)"/>
+<ellipse cx="1115" cy="489" rx="309" ry="33" fill="url(#felt)"/>
+<image xlink:href="scratcher-dish.png" x="23" y="38" width="762" height="508"/>
+<image xlink:href="scratcher-oval.png" x="761" y="209" width="710" height="355"/>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" font-size="42" font-weight="600" text-anchor="middle" fill="#484735">
+<text x="400" y="582">꽃무늬 접시형</text>
+<text x="1115" y="582">아이보리 타원형</text>
+</g>
+</svg>

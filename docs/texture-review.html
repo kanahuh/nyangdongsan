@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥동산 · 털결 비교</title>
+<link rel="icon" href="../app/favicon.ico?v=pat-1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f1e7;color:#382d25;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:980px;margin:auto;padding:26px clamp(12px,3vw,44px)}
+header,nav,h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:20px}
+h1{font-size:25px;letter-spacing:-1px;margin:0}
+h2{font-size:17px;font-weight:600;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid #cbbba9;border-radius:20px;padding:5px 15px;background:transparent}
+button[aria-pressed=true]{background:#593e33;color:#fffaf0;border-color:#593e33}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;border-radius:20px;overflow:hidden;background:#e0d7c9}
+section{text-align:center;padding:17px 0;background:#fff6e5;min-width:0}
+small,p,footer{color:#725f52;font-size:14px}
+p{margin:15px 0 0}
+.box{display:grid;place-items:center;overflow:hidden;position:relative;isolation:isolate}
+.box img{display:block;max-width:none;position:absolute;left:50%;top:50%}
+small{display:block;margin:0 0 6px}
+.sizes{display:flex;align-items:center;justify-content:center;gap:16px}
+.sizes .box{width:112px;height:90px}
+footer{border-top:1px solid #dacebc;margin:16px 0 0;padding-top:12px}
+#note{font-size:16px;line-height:1.75}
+.finding{margin-top:16px;padding:16px 20px;border-left:3px solid #a4604f;background:#fffaf1}
+.finding p{margin:4px 0}
+@media(max-width:650px){.sizes{flex-direction:column;gap:0}nav{gap:5px}button{padding:4px 10px}h2{font-size:15px}small{font-size:12px}}
+</style>
+<main>
+<header>
+<h1><img src="assets/nyang-jelly-pat/favicon-32.png" width="32" height="32" alt="">냥동산 털결 비교</h1>
+<nav aria-label="비교할 자세"><button aria-pressed="true">쥐돌이 노려보기</button><button aria-pressed="false">뛰어들기</button><button aria-pressed="false">몸을 말고 쉴 때</button></nav>
+</header>
+<div class="grid">
+<section><h2>지금 냥동산 · 잼잼</h2><div class="box big"></div><small>초원용 그림 · 조명 적용 전</small><div class="sizes"></div></section>
+<section><h2>아홉 자세 시안</h2><div class="box big"></div><small>색연필 원화 · 배경 포함</small><div class="sizes"></div></section>
+</div>
+<p id="note" aria-live="polite">잼잼이의 털을 그리고 있어요.</p>
+<aside class="finding">
+<h2>잼잼이에게 먼저 해볼 것</h2>
+<p>지금의 동그란 눈, 콧등의 흰 줄, 뒷다리의 작은 점은 유지해요. 쥐돌이를 노려보는 한 컷에 어깨를 감싸는 밝은 털 한 줄기와 턱 밑의 부드러운 그림자부터 넣어 봐요.</p>
+<p>96px에서 가슴과 앞발이 따로 보이고, 64px에서 눈과 흰 무늬가 여전히 읽히는지 확인해요.</p>
+</aside>
+<footer>2026.12.14 · 왼쪽은 냥동산의 그리기 파일로 생성한 그림이고 오른쪽은 아홉 자세 시안의 비슷한 동작입니다. 아래 두 크기는 축소 비교용입니다. 초원에서 보이는 크기는 아이와 카메라 사이 거리에 따라 달라집니다.</footer>
+</main>
+<script src="../public/pose5.js"></script>
+<script src="../public/pose6.js"></script>
+<script>
+const sample = [
+  ['crouchA', [17,62,367,207], '왼쪽은 검은 등과 흰 앞다리가 넓은 면으로 보여요. 오른쪽은 엉덩이가 더 높고 턱 아래에 그림자가 있어요. 96px로 줄여도 어깨와 앞발이 구분돼요.'],
+  ['leap', [471,24,497,206], '왼쪽은 꼬리가 위로 솟고 앞발은 옆면이 보여요. 오른쪽은 꼬리가 몸을 따라 뒤로 뻗고 발바닥이 보여요. 이 차이는 자세도 함께 다듬어야 해요.'],
+  ['curl', [57,760,358,192], '왼쪽은 등과 꼬리가 비슷한 검정이라 서로 이어져 보여요. 오른쪽은 꼬리 윗면에 길게 빛이 닿고 허벅지에는 둥글게 결이 돌아요. 눈을 뜬 정도도 다릅니다.']
+];
+const buttons = [...document.querySelectorAll('button')];
+const sides = [...document.querySelectorAll('section')];
+let selected = 0;
+function bounds(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img,0,0);
+  const pixels = ctx.getImageData(0,0,w,h).data;
+  let left=w, top=h, right=0, bottom=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(pixels[(y*w+x)*4+3]>76){
+    left=Math.min(x,left);top=Math.min(y,top);right=Math.max(x,right);bottom=Math.max(y,bottom);
+  }
+  return [left,top,right-left+1,bottom-top+1];
+}
+function show(box,img,[x,y,w,h],width) {
+  const view=img.cloneNode(), scale=width/w;
+  view.style.width=(img.naturalWidth*scale)+'px';
+  const edges=[y-13,img.naturalWidth-x-w-15,img.naturalHeight-y-h-20,x-15];
+  view.style.clipPath='inset('+edges.map(v=>Math.max(0,v)*scale+'px').join(' ')+')';
+  view.style.transform='translate('+(-(x+w/2)*scale)+'px,'+(-(y+h/2)*scale)+'px)';
+  box.replaceChildren(view);
+}
+async function draw(i) {
+  selected=i;
+  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+  const [pose,rect,note]=sample[i];
+  const cat=new Image(), sheet=new Image();
+  sheet.src='assets/cat-poses-2026-12-14.png';
+  cat.src=await NyangFur.render(pose,'tuxedo');
+  await Promise.all([cat.decode(),sheet.decode()]);
+  if(selected!==i)return;
+  const bbox=bounds(cat);
+  const large=Math.min(320,Math.floor(sides[0].clientWidth*0.84));
+  sides.forEach((side,k)=>{
+    const img=k?sheet:cat, area=k?rect:bbox;
+    img.alt=side.querySelector('h2').textContent+' · '+buttons[i].textContent;
+    const box=side.querySelector('.big');
+    box.style.height=Math.ceil(large*0.72)+'px';
+    show(box,img,area,large);
+    const sizes=side.querySelector('.sizes');
+    sizes.replaceChildren();
+    for(const n of [96,64]){
+      const wrap=document.createElement('div'),thumb=document.createElement('div'),label=document.createElement('small');
+      thumb.className='box';label.textContent=n+' px';
+      wrap.append(thumb,label);sizes.append(wrap);show(thumb,img,area,n);
+    }
+  });
+  document.getElementById('note').textContent='위 고양이는 둘 다 폭 '+large+'px로 맞췄어요. '+note;
+}
+buttons.forEach((b,i)=>b.onclick=()=>draw(i));
+window.addEventListener('resize',()=>draw(selected));
+draw(0);
+</script>
+</html>

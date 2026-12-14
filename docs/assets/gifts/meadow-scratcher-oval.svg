@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <title>냥동산에 도착한 스크래쳐</title>
+  <desc>쎄쎄와 랄이, 자는 곤지와 잼잼이, 오른쪽에 놓인 스크래쳐 한 개</desc>
+  <defs>
+    <radialGradient id="shade">
+      <stop stop-color="#234e43" stop-opacity=".54"/>
+      <stop offset=".67" stop-color="#37624b" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#37624b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="touch">
+      <stop stop-color="#403e24" stop-opacity=".66"/>
+      <stop offset=".65" stop-color="#49432a" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#49432a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <image id="meadow" xlink:href="../meadow-ground.png" width="1536" height="1024"/>
+  <g id="scratcher">
+    <ellipse cx="1343" cy="659" rx="159" ry="42" fill="url(#shade)"/>
+    <ellipse cx="1343" cy="657" rx="136" ry="18" fill="url(#touch)"/>
+    <image xlink:href="scratcher-oval.png" x="1163" y="514" width="362" height="181"/>
+  </g>
+  <g id="ground-shadows">
+    <ellipse fill="url(#shade)" cx="225" cy="801" rx="156" ry="36" transform="rotate(3 225 801)"/>
+    <ellipse fill="url(#touch)" cx="171" cy="796" rx="117" ry="15"/>
+    <ellipse fill="url(#touch)" cx="226" cy="799" rx="56" ry="9"/>
+    <g transform="translate(-19 0)">
+    <ellipse fill="url(#shade)" cx="559" cy="783" rx="177" ry="36" transform="rotate(3 559 783)"/>
+    <ellipse fill="url(#touch)" cx="495" cy="782" rx="111" ry="14"/>
+    <ellipse fill="url(#touch)" cx="579" cy="790" rx="66" ry="16"/>
+    </g>
+    <g transform="translate(-26 0)">
+    <ellipse fill="url(#shade)" cx="1020" cy="774" rx="359" ry="71"/>
+    <ellipse fill="url(#touch)" cx="967" cy="781" rx="286" ry="48"/>
+    </g>
+  </g>
+  <image id="ssesse" xlink:href="../ssesse-cheese-soft.png" x="30" y="454" width="352" height="352"/>
+  <image id="ral" xlink:href="../ral-tortie-preview.png" x="306" y="458" width="346" height="346"/>
+  <image id="gonji-jamjam" xlink:href="../gonji-jamjam-cloud-pillow.png" x="616" y="493" width="650" height="325"/>
+</svg>

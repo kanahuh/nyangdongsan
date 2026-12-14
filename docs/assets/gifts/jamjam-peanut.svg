@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <title>잼잼이와 땅콩 캣잎</title>
+  <desc>무지개 아래 풀밭에서 잼잼이가 앞발을 모으고 몸을 낮춘다. 바로 앞에는 하얀 실로 홈질한 겨자색 땅콩 인형이 놓여 있다.</desc>
+  <defs>
+    <radialGradient id="shade">
+      <stop stop-color="#244326" stop-opacity=".45"/>
+      <stop offset=".65" stop-color="#485128" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#515827" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <image xlink:href="../meadow-ground.png" width="1536" height="1024"/>
+  <g fill="url(#shade)">
+    <ellipse cx="701" cy="781" rx="412" ry="63"/>
+    <ellipse cx="563" cy="791" rx="180" ry="30"/>
+    <ellipse cx="887" cy="801" rx="154" ry="28"/>
+    <ellipse cx="400" cy="719" rx="211" ry="35" opacity=".52"/>
+    <ellipse cx="1214" cy="839" rx="149" ry="28" transform="rotate(-6 1214 839)"/>
+    <ellipse cx="1164" cy="844" rx="70" ry="14"/>
+  </g>
+  <image xlink:href="../jamjam-parted-preview.png" x="178" y="373" width="980" height="490"/>
+  <image xlink:href="catnip-peanut.png" x="1060" y="674" width="327" height="218"/>
+</svg>

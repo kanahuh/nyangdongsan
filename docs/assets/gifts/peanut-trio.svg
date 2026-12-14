@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="490" viewBox="0 0 1800 490">
+  <title>잼잼이가 좋아하는 땅콩 캣잎 세 가지</title>
+  <desc>겨자색 천에 흰 실로 홈질하고 작은 매듭을 단 땅콩 세 개. 왼쪽부터 윙크, 눈 감고 웃는 얼굴, 동그란 눈이다.</desc>
+  <defs>
+    <radialGradient id="rest"><stop stop-color="#af7d39" stop-opacity=".27"/><stop offset=".62" stop-color="#af7d39" stop-opacity=".14"/><stop offset="1" stop-color="#af7d39" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1800" height="490" fill="#fffaef"/>
+  <g transform="translate(30 0)">
+    <ellipse fill="url(#rest)" cx="293" cy="328" rx="237" ry="26" transform="rotate(-5 293 328)"/>
+    <ellipse fill="url(#rest)" cx="183" cy="337" rx="98" ry="12"/>
+    <image xlink:href="catnip-peanut.png" x="-33" y="8" width="612" height="408"/>
+    <text x="290" y="429" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" font-weight="600" font-size="41" fill="#5f4931">윙크</text>
+  </g>
+  <g transform="translate(610 0)">
+    <ellipse fill="url(#rest)" cx="293" cy="328" rx="237" ry="26" transform="rotate(-5 293 328)"/>
+    <ellipse fill="url(#rest)" cx="183" cy="337" rx="98" ry="12"/>
+    <image xlink:href="catnip-peanut-smile.png" x="-33" y="8" width="612" height="408"/>
+    <text x="290" y="429" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" font-weight="600" font-size="41" fill="#5f4931">눈 감고 웃는 얼굴</text>
+  </g>
+  <g transform="translate(1190 0)">
+    <ellipse fill="url(#rest)" cx="293" cy="328" rx="237" ry="26" transform="rotate(-5 293 328)"/>
+    <ellipse fill="url(#rest)" cx="183" cy="337" rx="98" ry="12"/>
+    <image xlink:href="catnip-peanut-round.png" x="-33" y="8" width="612" height="408"/>
+    <text x="290" y="429" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" font-weight="600" font-size="41" fill="#5f4931">동그란 눈</text>
+  </g>
+</svg>

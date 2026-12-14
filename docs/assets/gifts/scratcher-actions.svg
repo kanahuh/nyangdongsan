@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1520" height="570" viewBox="0 0 1520 570">
+<title>곤지의 스크래쳐</title>
+<desc>왼쪽은 곤지가 엉덩이를 들고 양쪽 앞발을 엇갈려 골판지를 긁는 모습, 오른쪽은 두 앞발에 턱을 얹고 꼬리를 둥글게 말아 자는 모습.</desc>
+<defs>
+<radialGradient id="felt"><stop stop-color="#634020" stop-opacity=".26"/><stop offset=".63" stop-color="#795c34" stop-opacity=".17"/><stop offset="1" stop-color="#83683c" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1520" height="570" fill="#fffbf2"/>
+<ellipse cx="395" cy="419" rx="300" ry="42" fill="url(#felt)"/>
+<ellipse cx="1115" cy="419" rx="309" ry="33" fill="url(#felt)"/>
+<image xlink:href="actions/gonji-scratch.png" x="44" y="69" width="712" height="356"/>
+<image xlink:href="actions/gonji-scratch-nap.png" x="767" y="91" width="696" height="348"/>
+<g font-family="Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" font-size="42" font-weight="600" text-anchor="middle" fill="#484735">
+<text x="400" y="512">앞발로 벅벅</text>
+<text x="1115" y="512">동그랗게 낮잠</text>
+</g>
+</svg>
