@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>냥동산 · 네 아이의 하루</title>
+<link rel="icon" href="__PAW__">
+<style>
+@font-face{font-family:hand;src:local('Kyobo Handwriting 2019'),local('KyoboHandwriting2019'),local('Nanum Pen Script')}
+:root{color-scheme:light;--ink:#45352e;--dim:#796b5c;--mute:#f1ede4;--edge:#e9e2d6;--fern:#405e47;--paper:#fffcf5;--hand:hand,'Apple SD Gothic Neo',sans-serif}
+*{box-sizing:border-box}
+html{scroll-padding-top:14px}
+body{margin:0;background:#faf7ef;color:var(--ink);font:15px/1.5 Pretendard,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all;letter-spacing:-.025em}
+button,input{font:inherit;letter-spacing:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer;background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+button:hover{color:#934427}
+:focus-visible{outline:3px solid #b57740;outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.22}
+main,header,footer{width:min(1510px,94vw);margin:0 auto}
+header,.line,.row,.group,.controls,.transport,.zoom,.scrollbar{display:flex;align-items:center}
+header{gap:14px;padding:24px 3px 18px}
+.word{font:700 30px/1.2 var(--hand);letter-spacing:.01em;display:flex;align-items:center;gap:6px}
+.word img{width:42px;height:42px;object-fit:contain;transform:rotate(-10deg)}
+header h1{font-size:17px;font-weight:520;border-left:1px solid #ddcfbe;padding-left:16px}
+.right{margin-left:auto}
+.group{gap:9px}
+button>svg,.group>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#toplist{font-size:14px;font-weight:650}
+#screen{border-radius:26px;overflow:hidden;background:#fffefa;box-shadow:0 5px 28px #7858240d,0 0 0 1px #6c472516;position:relative}
+#field{height:clamp(320px,47svh,650px);position:relative;overflow:hidden;isolation:isolate;background:#afcf8f url("__FIELD__") center 31%/cover no-repeat}
+#field:before{content:"";position:absolute;inset:0;background:linear-gradient(#fff5e42e,transparent 40%,#e7db8040 77%,#d3b84e26);pointer-events:none}
+#cast{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);padding:0 2.7%}
+.player{position:relative;height:100%;width:100%;display:block;cursor:zoom-in;min-width:0;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.player:focus-visible{outline-offset:-8px;border-radius:24px}
+.catArt,.badge{position:absolute;pointer-events:none;left:50%;transform:translateX(-50%)}
+.catArt{bottom:calc(13% - var(--unit)*24);width:calc(var(--unit)*360);aspect-ratio:360/198;filter:drop-shadow(0 1px 1px #39210720)}
+.catArt canvas{display:block;width:100%;height:auto}
+.badge{bottom:calc(13% + var(--unit)*var(--above) + 11px);font:700 clamp(17px,1.5vw,23px)/1.15 var(--hand);border:1px solid #fffdf6;background:#fffdf7ea;color:#513a2c;border-radius:30px;min-width:60px;padding:4px 12px 3px;box-shadow:0 3px 5px #6c4e2218}
+.badge:before,.badge:after{content:"";position:absolute;top:5px;width:15px;height:11px;background:#fffdf9;border-radius:3px 3px 14px 14px;box-shadow:2px 4px 0 -2px #fffdf9;transform:rotate(21deg);left:-13px}
+.badge:after{left:auto;right:-13px;transform:scaleX(-1) rotate(21deg)}
+.player:hover .badge{box-shadow:0 0 0 3px #fff8d58a}
+#cast.single{grid-template-columns:1fr}
+.single .player{cursor:zoom-out}
+#cast.solo .player:not(.show){display:none}
+#fieldbar{position:absolute;top:17px;left:18px;right:18px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+#fieldbar>*{pointer-events:auto}
+.zoom,.pill{border-radius:40px;padding:4px;background:#fffdf2ec;box-shadow:0 1px 6px #39221512}
+.zoom button,.pill{font-size:14px;font-weight:620;padding:7px 16px;border-radius:24px;min-height:36px}
+.zoom button[aria-pressed=true],.active{background:var(--fern);color:#fff}
+#all[hidden]{display:none}
+#all{background:#fffdf1}
+.controls{gap:16px;padding:16px 24px 8px}
+.transport{gap:8px;flex:none}
+.transport button{width:37px;height:40px}
+#play{border-radius:100%;height:48px;width:48px;color:white;background:var(--fern)}
+#play:hover{background:#2d5035}
+#play svg{width:22px;height:22px;fill:currentColor;stroke-width:1}
+#now{min-width:0;flex:1}
+#title{font-size:21px}
+#note{color:var(--dim);font-size:14px}
+.mode{gap:6px}
+.mode button{border-radius:24px;min-height:38px;padding:8px 14px;background:#f5f2eb;font-weight:600;font-size:14px}
+.mode button[aria-pressed=true]{color:var(--fern);background:#e8efdf}
+.scrollbar{gap:14px;padding:0 27px 13px;font-size:12px;font-variant-numeric:tabular-nums;color:#77614e}
+#seek{flex:1;width:100%;height:27px;min-width:60px;accent-color:var(--fern);cursor:ew-resize;background:none}
+#lineup{display:flex;gap:6px;padding:0 21px 18px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#e2dacf transparent}
+#lineup button{border-radius:10px;font-weight:580;font-size:14px;padding:9px 13px;background:#f6f2e9}
+#lineup button[aria-pressed=true]{background:var(--fern);color:white}
+.hint{font-size:13px;color:var(--dim);margin:10px 3px 0}
+#sheet{margin-top:44px;--side:176px}
+#sheet h2{font-size:26px}
+#sheet .line{justify-content:space-between;margin-bottom:14px;padding:0 2px}
+#sheet p{font-size:14px;color:var(--dim);margin-top:6px}
+#gallery{background:#fffefa;box-shadow:0 0 0 1px #6c472519;border-radius:19px}
+.row{display:grid;width:100%;grid-template-columns:var(--side) repeat(4,minmax(0,1fr));align-items:stretch;border-top:1px solid var(--edge);text-align:center}
+.head{position:sticky;top:0;z-index:2;background:#f4efe2;border:0;border-radius:19px 19px 0 0;height:64px}
+.head div{font:700 23px/1.2 var(--hand);display:flex;gap:7px;align-items:center;justify-content:center}
+.head .counter{font:600 13px/1.4 Pretendard,sans-serif;color:#857562}
+.head img{width:46px;height:48px;object-fit:contain}
+.row:not(.head):hover{background:#fcfbf1}
+.row[data-current]{background:#f1f5e8}
+.row button{position:relative;min-height:116px}
+.row button+button{border-left:1px dashed #e7dece}
+.cell img{width:100%;height:auto;pointer-events:none;display:block}
+.cell:hover{background:#f1eee37a}
+.cell span{opacity:0;position:absolute;top:7px;right:8px;display:grid;place-items:center;width:29px;height:29px;background:white;color:var(--fern);border-radius:50%}
+.cell:hover span,.cell:focus-visible span{opacity:1}
+.cell svg{width:14px;height:14px}
+.label{padding:13px 13px 13px 20px;flex-direction:column;align-items:flex-start;justify-content:center;white-space:normal;text-align:left;gap:5px}
+.label strong{font-size:17px;font-weight:690}
+.label small{color:#8e694c;letter-spacing:.06em;font-size:12px}
+.label em{font-style:normal;font-size:13px;color:#796b5c}
+.pair .cell{grid-column:2/4}
+.pair .cell img{width:55%}
+.pair .aside{font-size:14px;color:var(--dim);grid-column:4/6;display:grid;place-items:center}
+#back{padding:10px 14px;font-size:14px;font-weight:600;border:1px solid #dbd0bc;border-radius:23px}
+footer{margin:26px auto 50px;display:flex;justify-content:space-between;color:var(--dim);font-size:13px}
+footer a{color:inherit}
+@media(min-width:1600px){main,header,footer{width:min(89vw,1920px)}#field{height:clamp(480px,48svh,820px)}#lineup{justify-content:center}}
+@media(max-width:900px){
+ #sheet{--side:125px}.label{padding:10px}.label strong{font-size:15px}.label em{font-size:12px}
+ .controls{padding:13px 13px 6px;gap:11px}.transport{gap:2px}.mode button{padding:8px 10px}
+ #field{height:clamp(290px,42svh,400px)}.badge{min-width:49px;font-size:16px}
+}
+@media(max-width:700px){
+ header{padding:14px 1px 12px;gap:8px}.word{font-size:23px;gap:4px}.word img{width:30px;height:30px}header h1{font-size:14px;padding-left:9px}#toplist{font-size:12px}
+ #screen{border-radius:18px}
+ #field{height:clamp(345px,51svh,520px);background-position:52% 66%}
+ #cast:not(.single){grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;padding:51px 6px 4px}
+ #fieldbar{left:9px;right:9px;top:9px}.zoom button,.pill{font-size:12px;padding:5px 10px;min-height:31px}
+ .badge{font-size:15px;bottom:calc(13% + var(--unit)*var(--above) + 5px);padding:3px 8px 2px}.badge:before,.badge:after{width:10px;height:8px;top:3px;left:-8px}.badge:after{left:auto;right:-8px}
+ .controls{flex-wrap:wrap;padding:12px 12px 0;gap:9px}#play{height:40px;width:40px}.transport button{width:29px}
+ #title{font-size:17px}#note{font-size:12px}#now{flex-basis:54%}
+ .mode{width:100%;justify-content:flex-end}.mode button{font-size:12px;min-height:32px;padding:5px 12px}
+ .scrollbar{padding:2px 15px 5px;gap:8px}#lineup{padding:0 11px 12px}#lineup button{padding:7px 10px;font-size:13px}
+ .hint{font-size:12px}#sheet{margin-top:28px;--side:66px}#sheet h2{font-size:21px}#sheet p{font-size:12px}#back{font-size:12px;padding:7px 10px}
+ .head{height:56px}.head div{font-size:16px;flex-direction:column;gap:0}.head img{width:30px;height:30px}.head .counter{font-size:11px}
+ .label{padding:6px;gap:1px}.label small{font-size:10px}.label strong{font-size:12px;line-height:1.27}.label em{display:none}.row button{min-height:66px}.pair .cell img{width:82%}.pair .aside{font-size:11px}
+ .cell{overflow:hidden}.cell img{width:122%;max-width:none}.cell span{display:none}footer{font-size:11px}
+}
+@media(max-width:370px){header h1{display:none}#sheet{--side:57px}}
+
+#sleepChoices{display:flex;gap:6px;padding:0 21px 14px;flex-wrap:wrap}
+#sleepChoices[hidden]{display:none}
+#sleepChoices button{border-radius:22px;background:#f4eee5;font-size:14px;padding:8px 14px;font-weight:580}
+#sleepChoices button[aria-pressed=true]{color:#fff;background:#5a6750}
+.row.pair .sleepGrid{grid-column:2/6;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sleepGrid .pillow{min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 0 14px;white-space:normal}
+.sleepGrid .pillow img{width:100%;max-width:330px}
+.sleepGrid .pillow span{font-weight:620;font-size:15px}
+.sleepGrid .pillow:hover,.sleepGrid .pillow[aria-pressed=true]{background:#e3ead5;color:#3a5439}
+.sleepGrid button:nth-child(n+4){border-top:1px dashed var(--edge)}
+@media(max-width:700px){
+ #sleepChoices{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;padding:0 10px 10px}
+ #sleepChoices button{font-size:12px;padding:7px 1px}
+ .row.pair .sleepGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sleepGrid .pillow span{font-size:11px}
+ .sleepGrid .pillow{min-height:74px;gap:0;padding:3px 0 9px}
+ .badge{white-space:nowrap}
+}
+</style>
+</head>
+<body>
+<header><div class="word"><img src="__PAW__" alt="">냥동산</div><h1>네 아이의 하루</h1><button class="right" id="toplist">전체 한판</button></header>
+<main>
+<section id="screen" aria-label="네 아이 동작 재생">
+ <div id="field"><div id="cast"></div>
+ <div id="fieldbar"><button class="pill" id="all" hidden>네 아이 함께</button>
+ <div class="zoom right"><button id="real" aria-pressed="true">초원 크기</button><button id="large" aria-pressed="false">크게 보기</button></div></div></div>
+ <div class="controls">
+  <div class="transport"><button id="prev" aria-label="이전 동작"></button><button id="play" aria-label="멈춤"></button><button id="next" aria-label="다음 동작"></button></div>
+  <div id="now" aria-live="polite"><h2 id="title"></h2><p id="note"></p></div>
+  <div class="group mode"><button id="slow" aria-pressed="false">0.5배속</button><button id="loop" aria-pressed="false">한 동작 반복</button><button id="routine" aria-pressed="true">하루 이어보기</button></div>
+ </div>
+ <div class="scrollbar"><span id="clock">0.0초</span><input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="동작에서 볼 순간"><span id="end"></span></div>
+ <div id="sleepChoices" role="group" aria-label="구름 베개에서 같이 자는 아이들" hidden></div>
+ <div id="lineup" role="group" aria-label="동작 고르기"></div>
+</section>
+<p class="hint">아이를 누르면 혼자 크게 볼 수 있어요. 재생 막대를 옮겨 눈동자와 발끝까지 살펴보세요.</p>
+<section id="sheet" aria-label="고양이별 자세 비교">
+ <div class="line"><div><h2>자세별 한판</h2><p>보고 싶은 자세를 누르면 그 동작을 반복해요.</p></div><button id="back">재생 화면</button></div>
+ <div id="gallery"></div>
+</section>
+</main>
+<footer><span>냥동산 · 원화로 보는 동작 시안</span><a href="https://nyangdongsan.vercel.app/" target="_blank" rel="noopener">실제 초원 보기 ↗</a></footer>
+<script>
+__RIG__
+</script>
+<script>
+const paintData=__PAINT__, props=__PROPS__
+const posters=__POSTERS__, faces=__FACES__
+__STAGE__
+__LOGIC__
+</script>
+</body>
+</html>
