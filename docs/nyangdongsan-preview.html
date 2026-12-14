@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#83bbf2">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>냥동산 · 고양이별 근황</title>
+<link rel="icon" href="assets/nyang-jelly-pat/favicon-32.png">
+<style>
+:root{--ink:#453526;--light:#fffdf5;--gold:#ffc575;--muted:#756551;--moss:#536537;--line:#e9dfca;--hand:"Kyobo Handwriting 2019","교보 손글씨 2019","KyoboHandwriting2019","Apple SD Gothic Neo",sans-serif;--dock:max(24px,env(safe-area-inset-bottom));color:var(--ink);font:16px/1.5 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.025em;word-break:keep-all}
+*{box-sizing:border-box}body,h1,h2,h3,p,figure{margin:0}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;padding:0;background:none;touch-action:manipulation;transition:background .2s,box-shadow .2s,translate .2s}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #1465a2;outline-offset:4px}
+button:not(.actor):not(:disabled):active{translate:0 2px}button svg{flex:none;width:23px;height:23px;vertical-align:middle}
+img{display:block;max-width:100%;user-select:none;-webkit-user-drag:none}
+body{background:#96c8f8;overflow:hidden}
+#park{height:100vh;height:100dvh;isolation:isolate;position:relative;overflow:hidden;min-height:420px}
+#land,#light,#stars{position:absolute;inset:0;pointer-events:none;z-index:-3;transition:background .6s,filter .6s,opacity .6s}
+#land{background:url("assets/preview/ground.webp") center/100% 100% no-repeat}
+#light{z-index:-2;opacity:0}#stars{opacity:0;z-index:-1;height:35%;background:radial-gradient(ellipse at 50% 100%,#b8a2ef45,transparent 66%);mask-image:linear-gradient(#000 60%,transparent)}
+#stars i{position:absolute;background:#fffbca;box-shadow:0 0 6px #ffefa1;border-radius:50%;animation:shine 4s infinite alternate}
+[data-time="dusk"] #land{filter:sepia(.32) saturate(1.23)}
+[data-time="dusk"] #light{background:linear-gradient(#955693bb,#f9895d99 22%,#ffce7080 39%,#a2523320 60%,#8e494666);opacity:1}
+[data-time="night"] #land{filter:saturate(.65) brightness(.7)}
+[data-time="night"] #light{background:linear-gradient(#15254cf8,#39497cbd 32%,#1a315ecc 55%,#0a1d44bc);opacity:1}
+[data-time="night"] #stars{opacity:1}[data-time="night"] .actor img:not(.giftOn),[data-time="night"] .pair img{filter:brightness(.9) drop-shadow(0 0 14px #fff6b135)}
+header,.flex,.tool,.dock,.brand,.symbol,.bar,.line,.act,.soft,.navbtn,.key,.tabs{display:flex;align-items:center;justify-content:center}
+header{position:absolute;top:max(env(safe-area-inset-top),clamp(18px,3.5vh,42px));left:3.5%;width:93%;justify-content:space-between;z-index:9;gap:10px}
+.brand{gap:9px;color:#483321;filter:drop-shadow(0 2px 1px #5f65562b)}
+.brand img{width:clamp(43px,4vw,65px);rotate:-14deg}
+h1{font:900 clamp(30px,3.2vw,52px)/1 var(--hand);letter-spacing:-.055em;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:.16em #fffdf1;color:#573d29;transform:rotate(-3deg)}
+.tools{display:flex;align-items:center;gap:12px}
+.tool,.navbtn,.dock,.symbol,.bar{background:var(--light);box-shadow:0 2px 0 #e7dcc2,0 5px 17px #32492321;border:1px solid #fffefa}
+.tool{border-radius:28px;padding:4px;gap:2px}
+.tool button,.navbtn,.symbol{height:42px;width:42px;border-radius:50%;display:grid;place-items:center;color:#665b4f}
+.tool button[aria-pressed=true]{background:#ffe6a9;color:#8f5115}
+[data-time=night] .tool button[aria-pressed=true]{background:#37436c;color:#fcebc1}
+[data-time=dusk] .tool button[aria-pressed=true]{background:#ffcfb7;color:#a94e29}
+.navbtn{width:auto;padding:0 17px;display:flex;gap:8px;height:50px;border-radius:30px;font-weight:700}
+.mini{display:none}
+#field{--unit:min(5.5vw,7.4dvh);position:absolute;inset:0 0 calc(126px + var(--dock));z-index:1}
+.actor,.pair,.extra,.dune{position:absolute;left:var(--x);bottom:var(--y);width:calc(var(--unit) * var(--span));transform:translateX(-50%);display:block;isolation:isolate;overflow:visible}
+@media(max-width:720px),(max-aspect-ratio:1/1){#field{--unit:min(10.4vw,6.25dvh)}}
+.actor:before,.pair:before,.dune:before,.extra:before{content:"";position:absolute;z-index:-1;inset:auto 6% -5%;height:17%;border-radius:100%;background:radial-gradient(ellipse,#3e341176 0,#47542540 40%,transparent 71%);pointer-events:none}
+.actor>img,.pair>img,.extra>img{width:100%;pointer-events:none}
+.actor .cat,.pair>img{transition:filter .24s}
+.actor:hover .cat,.pair:has(button:hover)>img{filter:drop-shadow(0 2px 8px #fff5c99e)}
+.key{font-size:clamp(14px,1.15vw,19px);position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);border-radius:18px;min-height:1.95em;padding:.15em .8em;color:#493829;white-space:nowrap;gap:.35em;font-weight:750;line-height:1.35;background:#fffdf4f7;box-shadow:0 3px 0 #e7dcb7,0 5px 10px #6d542929;transition:translate .2s}
+.key small{font-weight:500;font-size:.82em;color:#846947}
+.key svg{width:1.22em;position:absolute;right:calc(100% - 4px);top:0;color:#fffdf3;filter:drop-shadow(0 2px 0 #ded1b0)}
+.key svg:last-child{right:auto;left:calc(100% - 4px);transform:scaleX(-1)}
+button:hover>.key,.key:hover{translate:0 -3px}
+.pair button{position:absolute;top:0;bottom:0;left:0;width:50%;border-radius:50%}
+.pair button+button{left:50%}.pair .key{bottom:102%}
+.giftOn{position:absolute;bottom:-7%;right:-5%;width:47%;max-height:57%;object-fit:contain;filter:drop-shadow(0 4px 2px #35260a30);animation:arrive .35s ease-out}
+.giftOn.tiny{width:34%}.pair .giftOn{width:34%;bottom:-8%;right:8%}
+.butter{position:absolute;left:74%;top:35%;width:clamp(26px,3.4vw,54px);pointer-events:none;animation:float 6s ease-in-out infinite}
+.flower{position:absolute;width:clamp(15px,1.75vw,30px);pointer-events:none;opacity:.83}
+#foot{position:absolute;bottom:var(--dock);left:50%;transform:translateX(-50%);width:max-content;max-width:96%;z-index:6;display:grid;gap:19px;justify-items:center}
+.bar{border-radius:30px;padding:4px 6px;max-width:100%;justify-content:space-between;background:#fffdf2ed;gap:12px;border:0}
+.bar button{border-radius:50%;display:grid;place-items:center;width:36px;height:36px;flex:none}
+.bar button svg{width:18px}#story{font-size:clamp(15px,1.2vw,20px);line-height:1.4;font-weight:600;text-align:center}
+.dock{border-radius:40px;padding:7px;gap:5px;max-width:100%}
+.dock button,.act,.soft{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:730;line-height:1.2;border-radius:35px;min-height:52px;padding:0 21px;font-size:17px}
+.dock .start,.act{background:var(--gold);box-shadow:inset 0 -2px #ebaa58;color:#452e18}
+.dock button svg{width:25px;height:25px}
+.dock .divider{width:1px;height:23px;background:var(--line)}
+.symbol:hover,.dock button:hover,.bar button:hover,.navbtn:hover,.tool button:hover,.soft:hover,.pick:hover,.slot:hover,.tabs button:hover{background:#f6ecd9}
+.dock .start:hover,.act:hover{background:#ffb855}
+#notice{position:absolute;z-index:8;left:50%;top:19%;transform:translate(-50%,-5px);padding:10px 21px;border-radius:30px;font-weight:650;background:#443426ee;color:white;opacity:0;pointer-events:none;transition:opacity .3s;max-width:92%;width:max-content;text-align:center}
+#notice.on{opacity:1}
+.love{position:absolute;top:0;right:8%;animation:love 1.6s both;color:#f57a66;filter:drop-shadow(0 2px 1px #fff4b4);font-size:36px;pointer-events:none}
+.dune{width:24%;background:radial-gradient(ellipse at 50% 35%,#fff2dc 36%,#d7b475 38%,#e9c782 47%,#b0bd66 50%,#8fa451 63%,#839546 67%,transparent 69%);aspect-ratio:2.6;border-radius:100%;bottom:14%;left:22%}
+.dune b{position:absolute;top:70%;left:50%;translate:-50%;font-size:14px;white-space:nowrap;color:#563c23;background:#ffefbf;border-radius:5px;padding:3px 12px;box-shadow:0 2px #976839}
+.dune:after{content:'';position:absolute;top:4%;left:22%;width:56%;height:55%;border-radius:100%;background:radial-gradient(#c9b289 1px,transparent 1.3px) 0 0/5px 6px;opacity:.44}
+@keyframes shine{from{opacity:.3}to{opacity:1}}
+@keyframes float{0%,100%{translate:0 0;rotate:-9deg}50%{translate:25px -18px;rotate:7deg}}
+@keyframes arrive{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}
+@keyframes love{0%{opacity:0;translate:0 0}30%{opacity:1}100%{opacity:0;translate:6px -72px}}
+dialog{background:var(--light);border:0;border-radius:30px;box-shadow:0 14px 60px #31291638;width:min(450px,94vw);padding:25px 26px max(26px,env(safe-area-inset-bottom));color:var(--ink);max-height:90dvh;overscroll-behavior:contain}
+dialog::backdrop{background:#1e251d40;backdrop-filter:blur(5px)}dialog[open]{animation:arrive .22s ease-out}
+dialog.wide{width:min(790px,95vw)}
+.line{justify-content:space-between;gap:10px;margin:0 0 17px}
+.line h2{font-size:23px;line-height:1.2;letter-spacing:-.045em}
+.symbol{background:#f3ebdb;border:0;box-shadow:none;width:38px;height:38px;flex:none}.symbol svg{width:20px}
+.soft{background:#f2ebd9}.act,.soft{width:100%;margin-top:12px}
+p,.muted,figcaption{color:var(--muted);font-size:15px;line-height:1.55}
+h3{font-size:17px;margin:17px 0 7px}figure{display:grid;gap:12px;justify-items:center}figcaption{text-align:center}
+figure img,.paper{width:100%;object-fit:contain;max-height:51vh;border-radius:17px}
+.division{border-top:1px solid var(--line);padding-top:14px;margin-top:15px}
+.flex{gap:10px}.flex .act,.flex .soft{font-size:16px;padding:0 10px}
+.list{display:grid;gap:7px;margin-top:10px}
+.pick,.slot{border-radius:18px;background:#f6f1e5;display:flex;align-items:center;gap:10px;padding:7px 14px;text-align:left;font-weight:700;min-width:0}
+.pick img{width:68px;height:64px;object-fit:contain;flex:none}
+.pick small{font-weight:500;color:var(--muted)}.pick svg{margin-left:auto;width:18px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:17px 0}
+.slot{flex-direction:column;justify-content:space-between;text-align:center;line-height:1.4;padding:9px 3px 12px;gap:4px;font-size:15px}
+.slot img{height:86px;width:95%;object-fit:contain}.slot.on{outline:2px solid #dd8b31;background:#fff1cd}
+.portrait{height:185px;display:grid;place-items:center;position:relative;margin:0 auto 17px}
+.portrait img{width:100%;height:185px;object-fit:contain}
+.portrait .love{right:27%;top:30%}.center{text-align:center}
+.buttons{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.buttons button,.tabs button{background:#f2ebd9;min-height:40px;border-radius:20px;padding:5px 14px;font-size:14px;font-weight:650}
+.tabs{flex-wrap:wrap;gap:6px;margin-bottom:17px}.tabs button.on{background:#564632;color:#fff}
+.hint{font-size:14px;margin:10px 0 0}.link{color:#7e5026;font-weight:670;padding:8px 2px;text-decoration:underline;text-underline-offset:4px}
+.strip{display:flex;align-items:center;gap:12px;overflow:auto;padding:6px 0 10px}
+.strip img{height:60px;width:63px;object-fit:contain}
+label{display:block;font-size:15px;font-weight:700;margin:13px 0 6px}
+input:not([type=file]){border:1px solid #d7c8b1;border-radius:12px;width:100%;height:46px;background:white;padding:8px 12px}
+#photos{display:grid;gap:8px;grid-template-columns:repeat(4,1fr);margin-top:14px}
+#photos button{position:relative;border-radius:13px;overflow:hidden}
+#photos img{width:100%;aspect-ratio:1;object-fit:cover}
+#photos span{background:#433227dd;position:absolute;right:3px;top:3px;width:23px;border-radius:50%;color:white}
+#err{color:#a03924;margin-top:8px;font-size:14px}
+.drop{border:2px dashed #d5bf98;border-radius:16px;background:#f9f2df;display:grid;justify-items:center;padding:19px 0;gap:6px;width:100%;margin-top:16px;font-weight:650}
+.note{background:#f5edda;border-radius:14px;padding:11px 14px;margin-top:14px;font-size:14px;line-height:1.54}
+#panel .line .back{width:34px;margin-right:-2px} .back+h2{margin-right:auto}
+@media(max-width:720px),(max-aspect-ratio:1/1){
+:root{--dock:max(16px,env(safe-area-inset-bottom))}
+header{top:max(18px,env(safe-area-inset-top));width:92%;left:4%}
+h1{font-size:30px}.brand{gap:5px}.brand img{width:36px}
+#land{background-size:155% 100%}.tools{gap:8px}.tool{padding:3px;gap:1px}.tool button{width:34px;height:34px}.navbtn{padding:0;width:40px;height:40px}.navbtn span{display:none}
+.tool button svg,.navbtn svg{width:20px;height:20px}
+#field{bottom:calc(122px + var(--dock))}
+.key{font-size:13px;bottom:calc(100% + 6px);padding:2px 7px;gap:3px;min-height:23px}
+.key svg{width:14px}.pair .key{bottom:105%}.pair .key small{display:none}
+#foot{width:94%;gap:15px}
+.dock{width:100%;max-width:480px;min-height:65px;gap:0;padding:6px}
+.dock button{flex:1;padding:0 4px;min-height:54px;gap:4px;font-size:12px;flex-direction:column;white-space:nowrap}
+.dock .start{flex:1.45;font-size:14px}
+.dock button svg{width:22px;height:22px}.bar{max-width:100%;gap:4px;padding:4px}
+#story{font-size:14px} .bar button{width:30px;height:32px}
+.butter{left:80%;top:31%}.dune{width:34%;left:21%;bottom:11%}
+dialog{padding:21px 18px;max-height:91dvh}.line h2{font-size:21px}.slot{font-size:14px}.slot img{height:72px}
+}
+@media(max-height:610px){#field{bottom:92px}.dock button{min-height:39px;font-size:14px}.bar button{height:26px}#foot{gap:8px;bottom:9px}.dock{padding:4px;min-height:48px}.key{font-size:12px}.key small{display:none}header{top:10px}.bar{padding:1px}#story{font-size:13px}}
+@media(max-width:370px){.brand img{width:30px}.tool button{width:29px}.navbtn{width:34px}.dock .start{font-size:12px}.dock button{font-size:11px}.dock{min-width:0}.key small{display:none}#story{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* Independent eye and action layers leave the original silhouette and markings unchanged. */
+.bar .play{color:#664625;background:#ffda94;width:31px;height:31px;margin-left:1px}
+.bar .play svg{width:15px;height:15px}
+.eyes{position:absolute;inset:0 auto auto 0;width:100%;height:100%;pointer-events:none;overflow:visible;animation:blink var(--wait) var(--delay) infinite both;opacity:0}
+@keyframes blink{0%,92%,100%{opacity:0}93.4%,97%{opacity:1}}
+.eyeHold .eyes{animation:none;opacity:1}
+.purr{position:absolute;right:15%;top:4%;font:700 21px var(--hand);letter-spacing:.07em;color:#fffde8;text-shadow:1px 1px 4px #4a363a88;animation:resting 4s infinite;pointer-events:none}
+@keyframes resting{0%{translate:0 0;opacity:0}28%{opacity:.95}88%,100%{translate:10px -18px;opacity:0}}
+.actor.zoom,.actor.playful,.actor.rake{aspect-ratio:2;animation:none;transition:none}
+.sheet{display:none;position:absolute;left:9%;bottom:-18%;width:82%;aspect-ratio:1;background-size:200% 200%;background-repeat:no-repeat;pointer-events:none;z-index:1}
+.actor.zoom[data-phase="fly"] .cat{display:block}
+.actor.playful[data-phase="fly"] .cat{visibility:hidden}
+.actor.playful[data-phase="fly"] .sheet{display:block;inset:0;width:100%;aspect-ratio:2;background:var(--jump) center/100% 100% no-repeat!important}
+.actor:is(.zoom,.playful):is([data-phase=push],[data-phase=land]) .sheet{bottom:-25%}
+.actor[data-phase]:not([data-phase="fly"]) .cat{visibility:hidden}
+.actor[data-phase]:not([data-phase="fly"]) .sheet{display:block}
+[data-phase=push] .sheet{background-position:0 0}
+[data-phase=land] .sheet{background-position:100% 0}
+[data-phase=wait] .sheet{background-position:0 100%}
+[data-phase=bat] .sheet{background-position:100% 100%}
+.actor[data-phase^="play"] .sheet{background-image:var(--play);width:69%;left:15.5%;bottom:-14%}
+[data-phase=play1] .sheet{background-position:100% 0}
+[data-phase=play2] .sheet{background-position:0 100%}
+[data-phase=play3] .sheet{background-position:100% 100%}
+.actor:is([data-phase^="play"],[data-phase=push],[data-phase=land]) .key{bottom:115%}
+.actor.playful .toy{position:absolute;width:23%;left:72%;bottom:0;z-index:2;transform-origin:50% 60%}
+.actor.playful[data-phase^="play"] .toy{display:none}
+.actor.playful .giftOn{display:none}
+#field .actor[data-phase^="play"] .sheet{background-image:var(--play)}
+.actor.playful[data-phase^="play"]:before{inset-inline:13%}
+.actor.ready .key{bottom:112%}
+.actor[data-pic=drink] .ripple{position:absolute;left:51%;top:51%;width:16%;height:4%;border:1px solid #fffbde;border-radius:100%;animation:sip 1.1s infinite ease-out;pointer-events:none}
+.actor[data-pic=feed] .tongue{position:absolute;width:2.5%;left:76%;height:5%;top:71%;background:#e88280;border-radius:50%;animation:lick .5s infinite alternate;pointer-events:none}
+@keyframes lick{0%,40%{opacity:0;translate:0 -3px}90%,100%{opacity:1;translate:0 1px}}
+@keyframes sip{0%{opacity:0;scale:.3}20%{opacity:.9}100%{opacity:0;scale:1.7}}
+#park.hold *{animation-play-state:paused!important}
+@media(max-width:720px){.bar .play{width:28px;height:28px}.purr{font-size:16px}.key{max-width:80vw}#foot{pointer-events:none}#foot>*{pointer-events:auto}}
+@media(prefers-reduced-motion:reduce){.eyes,.ripple,.tongue{display:none}}
+
+
+.actor.rake .sheet{inset:0;width:100%;height:100%;aspect-ratio:2}
+#field .actor[data-phase^="play"] .sheet{background-image:var(--play)!important}
+.actor.playful:not([data-phase]) .toy{visibility:hidden}
+.actor.playful:not([data-phase]) .giftOn{display:block}
+.actor.playful[data-phase] .eyes{display:none}
+.key{pointer-events:auto}
+.pair .purr{top:7%;right:9%}
+.actor.playful .sheet{pointer-events:none}.actor.zoom{z-index:4}.actor.zoom[data-phase=fly] .key{opacity:0}.actor.playful .key{bottom:116%}
+@media(max-width:720px){.actor.playful .key{font-size:12px}.bar{gap:1px}.pair .key{bottom:101%}}
+</style>
+</head>
+<body>
+<main id="park" data-time="day">
+<div id="land"></div><div id="light"></div><div id="stars" aria-hidden="true"></div>
+<header>
+<button class="brand" data-do="home" aria-label="냥동산 첫 장면"><img src="assets/preview/paw.webp" alt=""><h1>냥동산</h1></button>
+<div class="tools">
+<div class="tool" id="clock" role="group" aria-label="하늘 바꾸기"></div>
+<button class="navbtn" data-do="album:0" aria-label="그림 모음" title="그림 모음"><i data-icon="album"></i><span>그림 모음</span></button>
+</div>
+</header>
+<img class="butter" src="assets/meadow/butterfly.svg" alt="">
+<div id="field"></div>
+<div id="notice" role="status"></div>
+<div id="foot">
+<div class="bar"><button class="play" id="playback" data-do="play" title="잠시 멈추기"></button><button data-do="step:-1" aria-label="이전 장면"><i data-icon="left"></i></button><div aria-live="polite" id="story"></div><button data-do="step:1" aria-label="다음 장면"><i data-icon="right"></i></button></div>
+<nav class="dock" aria-label="초원에서 할 일">
+<button data-do="list:card"><i data-icon="search"></i>아이 찾기</button><span class="divider"></span>
+<button data-do="list:gift"><i data-icon="gift"></i>선물 두고 가기</button>
+<button class="start" data-do="new"><i data-icon="plus"></i>우리 아이도 데려다 주기</button>
+</nav>
+</div>
+</main>
+<dialog id="panel" aria-labelledby="heading"></dialog>
+<script>
+'use strict';
+
+const $=selector=>document.querySelector(selector), field=$('#field'), modal=$('#panel');
+const paths={
+  play:'M6 4l13 8-13 8z',stop:'M8 5v14M16 5v14',
+  day:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
+  dusk:'M2 16h20M6 20h12M12 3v4M3 8l2 2M21 8l-2 2M6 16a6 6 0 0 1 12 0',
+  night:'M20.5 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.5 14ZM17 3v5m-2.5-2.5h5',
+  search:'M17.5 10.3a7.2 7.2 0 1 1-14.4 0 7.2 7.2 0 1 1 14.4 0M16 16l5 5',
+  album:'M4 5h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 17l5-5 4 4 3-3 6 5M17 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
+  gift:'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C1 8 6 0 9 3q2 1 3 5C23 8 18 0 15 3q-2 1-3 5',
+  plus:'M12 4v16M4 12h16',close:'M5 5l14 14M5 19 19 5',right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',
+  heart:'M12 21C8 17 2 14 2 8.5 2 2 10 2 12 7c2-5 10-5 10 1.5C22 14 16 17 12 21Z',
+  wing:'M23 12C17 6 11 2 2 3Q0 9 8 12Q7 17 14 17Q16 22 23 19Z'
+}
+function icon(name){return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${name==='wing'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`}
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const pictures=['ground','pill','ses','ral','jam','gon','black','cream','paw','feed','drink','nest','tap','scratch','curl','poses','choices','action','run','stride','play','rake'];
+const gifts=[
+ ['츄르','churu'],['숨숨이','hideaway'],['스크래쳐','scratcher-dish','scratcher-oval'],['쥐돌이','mouse'],
+ ['캣잎','catnip-peanut','catnip-peanut-round','catnip-peanut-smile'],['전용 물그릇','cup-cat','cup-dog']
+];
+const media={};
+pictures.forEach(k=>media[k]='assets/preview/'+k+'.webp');
+for(const k of [...gifts.flatMap(g=>g.slice(1)),'glass-bowl']) media[k]='assets/gifts/webp/'+k+'.webp';
+const img=(k,alt='',cls='')=>`<img alt="${esc(alt)}" class="${cls}" draggable="false" src="${media[k]}">`;
+const base=[
+ {name:'쎄쎄',pic:'ses',age:7,date:'2023-11-20'},
+ {name:'랄',pic:'ral',age:13,date:'2022-05-08'},
+ {name:'곤지',pic:'gon',age:15,date:'2025-07-02'},
+ {name:'잼잼',pic:'jam',age:15,date:'2024-03-12'},
+ {name:'검정이',pic:'black',sample:true}
+];
+const point=['콧등에 가느다란 흰 줄이 있는 치즈태비','눈가의 무늬가 서로 다른 카오스','어깨에 검은 무늬가 있는 턱시도','몸통이 길고 이마 가르마와 뒤꿈치 점이 있는 턱시도','노란 눈에 고개를 갸웃한 검정 고양이'];
+const shelf='nyang.preview.11';
+let saved={cats:[],events:[]},disk=true;
+try {let s=JSON.parse(localStorage.getItem(shelf));if(s&&Array.isArray(s.events)&&Array.isArray(s.cats))saved=s}catch{disk=false}
+const validLooks=['ses','ral','gon','jam','black','cream'];
+saved.cats=saved.cats.filter(c=>c&&validLooks.includes(c.pic)&&typeof c.name==='string').slice(0,5);
+const cats=base.concat(saved.cats);
+const today=(n=Date.now())=>{let d=new Date(n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const age=i=>cats[i].age==null?'':cats[i].age===0?'아기':cats[i].age+'살';
+const name=i=>esc(cats[i].name);
+const subject=i=>name(i)+((cats[i].name.at(-1).charCodeAt(0)-44032)%28===0?'가':'이');
+const day=86400000;
+saved.events=saved.events.filter(e=>e&&cats[e.i]&&Date.now()-e.at<7*day&&(e.kind===-1||gifts[e.kind]?.slice(1).includes(e.art)));
+function save(){try{localStorage.setItem(shelf,JSON.stringify(saved))}catch{disk=false}}
+function remember(event){
+ if(event.kind===-1)saved.events=saved.events.filter(e=>!(e.i===event.i&&e.kind===-1));
+ saved.events.unshift({...event,at:Date.now()});save()
+}
+const active=i=>saved.events.filter(e=>e.i===i&&e.kind>=0&&Date.now()-e.at<(e.kind===0?180000:7*day));
+const byTime={day:'낮',dusk:'노을',night:'밤'};
+$('#clock').innerHTML=Object.entries(byTime).map(([k,v])=>`<button data-do="time:${k}" title="${v}" aria-label="${v}">${icon(k)}</button>`).join('');
+$('#stars').innerHTML=Array.from({length:80},(_,i)=>`<i style="top:${i*29%94}%;left:${(i*61.18)%100}%;width:${1+i%3}px;height:${1+i%3}px;animation-delay:-${i%7}s"></i>`).join('');
+const phone=matchMedia('(max-width:720px),(max-aspect-ratio:1/1)');
+const scenes=[
+ ['곤지랑 잼잼이가 볼을 맞대고 자요.','pill'],
+ ['쎄쎄는 물을, 잼잼이는 츄르를 먹어요.','snack'],
+ ['랄이는 숨숨이에서, 곤지는 스크래쳐에서 쉬어요.','quiet'],
+ ['곤지가 앞발을 번갈아 벅벅 긁어요.','scratch'],
+ ['잼잼이가 땅콩을 톡 치고 또 쫓아가요.','peanut'],
+ ['잼잼이가 감자동산에서 나오자마자 우다다!','zoom'],
+ ['고개를 갸웃, 검정이가 이쪽을 보고 있어요.','rest']
+];
+let scene=0,focusCat=null,justGift=null,clock='day',toast,phaseTimer,actionTimer;
+function note(msg){const t=$('#notice');t.textContent=msg;t.classList.add('on');clearTimeout(toast);toast=setTimeout(()=>t.classList.remove('on'),3000)}
+function key(i){return `<span class="key">${icon('wing')}${name(i)}${age(i)?'<small>'+esc(age(i))+'</small>':''}${icon('wing')}</span>`}
+// 같은 위치에서 그림의 투명 여백과 소품에 따라 고양이까지 확대하지 않는다.
+// 가로 205로 본 각 원화에서 볼 양끝 사이를 비교한 근삿값. 실제 관절 길이와는 구분한다.
+const faceSpan={ses:77,ral:84,black:81,gon:54,jam:52,cream:58,feed:51,drink:58,nest:46,
+ curl:54,scratch:41,tap:56,run:56,pill:35};
+const stature={gon:1.12,scratch:1.12,curl:1.12,ral:1.035,nest:1.035};
+function place(pic,[x,y]){
+ const w=205*(stature[pic]||1)/faceSpan[pic];
+ return `--x:${x}%;--y:${y}%;--span:${w.toFixed(4)}`
+}
+function prop(i,pic){
+ let g=active(i)[0];if(!g)return '';
+ if((pic==='nest'&&g.kind===1)||(pic==='feed'&&g.kind===0)||(['curl','scratch'].includes(pic)&&g.art==='scratcher-oval')||(pic==='tap'&&g.art==='catnip-peanut'))return '';
+ return img(g.art,gifts[g.kind][0],'giftOn '+([0,3,4].includes(g.kind)?'tiny':''))
+}
+function actor(i,pic,coords){
+ const [motion,pieces,toy]=animPieces(i,pic);
+ return `<button class="actor ${motion}" data-pic="${pic}" data-toy="${toy}" style="${place(pic,coords)}" aria-label="${name(i)} 카드" data-cat="${i}" data-do="card:${i}">${img(pic,'','cat')}${pieces}${key(i)}${prop(i,pic)}</button>`
+}
+function duo(m){
+ return `<div class="pair" style="${place('pill',m?[50,5]:[56,6])}">${img('pill','구름 베개에서 나란히 잠든 곤지와 잼잼이')}<span class="purr" aria-hidden="true">z ･ ﾟ</span>${[2,3].map(i=>`<button aria-label="${name(i)} 카드" data-cat="${i}" data-do="card:${i}">${key(i)}${prop(i,'pill')}</button>`).join('')}</div>`
+}
+const reacts={'3:churu':'feed','1:hideaway':'nest','2:scratcher-oval':'scratch','3:catnip-peanut':'tap'};
+const acts={feed:'츄르를 맛있게 먹어요.',nest:'숨숨이에서 웅크려 자요.',scratch:'앞발로 골판지를 벅벅 긁어요.',curl:'스크래쳐 위에서 낮잠을 자요.',tap:'땅콩을 앞발로 툭툭 쳐요.',drink:'물을 마셔요.'};
+function sceneOf(i){
+ const id=scenes[scene][1];
+ if(focusCat!==null)return justGift?.pic || cats[i].pic;
+ return ({snack:{0:'drink',3:'feed'},quiet:{1:'nest',2:'curl'},peanut:{3:'tap'},zoom:{3:'run'},scratch:{2:'scratch'},pill:{2:'pill',3:'pill'}}[id]||{})[i]||cats[i].pic
+}
+function paint(){
+ const m=phone.matches,[line,mode]=scenes[scene];let html='',text=line;
+ if(focusCat!==null){
+  let i=focusCat,look=sceneOf(i);
+  text=justGift?.msg||cats[i].name+'의 햇살 자리';
+  html=actor(i,look,[50,18]);
+ }else if(mode==='pill'){
+  html=actor(0,'ses',m?[17,40]:[12,9])+actor(1,'ral',m?[50,44]:[30,18])+actor(4,'black',m?[83,39]:[87,13])+duo(m)
+ }else{
+  let coords=m?[[16,39],[49,43],[26,6],[72,9],[83,39]]:[[10,10],[28,22],[46,4],[71,10],[90,23]];
+  if(mode==='quiet')coords=m?[[14,40],[49,40],[24,6],[74,9],[86,38]]:[[9,10],[27,22],[46,4],[71,10],[90,23]];
+  if(mode==='scratch'&&m)coords[2]=[29,5];
+  if(mode==='peanut'&&m)coords[3]=[69,9];
+  if(mode==='snack')coords=m?[[19,40],[53,44],[24,6],[74,8],[84,39]]:[[12,11],[31,22],[48,4],[74,9],[90,23]];
+  if(mode==='zoom'){
+    html+='<div class="dune"><b>감자동산</b></div>';
+    coords=m?[[15,43],[45,44],[69,33],[68,3],[86,48]]:[[9,24],[28,28],[50,30],[67,2],[89,22]];
+  }
+  coords.forEach((p,i)=>html+=actor(i,sceneOf(i),p))
+ }
+ field.innerHTML=html;
+ $('#story').textContent=text;
+ $('#park').dataset.time=clock;animateScene();
+ $('#clock').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.do==='time:'+clock)));
+}
+function change(s,i=null,just=null){
+ clearTimeout(actionTimer);clearTimeout(phaseTimer);scene=(s+scenes.length)%scenes.length;focusCat=i;justGift=just;paint()
+}
+function review(i){
+ const a=active(i)[0],pic=a&&reacts[i+':'+a.art];
+ change(scene,i,pic?{pic,msg:cats[i].name+' · '+acts[pic]}:null)
+}
+function show(title,body,back='',wide=false){
+ modal.classList.toggle('wide',wide);
+ modal.innerHTML=`<div class="line">${back?'<button class="symbol back" data-do="'+back+'" aria-label="뒤로">'+icon('left')+'</button>':''}<h2 id="heading">${title}</h2><button class="symbol" aria-label="닫기" data-do="close">${icon('close')}</button></div>${body}`;
+ if(!modal.open)modal.showModal();
+ modal.scrollTop=0;
+}
+const btn=(cmd,text,cl='act')=>`<button type="button" class="${cl}" data-do="${cmd}">${text}</button>`;
+function choose(next){
+ show(next==='gift'?'누구에게 선물할까요?':'아이 찾기',`<div class="list">${cats.map((c,i)=>btn(next+':'+i,img(c.pic)+`<span>${name(i)}　<small>${c.sample?'시안':esc(age(i))}</small></span>`+icon('right'),'pick')).join('')}</div>`)
+}
+function records(i){
+ let seen=new Set,lines=[];
+ for(let e of saved.events.filter(e=>e.i===i&&today(e.at)===today())){
+  if(seen.has(e.kind))continue;
+  seen.add(e.kind);
+  if(e.kind===-1){lines.push('쓰다듬어 주니 '+subject(i)+' 골골했어요.');continue}
+  const sender=e.sender?esc(e.sender)+'에게서 ':'선물로 ';
+  if(e.kind===0&&Date.now()-e.at>=180000)lines.push(subject(i)+' '+sender+'받은 츄르를 먹었어요.');
+  else lines.push(subject(i)+' '+sender+['츄르를','숨숨이를','스크래쳐를','쥐돌이를','땅콩 캣잎을','전용 물그릇을'][e.kind]+' 받았어요.')
+ }
+ return lines.length?`<h3>오늘의 기록</h3>${lines.map(l=>'<p>'+l+'</p>').join('')}`:''
+}
+function card(i){
+ let c=cats[i],items=active(i);
+ show(name(i)+(age(i)?'　'+esc(age(i)):''),`<div class="portrait">${img(c.pic,c.name)}</div>
+ <p class="center">${c.sample?'사진으로 그린 검정 고양이 · 임시 이름':'무지개다리로 간 날짜　'+esc(c.date).replaceAll('-','. ')}</p>
+ ${records(i)}
+ ${items.length?'<div class="strip">'+items.map(e=>img(e.art,gifts[e.kind][0])).join('')+'</div>':''}
+ <div class="flex">${btn('pet:'+i,icon('heart')+'쓰다듬기','soft')}${btn('gift:'+i,icon('gift')+'선물 두고 가기')}</div>
+ <div class="center">${btn('solo:'+i,'이 아이만 보기','link')}</div>`)
+}
+function give(i){
+ show(name(i)+'에게 선물 두고 가기',`<p>마음에 드는 선물을 하나 골라 주세요.</p><div class="grid">${gifts.map(([label,art],k)=>btn('put:'+i+':'+k,img(art)+label,'slot')).join('')}</div><p class="hint">츄르는 다 먹을 때까지, 다른 선물은 7일 동안 곁에 놓여 있어요.</p>`,'card:'+i)
+}
+function put(i,kind){
+ let variants=gifts[kind].slice(1),art=variants[Math.floor(Math.random()*variants.length)];
+ remember({i,kind,art,sender:saved.cats.length?saved.cats[0].name+'네':''});
+ modal.close();
+ let pic=reacts[i+':'+art];
+ change(scene,i,{pic,msg:pic?cats[i].name+' · '+acts[pic]:cats[i].name+' 곁에 '+gifts[kind][0]+' 선물을 두었어요.'});
+
+ if(!disk)note('이번에 열어 둔 창에서만 선물을 볼 수 있어요.')
+}
+function pet(i){
+ remember({i,kind:-1});modal.close();
+ let el=field.querySelector('[data-cat="'+i+'"]');
+ if(!el){change(scene,i);el=field.querySelector('[data-cat="'+i+'"]')}
+ el.classList.add('eyeHold');setTimeout(()=>el.classList.remove('eyeHold'),1400);
+ const heart=document.createElement('span');heart.className='love';heart.textContent='♥';el.append(heart);setTimeout(()=>heart.remove(),1650);
+ note(['pill','nest','curl'].includes(sceneOf(i))?'잠결에도 골골골…':'눈을 가만히 감고 골골골…')
+}
+
+const albumTabs=['하루','새 얼굴','선물','자세','시안 안내'];
+function album(t=0){
+ let body=[
+  `<div class="list">${scenes.map(([l,k],i)=>btn('go:'+i,img(['pill','drink','nest','scratch','tap','run','black'][i])+l+icon('right'),'pick')).join('')}</div>`,
+  `<div class="portrait">${img('black','노란 눈을 동그랗게 뜨고 고개를 갸웃한 검정 고양이')}</div>
+   <p class="center">고개를 갸웃, 검정이가 이쪽을 보고 있어요.</p>
+   <div class="center">${btn('card:4','검정 아이 만나기','link')}</div><h3 class="division">길쭉한 잼잼이</h3>${img('jam','5:5 가르마와 뒤꿈치 점이 있는 몸이 긴 잼잼이','paper')}<div class="center">${btn('card:3','잼잼이 만나기','link')}</div>
+   <h3 class="division">쎄쎄는 기존 그림으로</h3>${img('choices','쎄쎄 기존 원화와 동그란 볼 시안','paper')}
+   <p>흰 양말과 얇은 콧등 줄을 살린 왼쪽 모습이 초원에 있어요. 엄마 랄이는 차분한 카오스 무늬 그대로예요.</p>`,
+  `<p>스크래쳐, 땅콩과 컵은 선물할 때마다 한 모습으로 골라져요.</p><div class="grid">${gifts.map(([title,...items])=>btn('list:gift',`<span class="flex" style="gap:0;width:100%">${items.map(k=>'<span style="flex:1;min-width:0">'+img(k)+'</span>').join('')}</span>${title}`,'slot')).join('')}</div>
+   <figure>${img('glass-bowl','투명한 유리 볼')}<figcaption>유리 볼은 쎄쎄의 물 마시는 장면에만 나와요. 실제 선물은 컵 두 가지예요.</figcaption></figure>`,
+  `<figure>${img('poses','쥐돌이 잡기, 땅콩 놀이, 기지개 동작별 구도')}<figcaption>쥐돌이를 노리고, 땅콩을 끌어안고, 자고 나면 쭈욱 기지개를 켜요.</figcaption></figure>
+   <div class="division">${img('action','물 마시는 쎄쎄와 츄르 먹는 잼잼이','paper')}</div><div class="flex division"><div>${img('scratch','스크래쳐 긁기')}</div><div>${img('curl','웅크린 낮잠')}</div></div>`,
+  `<p>일곱 장면이 차례로 흘러가요. 위쪽 해와 달로 하늘을 바꾸고, 근황 양옆의 화살표로 원하는 장면을 골라 보세요. 팥젤리를 누르면 첫 장면으로 돌아가요.</p>
+   <h3>이 브라우저에서만</h3><p>등록한 정보와 선택한 그림, 오늘의 기록과 선물은 이 브라우저에서만 확인할 수 있어요. 검정이는 임시 이름이에요. 네 아이의 나이와 날짜는 기존 화면에 있던 예시예요.</p>
+   <h3>사진은 내 기기에</h3><p>사진은 이 창에서만 확인해요. 사진을 전송하거나 저장하지 않아요. 지금은 미리 그려 둔 그림으로 등록 과정을 체험할 수 있어요.</p>
+   <h3>그림이 준비된 장면</h3><p>아이와 선물 모양이 원화에 맞을 때만 해당 자세가 나와요. 아직 그리지 않은 조합은 아이 곁에 선물을 놓아 둬요. 그림마다 볼 너비를 맞춰 배치했어요. 팔다리와 꼬리 길이는 자세별로 더 확인할 부분이에요. 실제 시간대에 따른 동작과 공용 서버 연결은 이후 단계예요.</p>`
+ ][t];
+ show('그림 모음',`<div class="tabs">${albumTabs.map((v,n)=>btn('album:'+n,v,t===n?'on':'')).join('')}</div>${body}`,'',true)
+}
+let draft=null,pending=0;
+function clearDraft(){
+ if(!draft)return;
+ draft.photos.forEach(p=>URL.revokeObjectURL(p));draft=null;pending=0
+}
+function createCat(){
+ if(saved.cats.length>=5){note('이 시안에서는 다섯 아이까지 데려올 수 있어요.');return}
+ clearDraft();draft={photos:[],pic:'black',name:'',age:'',date:''};photos()
+}
+const photoGuide=['얼굴 정면','옆얼굴','등','왼쪽 몸통','오른쪽 몸통','꼬리','발','전신'];
+function photos(){
+ show('생김새를 알려주세요',`<p>얼굴이 잘 보이는 사진 한 장이면 시작할 수 있어요. 몸통 무늬와 발도 함께 보여주셔도 돼요.</p>
+ <div id="photos"></div>
+ <button class="drop" id="upload" data-do="pick">${icon('album')}<span>사진 고르기</span></button>
+ <input hidden type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple>
+ <div id="err" role="alert"></div>
+ <p class="hint">${photoGuide.join(' · ')}<br>최대 8장까지 고를 수 있어요.</p>
+ <p class="note">이 시안은 사진을 전송하거나 저장하지 않아요. 사진으로 새 그림을 만드는 기능은 연결 전이라 미리 그린 그림으로 체험해요.</p>
+ <button id="example" class="act" data-do="example">미리 그린 예시 보기</button>
+ <div class="center">${btn('looks','사진 없이 직접 고르기','link')}</div>`);
+ $('#files').onchange=async e=>{
+  const current=draft, input=e.target, all=[...input.files], free=8-current.photos.length;
+  input.value='';pending++;photoList();
+  let errors=[];
+  if(all.length>free)errors.push('여덟 장까지만 추가했어요.');
+  for(const f of all.slice(0,free)){
+   if(current!==draft)break;
+   if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>20*1024*1024){errors.push('20MB 이하의 JPG, PNG, WebP를 골라 주세요.');continue}
+   let url=URL.createObjectURL(f), im=new Image();im.src=url;
+   try{await im.decode();if(current!==draft||current.photos.length>=8)URL.revokeObjectURL(url);else current.photos.push(url)}
+   catch{URL.revokeObjectURL(url);errors.push('읽을 수 없는 사진이 있어요.')}
+  }
+  if(current===draft){pending--;photoList();if($('#photos'))$('#err').textContent=[...new Set(errors)].join(' ')}
+ };
+ photoList()
+}
+function photoList(){
+ if(!$('#photos')||!draft)return;
+ $('#photos').innerHTML=draft.photos.map((u,i)=>`<button data-do="remove:${i}" aria-label="${i+1}번째 사진 빼기"><img src="${u}" alt=""><span>×</span></button>`).join('');
+ $('#upload').disabled=draft.photos.length>=8||pending>0;$('#upload span').textContent=pending?'사진 확인 중':'사진 고르기　'+draft.photos.length+' / 8';
+ $('#example').disabled=!draft.photos.length||pending>0
+}
+function looks(){
+ show('어떤 모습이 닮았나요?',`<p>초원에서 만나고 싶은 모습과 가장 가까운 그림을 골라 주세요.</p><div class="grid">${validLooks.map((k,i)=>btn('look:'+k,img(k)+['치즈태비','카오스','긴 다리 턱시도','가르마 턱시도','검정','베이지'][i],'slot'+(draft.pic===k?' on':''))).join('')}</div>`,'photos')
+}
+function look(){
+ const k=draft.pic,n=validLooks.indexOf(k);
+ show('초원에서 이렇게 보여요',`<p>${draft.photos.length?'선택한 사진은 이 창에만 있어요. 아래 그림은 미리 그린 예시예요.':'선택한 그림과 초원에 앉은 모습을 함께 확인해 주세요.'}</p>
+ <div class="flex division"><div class="portrait" style="width:43%">${img(k,'선택한 그림')}</div><div class="portrait" style="width:55%;border-radius:18px;background:url('${media.ground}') center / cover"><img src="${media[k]}" alt="초원에서의 모습" style="height:58%;width:95%;margin-top:48px"></div></div>
+ <p class="center">${point[n]||'옅은 베이지색 고양이'}</p>
+ ${btn('profile','이 모습으로 계속')}<div class="flex">${btn('looks','그림 바꾸기','link')}${btn('photos','사진 다시 고르기','link')}</div>`,'looks')
+}
+function profile(){
+ show('아이를 소개해 주세요',`<form id="profile" novalidate>
+ <label for="petname">이름</label><input id="petname" required maxlength="10" placeholder="열 글자 이내" value="${esc(draft.name)}" autocomplete="off">
+ <label for="arrived">무지개다리로 간 날짜</label><input id="arrived" required type="date" max="${today()}" value="${esc(draft.date)}">
+ <label for="years">나이　<span class="muted">선택</span></label><input id="years" type="number" inputmode="numeric" min="0" max="30" placeholder="0~30살" value="${esc(draft.age)}">
+ <div role="alert" id="err"></div><button type="submit" class="act">아이 카드 확인하기</button></form>`,'lookback');
+ $('#profile').oninput=()=>Object.assign(draft,{name:$('#petname').value,date:$('#arrived').value,age:$('#years').value});
+ $('#profile').onsubmit=e=>{
+  e.preventDefault();draft.name=$('#petname').value.trim();draft.date=$('#arrived').value;draft.age=$('#years').value;
+  const {name:n,date:d,age:a}=draft;
+  if(!n||n.length>10||/[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ]/.test(n))return $('#err').textContent='이름을 완성된 글자로 적어 주세요.';
+  if(!d||d>today()||!$('#arrived').validity.valid)return $('#err').textContent='오늘이나 지난 날짜를 적어 주세요.';
+  if(!$('#years').validity.valid||a!==''&&(!Number.isInteger(Number(a))||a<0||a>30))return $('#err').textContent='나이는 0~30 사이의 정수로 적어 주세요.';
+  show('이 모습으로 데려다 줄까요?',`<div class="portrait">${img(draft.pic)}</div><h3 class="center">${esc(n)} ${a===''?'':Number(a)===0?'아기':Number(a)+'살'}</h3><p class="center">무지개다리로 간 날짜　${esc(d)}</p><p class="note">이 시안에서는 선택한 그림과 위 정보만 이 브라우저에 남아요. 사진은 남지 않아요.</p>${btn('register','데려다 주기')}`,'profile')
+ }
+}
+function register(){
+ if(!draft||!draft.name||!draft.date||saved.cats.length>=5)return;
+ let {name,pic,age,date}=draft,c={name,pic,age:age===''?null:Number(age),date};
+ saved.cats.push(c);cats.push(c);save();clearDraft();modal.close();change(0,cats.length-1);note(disk?'우리 아이가 초원에 왔어요.':'이번 창에서만 만날 수 있어요.')
+}
+modal.addEventListener('close',clearDraft);
+modal.addEventListener('click',e=>{if(e.target!==modal)return;const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-do]');if(!b||b.disabled)return;
+ const [cmd,v,u]=b.dataset.do.split(':'),i=Number(v);
+ switch(cmd){
+  case 'close':modal.close();break;
+  case 'home':clock='day';auto=!less.matches;paused=less.matches;change(0);break;
+  case 'play':
+    if(less.matches){change(scene+1);break}
+    if(paused||!auto||focusCat!==null){auto=true;paused=false;if(focusCat!==null)change(scene+1)}
+    else {paused=true;auto=false}
+    toggleControl();break;
+  case 'step':auto=false;paused=less.matches;change(scene+i);break;
+  case 'go':auto=false;paused=less.matches;modal.close();change(i);break;
+  case 'time':clock=v;paint();break;
+  case 'list':choose(v);break;
+  case 'card':card(i);break;
+  case 'pet':pet(i);break;
+  case 'solo':modal.close();review(i);break;
+  case 'gift':give(i);break;
+  case 'put':put(i,Number(u));break;
+  case 'album':album(i);break;
+  case 'new':createCat();break;
+  case 'pick':$('#files').click();break;
+  case 'remove':URL.revokeObjectURL(draft.photos.splice(i,1)[0]);photoList();break;
+  case 'example':draft.pic='black';look();break;
+  case 'photos':photos();break;
+  case 'looks':looks();break;
+  case 'look':draft.pic=v;look();break;
+  case 'lookback':look();break;
+  case 'profile':profile();break;
+  case 'register':register();break
+ }
+});
+document.addEventListener('keydown',e=>{
+ if(modal.open)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft')change(scene+(e.key==='ArrowRight'?1:-1));
+ if(e.key==='Escape')change(0)
+});
+phone.addEventListener('change',paint);
+window.addEventListener('pagehide',clearDraft);
+let expiry='';
+function reconcile(){
+ const next=cats.map((_,i)=>active(i)[0]?.at||0).join();
+ if(expiry!==next){
+  if(justGift&&!active(focusCat).length)justGift=null;
+  if(expiry&&Date.now()-(saved.events[0]?.at||0)>5100)paint();expiry=next
+ }
+}
+
+// Claude Code의 playZoom을 바탕으로 감자동산에서 출발하도록 좌표를 역산했다.
+function playZoom(node,land,done){
+ let raf=0,ended=false,t0=0,dx=0,dy=0,H=0,D=1700;
+ function finish(ok){
+  if(ended)return;ended=true;cancelAnimationFrame(raf);removeEventListener('resize',measure);
+  node.style.translate='';if(ok){node.dataset.phase='land';done?.()}
+ }
+ function measure(){
+  const prev=node.style.translate;node.style.translate='0px 0px';
+  const a=node.getBoundingClientRect(),b=land.getBoundingClientRect();node.style.translate=prev;
+  dx=b.left+b.width/2-a.left-a.width/2;dy=b.top+b.height*.34-a.bottom;
+  const vmin=Math.min(innerWidth,innerHeight),dist=Math.hypot(dx,dy);
+  H=Math.min(vmin*.105,dist*.24);D=Math.min(2000,1500+dist*.5)
+ }
+ measure();
+ if(less.matches){finish(true);return ()=>{}}
+ addEventListener('resize',measure);
+ const B=[0,.18,.48,1],K=[.35,.7,1],prog=t=>t<.75?.7*(t/.75)**1.6:.7+.3*Math.sin((t-.75)*2*Math.PI);
+ function frame(now){
+  if(!node.isConnected)return finish(false);
+  if(paused||document.hidden||modal.open){if(t0)t0+=now-last;last=now;raf=requestAnimationFrame(frame);return}
+  last=now;t0=t0||now;
+  const t=Math.min(1,(now-t0)/D),p=prog(Math.max(0,(t-.08)/.92));
+  const i=p<B[1]?0:p<B[2]?1:2,u=(p-B[i])/(B[i+1]-B[i]),s=u**.85;
+  node.style.translate=`${dx*(1-p)}px ${dy*(1-p)-H*K[i]*4*s*(1-s)}px`;
+  const next=u<.14?'push':u>.79?'land':'fly';
+  if(node.dataset.phase!==next)node.dataset.phase=next;
+  if(t>=1||less.matches)return finish(true);
+  raf=requestAnimationFrame(frame)
+ }
+ let last=performance.now();frame(last);
+ return ()=>finish(false)
+}
+const less=matchMedia('(prefers-reduced-motion:reduce)');
+let paused=less.matches,auto=!paused,cancelRun=null,tick=0;
+const eyeMap={
+ ses:[300,[156,82,11,10,'#f5ba77',13],[200,82,11,10,'#f5ba77',-13]],
+ ral:[300,[100,88,12,11,'#382b27',-6],[144,83,11,11,'#c98c50',-10]],
+ black:[300,[145,93,12,10,'#352c29',-17],[188,79,11,10,'#352c29',-17]],
+ jam:[150,[249,76,7,7,'#433e3d',-6],[273,74,6.6,6.6,'#433e3d',-5]],
+ gon:[200,[218,52,7,7,'#423d3c',-6],[249,48,7,7,'#423d3c',-9]]
+};
+function detail(i,pic){
+ if(eyeMap[pic]){
+  let [h,...eyes]=eyeMap[pic];
+  let lid=([x,y,r,b,c,a])=>`<g transform="translate(${x} ${y}) rotate(${a})"><ellipse rx="${r}" ry="${b}" fill="${c}"/><path d="M-${r-2} 0Q0 4 ${r-2} 0" fill="none" stroke="#241b1a" stroke-linecap="round" stroke-width="2"/></g>`;
+  return `<svg class="eyes" style="--wait:${4.6+i*.43}s;--delay:-${(i*2+1.4)%5}s" viewBox="0 0 300 ${h}" aria-hidden="true">${eyes.map(lid).join('')}</svg>`
+ }
+ return pic==='drink'?'<i class="ripple"></i>':pic==='feed'?'<i class="tongue"></i>':['nest','curl'].includes(pic)?'<i class="purr">z ･ ﾟ</i>':''
+}
+function toggleControl(){
+ const b=$('#playback'),off=paused||!auto||focusCat!==null;
+ b.innerHTML=icon(off?'play':'stop');
+ b.title=off?'장면 자동 재생':'잠시 멈추기';
+ b.setAttribute('aria-label',b.title);$('#park').classList.toggle('hold',paused)
+}
+function animateScene(){
+ cancelRun?.();cancelRun=null;tick=0;toggleControl();
+ const runner=$('.zoom');
+ if(runner&&!less.matches&&$('.dune')){
+  cancelRun=playZoom(runner,$('.dune'),()=>{runner.dataset.phase='wait'})
+ }
+}
+function playWithToy(a,t){
+ const peanut=a.dataset.toy!=='mouse',carry=a.dataset.toy==='catnip-peanut',toy=a.querySelector('.toy');
+ let ms=t%(carry?7800:3600);
+ let x=0,y=0,turn=0,phase='wait',move=0;
+ if(ms>=420&&ms<700||ms>=1150&&ms<1450)phase='bat';
+ if(ms>500&&ms<1170){
+  let u=(ms-500)/670;
+  x=42*Math.sin(Math.PI*u);y=-36*4*u*(1-u);turn=100*u
+ }
+ if(ms>=1170){
+  let u=Math.min(1,(ms-1170)/620);
+  x=75*(1-(1-u)**2);turn=100+175*u;y=-50*4*u*(1-u);
+  const chase=Math.min(1,Math.max(0,(ms-1430)/690));
+  move=17*chase;
+  if(chase>0&&chase<1)phase=chase<.24?'push':chase<.73?'fly':'land';
+  else if(ms>=2120)phase='bat'
+ }
+ if(ms>=2380&&carry){
+  let u=Math.min(1,(ms-2380)/1980);
+  move=17+14*u;
+  phase=u<1?'play'+(Math.floor((ms-2380)/265)%2):ms<5150?'play2':ms<7040?'play3':'play2'
+ }else if(!carry&&ms>2620){
+  let u=(ms-2620)/980;move=17*(1-u);x=75*(1-u);phase=u<.5?'bat':'wait'
+ }
+ if(a.dataset.phase!==phase)a.dataset.phase=phase;
+ a.style.translate=(move-(carry?14:9))+'% 0';
+ toy.style.translate=(x-move*4.35)+'% '+y+'%';toy.style.rotate=(peanut?turn:0)+'deg'
+}
+function beat(){
+ if(paused||document.hidden||modal.open||less.matches)return;
+ tick+=80;
+ const j=$('.playful'),r=$('.rake');
+ if(j)playWithToy(j,tick);
+ if(r){
+  let u=tick%3850;
+  if(u>2880&&focusCat===2){justGift={pic:'curl',msg:'곤지가 턱을 괴고 잠들었어요.'};paint();return}
+  r.dataset.phase=u>2880?'wait':['push','land','wait','bat'][Math.floor(u/235)%4]
+ }
+ if(auto&&focusCat===null&&tick>=(scene===4?7750:scene===5?4700:6800))change(scene+1)
+}
+function animPieces(i,pic){
+ let toy=pic==='tap'?'catnip-peanut':pic==='jam'&&focusCat===3?active(i)[0]?.art:null;
+ if(pic==='run'||pic==='scratch'||(i===3&&(toy==='mouse'||toy?.startsWith('catnip')))){
+  let extra=pic==='scratch'?'rake':pic==='run'?'zoom':'playful';
+  return [extra,`<span class="sheet" style="background-image:url('${media[extra==='rake'?'rake':'stride']}');--play:url('${media.play}');--jump:url('${media.run}')" aria-hidden="true"></span>`+(extra==='playful'?img(toy,'','toy'):'') ,toy||'']
+ }
+ return ['',detail(i,pic),'']
+}
+less.addEventListener('change',()=>{paused=less.matches;auto=false;paint()});
+setInterval(beat,80);
+
+paint();reconcile();setInterval(reconcile,5000);
+</script>
+</body>
+</html>
