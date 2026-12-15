@@ -1,0 +1,70 @@
+:root {
+  --paper: #fffdf5;
+  --ink: #493725;
+  --leaf: #42633b;
+  --sun: #ffd483;
+  --shade: 0 3px 0 #eadcc2, 0 6px 16px #32492329;
+  --hand: "Kyobo Handwriting 2019","Gaegu","Apple SD Gothic Neo",sans-serif;
+}
+[hidden] {display:none!important}
+button {cursor:pointer;border:0;background:none;color:inherit;font:inherit;padding:0;touch-action:manipulation}
+button:disabled {cursor:wait;opacity:.55}
+button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
+#top,#dock {position:fixed;display:flex;align-items:center;color:var(--ink);z-index:8}
+#top {left:3.5%;width:93%;top:max(env(safe-area-inset-top),clamp(16px,3.5vh,40px));justify-content:space-between;pointer-events:none}
+#top h1 {display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap;line-height:1;
+  font:700 clamp(34px,4.1vw,56px)/1 var(--hand);letter-spacing:-.07em;color:#573d29;
+  transform:rotate(-3deg);paint-order:stroke fill;-webkit-text-stroke:.15em #fffdf1;filter:drop-shadow(0 2px 1px #5f655638)}
+#top img {width:clamp(39px,4.2vw,64px);transform:rotate(-14deg)}
+#clock,#dock {border-radius:40px;background:var(--paper);box-shadow:var(--shade);pointer-events:auto;display:flex;padding:5px;gap:3px}
+#clock button,#dock button {border-radius:32px;min-height:42px;padding:0 15px;white-space:nowrap;font-weight:bold}
+#clock [aria-pressed=true],#giftBtn,#dock #give {background:var(--sun)}
+#dock {left:50%;transform:translateX(-50%);bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));padding:7px}
+#dock button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:0 22px;font-size:17px}
+#dock svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#load {top:49%;right:auto;left:50%;transform:translate(-50%,-50%);font-size:15px;white-space:nowrap;z-index:9}
+.ntag .in .pl {color:#503a2b;background:#fffdf2;border-color:#f3d7a0;box-shadow:0 3px 6px #51381420}
+.ntag .in .pl em {color:#93663e}
+#card {width:min(410px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:24px 22px;
+  background:var(--paper);border-radius:30px;color:var(--ink);text-align:center;box-shadow:0 15px 60px #2835273b}
+#card::backdrop {background:#26353960;backdrop-filter:blur(3px)}
+#closeBtn {position:absolute;right:12px;top:12px;border-radius:50%;font-size:26px;width:40px;height:40px;line-height:1;color:#695d4e;background:#f3eedf}
+#cn {font:700 30px/1.18 var(--hand);margin:6px 25px}
+#cd {margin:6px auto 0;font-size:14px;line-height:1.65;color:#73604b;word-break:keep-all}
+#cd:empty {display:none}
+#face {height:106px;max-width:50%;object-fit:contain}
+#giftBtn {border-radius:40px;padding:13px 25px;font-weight:700;margin-top:19px}
+#choices,#gifts {display:grid;gap:8px;margin-top:18px}
+#choices {grid-template-columns:repeat(2,1fr)}
+#gifts {grid-template-columns:repeat(3,minmax(0,1fr))}
+#choices button,#gifts button {background:#f5f1e4;border-radius:18px;font-weight:700;font-size:15px;line-height:1.3;padding:11px 2px 13px}
+#choices img,#gifts img {display:block;object-fit:contain;margin:0 auto 6px;width:90%;height:76px}
+#choices img {height:94px}
+@media (hover:hover){
+ #choices button:hover,#gifts button:hover,#clock button[aria-pressed=false]:hover,#dock #find:hover {background:#e4efd4}
+ #giftBtn:hover,#dock #give:hover {background:#ffc05b}
+}
+@media (max-width:570px) {
+ #top h1 {font-size:29px;gap:4px}
+ #top img {width:32px}
+ #clock {gap:0;padding:3px}
+ #clock button {font-size:13px;min-height:36px;padding:0 9px}
+ #dock button {font-size:15px;padding:0 15px;min-height:43px}
+ #card {padding:20px 15px}
+ #cn {font-size:25px}
+ #gifts button {font-size:13px}
+ #gifts img {height:62px}
+}
+@media (max-width:360px) {
+ #clock button {padding:0 6px}
+ #top h1 {font-size:25px}
+ #dock button {padding:0 10px}
+}
+@media (max-height:530px) {
+ #top {top:8px}
+ #top h1 {font-size:26px}
+ #clock button,#dock button {min-height:34px;font-size:14px}
+ #dock {bottom:10px;padding:4px}
+ #face,#choices img,#gifts img {height:44px}
+ #gifts button,#choices button {padding:5px 1px}
+}
