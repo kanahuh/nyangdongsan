@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="512" viewBox="0 0 1024 512">
+<defs>
+  <linearGradient id="milk" x1="0" y1="0" x2=".08" y2="1"><stop stop-color="#fffdf4"/><stop offset=".43" stop-color="#fff8f3"/><stop offset=".77" stop-color="#efebff"/><stop offset="1" stop-color="#d9dbf9"/></linearGradient>
+  <radialGradient id="blush" cx=".5" cy=".47" r=".49"><stop stop-color="#fffcf3"/><stop offset="1" stop-color="#fffbf5" stop-opacity="0"/></radialGradient>
+  <clipPath id="edge"><path d="M58 338C52 245 134 192 221 210C235 87 381 43 464 109C556 -1 753 49 772 207C879 187 990 251 965 342C948 403 849 436 763 413C704 460 599 459 540 434C470 477 364 471 308 433C187 460 63 420 58 338Z"/></clipPath>
+</defs>
+<path d="M58 338C52 245 134 192 221 210C235 87 381 43 464 109C556 -1 753 49 772 207C879 187 990 251 965 342C948 403 849 436 763 413C704 460 599 459 540 434C470 477 364 471 308 433C187 460 63 420 58 338Z" fill="url(#milk)"/>
+<g clip-path="url(#edge)">
+  <ellipse cx="230" cy="320" rx="247" ry="135" fill="url(#blush)"/>
+  <ellipse cx="609" cy="304" rx="255" ry="142" fill="url(#blush)"/>
+</g>
+</svg>
