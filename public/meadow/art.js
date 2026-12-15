@@ -51,7 +51,7 @@ function peanut(t, id) {
   return 53 + Math.floor((z - (z < 1.75 ? .27 : 1.75)) / .115) % 4;
 }
 
-// Select a drawing in camera space. Row 40 is the original right profile.
+// Select a drawing in camera space. Row 40 has its own right-facing walk cycle.
 export function walkingView(dx,dz,right) {
   const side=dx*right.x+dz*right.z, forward=dz*right.x-dx*right.z;
   const angle=Math.abs(Math.atan2(side,forward))*180/Math.PI;
@@ -93,7 +93,7 @@ export function frameFor(c, time) {
 // face, changes the outline of a cheek, or replaces the entire coat.
 const eyes = {
   // open left/right eye centres followed by the corresponding painted eyelids
-  jam:[[209,76,195,71],[244,68,233,65]],
+  jam:[[109,261,106,260],[241,282,238,281]],
   gon:[[201,64,217,67],[240,59,255,62]],
   ral:[[165,86,169,88],[210,77,213,79]],
   ses:[[190,78,180,82],[225,75,213,78]]
@@ -104,10 +104,75 @@ const kickEyes = {
   ral:[[315,80],[311,79],[310,79],[309,79]],
   ses:[[308,78],[306,78],[307,79],[307,77]]
 };
-// On frame 12 only, clip the old glass bowl along the jaw and the outer leg.
-// x of mouth, y of mouth, x of front paw, y where the old rim starts.
-const drink = {jam:[265,136,202,128],gon:[265,139,202,127],ral:[243,151,185,127],ses:[245,152,194,138]};
-const water = [[109/240,1-48/240],[111/240,1-71/240]];
+// Mouth coordinates in each bowl-free, native-resolution drawing.
+// A rigid head pivots above the shoulder. The tongue runs independently
+// from the lower lip to the surface of this particular mug.
+const mouth={jam:[585,327,20],gon:[598,340,15],ral:[586,352,18],ses:[569,363,17]};
+const water=[[.449,.813,.084],[.435,.739,.146]];
+// Six seconds at the cup. Leave time to lower the chin, swallow midway,
+// and look up with the tongue fully withdrawn before walking away.
+export const drinkDuration=6;
+function lapPhase(t){
+  const beat=(t-.34)*2.45;
+  return beat<0||beat>=13||Math.floor(beat)===6 ? -1 : beat%1;
+}
+function drinkingPose(c,uniforms,w,h,width,height){
+  const {g,t}=c.act, [mx,my,sole]=mouth[c.art.id], [wx,wy,base]=water[g.e];
+  const surface=g.m.scale.y*(wy-base), centre=g.m.scale.x*(wx-.5);
+  const phase=lapPhase(t);
+  const down=THREE.MathUtils.smoothstep(phase,.035,.41);
+  const up=THREE.MathUtils.smoothstep(phase,.48,.89);
+  const reach=down-up;
+  // Give the chin room above the rim and take a short breath after a few laps.
+  const ease=THREE.MathUtils.smoothstep;
+  const lift=1-ease(t,0,.34)+ease(t,drinkDuration-.34,drinkDuration);
+  const breath=ease(t,2.78,2.98)-ease(t,2.98,3.19);
+  const px=width/w,py=height/h;
+  const pivotX=width*.52,pivotY=height*.53;
+  const x=mx*px-pivotX,y=height-my*py-pivotY;
+  const floor=-sole*py;
+  const gap=.119+.019*(1-reach)+.046*breath+.098*lift;
+  const angle=Math.asin(THREE.MathUtils.clamp((surface+gap-pivotY-floor)/Math.hypot(x,y),-.96,.96))-Math.atan2(y,x);
+  const mouthX=pivotX+x*Math.cos(angle)-y*Math.sin(angle)-width*.5;
+  // The body stays planted. Only the neck rotates, including between sips.
+  const baseAngle=Math.asin((surface+.129-pivotY-floor)/Math.hypot(x,y))-Math.atan2(y,x);
+  const dx=centre-(pivotX+x*Math.cos(baseAngle)-y*Math.sin(baseAngle)-width*.5);
+  const tongue=c.tongue;
+  tongue.visible=reach>.065;
+  tongue.position.set(mouthX+dx,surface+gap+.005,.045);
+  tongue.scale.set(.105*ease(reach,0,.40),(gap+.014)*reach,1);
+  tongue.material.uniforms.curl.value=up;
+  uniforms.turn.value=angle;
+  uniforms.body.value.set(width,height);
+  uniforms.lap.value=reach;
+  return [dx,floor];
+}
+
+export function makeTongue(){
+  // Rounded tip, central groove and curved return stroke. The mesh is in
+  // world units alongside the cat, independent of texture size and camera.
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
+    uniforms:{curl:{value:0}},
+    vertexShader:`varying vec2 st;
+      void main(){st=vec2(uv.x*2.-1.,1.-uv.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 st;uniform float curl;
+      void main(){
+        float v=st.y;
+        float u=st.x-.22*sin(3.14159*v)+(.20+.22*curl)*v*v;
+        float d=length(vec2(u/(.62+.20*v),max(max(0.,v-.69)/.31,(.10-v)/.10)));
+        float aa=clamp(fwidth(d),.025,.40);
+        float a=1.-smoothstep(1.-aa,1.+aa,d);
+        vec3 pink=mix(vec3(.66,.23,.29),vec3(.98,.56,.60),smoothstep(.0,.65,v));
+        pink-=.095*smoothstep(.64,1.,d)+.08*(1.-smoothstep(.0,.12,abs(u)))*(1.-v);
+        pink+=.19*(1.-smoothstep(.04,.16,length(vec2(u+.24,(v-.69)*2.))));
+        gl_FragColor=vec4(pink,a);
+      }`
+  });
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,-.5,0),mat);
+  m.visible=false;m.renderOrder=10001;
+  return m;
+}
 
 export function catMaterial(id,tint) {
   const [left,right]=eyes[id];
@@ -117,50 +182,48 @@ export function catMaterial(id,tint) {
       page:{value:null},rect:{value:new THREE.Vector4()},pixels:{value:new THREE.Vector2()},
       dark:{value:new THREE.Vector3()},ginger:{value:new THREE.Vector3()},cream:{value:new THREE.Vector3()},
       tint:{value:tint},blink:{value:0},lid:{value:new THREE.Vector2()},
+      eyeRadius:{value:id==='jam'?new THREE.Vector2(60,54):new THREE.Vector2(16,14)},
       eyeL:{value:new THREE.Vector4(...left)},eyeR:{value:new THREE.Vector4(...right)},
-      jaw:{value:new THREE.Vector4(...drink[id])},lap:{value:-1},lift:{value:0}
+      body:{value:new THREE.Vector2()},lap:{value:-1},turn:{value:0}
     },
     vertexShader:`
       varying vec2 local;
+      uniform vec2 body;
+      uniform float turn;
       void main(){
         local=vec2(uv.x,1.-uv.y);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vec3 q=position;
+        if(turn!=0.){
+          // The whole muzzle must follow the same rigid transform as the tongue.
+          // Fade the turn into the chest and keep the front paws planted.
+          float a=turn*smoothstep(.46,.665,uv.x)*smoothstep(.07,.225,uv.y);
+          vec2 pivot=vec2(.02,.53);
+          vec2 v=(position.xy-pivot)*body;
+          q.xy=pivot+mat2(cos(a),sin(a),-sin(a),cos(a))*v/body;
+        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);
       }`,
     fragmentShader:`
       uniform sampler2D page;
-      uniform vec4 rect,eyeL,eyeR,jaw;
+      uniform vec4 rect,eyeL,eyeR;
       uniform vec3 dark,ginger,cream,tint;
-      uniform vec2 pixels,lid;
-      uniform float blink,lap,lift;
+      uniform vec2 pixels,lid,eyeRadius;
+      uniform float blink;
       varying vec2 local;
       vec4 paint(vec2 p){
         return texture2D(page,vec2(p.x,1.-p.y));
       }
       void main(){
         vec2 p=rect.zw*local;
-        if(lap>=0.){
-          // The neck moves towards the water. Keep the load-bearing paws still.
-          p.y+=lift*smoothstep(jaw.z-28.,jaw.x-22.,p.x)*smoothstep(10.,60.,p.y);
-          if(p.y>jaw.w && p.x>=jaw.z){
-            float dx=abs(p.x-jaw.x);
-            float chin=jaw.y-0.0049*dx*dx;
-            if(p.y>chin){
-              float tip=length(vec2((p.x-jaw.x)/7.2,(p.y-jaw.y)/(2.+lap*10.)));
-              if(tip>=1.)discard;
-              gl_FragColor=vec4(mix(vec3(.95,.55,.56),vec3(.74,.36,.39),tip*tip)*mix(vec3(1.),tint,.22),1.);
-              return;
-            }
-          }
-        }
         vec4 s=paint((rect.xy+p)/pixels);
         if(s.a<.08)discard;
         if(blink>0.){
           vec4 eye=length(p-eyeL.xy)<length(p-eyeR.xy)?eyeL:eyeR;
           vec2 d=p-eye.xy;
-          float r=length(d/vec2(16.,14.));
+          float r=length(d/eyeRadius);
           if(r<1.){
             vec3 closed=paint((lid+eye.zw+d)/pixels).rgb;
-            float a=(1.-smoothstep(.72,1.,r))*smoothstep(0.,.20,blink-.8*(.5-d.y/28.));
+            float a=(1.-smoothstep(.72,1.,r))*smoothstep(0.,.20,blink-.8*(.5-d.y/(2.*eyeRadius.y)));
             s.rgb=mix(s.rgb,closed,a);
           }
         }
@@ -177,15 +240,18 @@ export function catMaterial(id,tint) {
 
 // For every stance, the scale refers to the cat in the board, never the atlas rectangle.
 function actorScale(id,n) {
+  // Direction rows, Jamjam's loaf and curl and the drinking pose are sized at
+  // export, before atlas packing. Applying a second scale changes proportions.
+  if(n>=100 || (n>=40&&n<=43) || n===12 || (id==='jam'&&(n===1||n===17||n===2)))return unit;
   return unit * (proportions[id][n] ?? 1);
 }
 // Face width measured relative to the board's chest and trunk. Every action
 // has a common scale, so a changing paw or tail never changes head size.
 const proportions = {
-  jam: {"0":1.107,"1":0.905,"2":0.836,"8":1.045,"9":1.045,"10":1.045,"12":0.852,"13":0.86,"16":1.107,"17":0.905,"23":1.074,"33":0.789,"36":0.871,"37":0.871,"38":0.871,"39":0.871,"40":0.996,"41":0.996,"42":0.996,"43":0.996,"45":0.971,"46":0.971,"47":0.971,"48":0.971,"49":0.86,"50":0.86,"52":0.86,"53":0.819,"54":0.819,"55":0.819,"56":0.819,"57":0.874,"58":0.874,"59":0.874,"60":0.874,"61":0.91,"62":0.94,"63":0.94,"64":0.963,"65":0.86},
-  gon: {"0":1.033,"1":0.968,"2":0.817,"8":1.072,"9":1.072,"10":1.072,"12":0.978,"13":0.832,"16":1.033,"17":0.968,"23":1.12,"33":0.785,"36":0.877,"37":0.877,"38":0.877,"39":0.877,"40":1.03,"41":1.03,"42":1.03,"43":1.03,"45":0.792,"46":0.792,"47":0.792,"48":0.792,"49":0.983,"50":0.983,"52":0.983,"53":0.835,"54":0.835,"55":0.835,"56":0.835,"57":0.891,"58":0.891,"59":0.891,"60":0.879,"61":0.937,"62":0.946,"63":0.946,"64":0.937,"65":0.983},
-  ral: {"0":0.904,"1":0.8,"2":0.794,"8":0.992,"9":0.992,"10":0.992,"12":0.921,"13":0.896,"16":0.904,"17":0.8,"23":1.021,"33":0.925,"36":0.907,"37":0.907,"38":0.907,"39":0.907,"40":1.096,"41":1.096,"42":1.096,"43":1.096,"45":0.84,"46":0.84,"47":0.84,"48":0.84,"49":1.036,"50":1.036,"52":1.036,"53":0.889,"54":0.889,"55":0.889,"56":0.889,"57":0.915,"58":0.915,"59":0.915,"60":0.894,"61":0.898,"62":0.942,"63":0.942,"64":0.914,"65":1.036},
-  ses: {"0":0.997,"1":0.898,"2":0.819,"8":1.058,"9":1.058,"10":1.058,"12":0.924,"13":0.915,"16":0.997,"17":0.898,"23":1.011,"33":0.873,"36":0.839,"37":0.839,"38":0.839,"39":0.839,"40":1.055,"41":1.055,"42":1.055,"43":1.055,"45":0.852,"46":0.852,"47":0.852,"48":0.852,"49":0.965,"50":0.965,"52":0.965,"53":0.884,"54":0.884,"55":0.884,"56":0.884,"57":0.885,"58":0.885,"59":0.885,"60":0.852,"61":0.906,"62":0.935,"63":0.935,"64":0.89,"65":0.965}
+  jam: {"0":1.107,"8":1.045,"9":1.045,"10":1.045,"13":0.86,"16":1.107,"23":1.074,"33":0.789,"36":0.871,"37":0.871,"38":0.871,"39":0.871,"45":0.971,"46":0.971,"47":0.971,"48":0.971,"49":0.86,"50":0.86,"52":0.86,"53":0.819,"54":0.819,"55":0.819,"56":0.819,"57":0.874,"58":0.874,"59":0.874,"60":0.874,"61":0.91,"62":0.94,"63":0.94,"64":0.963,"65":0.86},
+  gon: {"0":1.033,"1":0.968,"2":0.817,"8":1.072,"9":1.072,"10":1.072,"13":0.832,"16":1.033,"17":0.968,"23":1.12,"33":0.785,"36":0.877,"37":0.877,"38":0.877,"39":0.877,"45":0.792,"46":0.792,"47":0.792,"48":0.792,"49":0.983,"50":0.983,"52":0.983,"53":0.835,"54":0.835,"55":0.835,"56":0.835,"57":0.891,"58":0.891,"59":0.891,"60":0.879,"61":0.937,"62":0.946,"63":0.946,"64":0.937,"65":0.983},
+  ral: {"0":0.904,"1":0.8,"2":0.794,"8":0.992,"9":0.992,"10":0.992,"13":0.896,"16":0.904,"17":0.8,"23":1.021,"33":0.925,"36":0.907,"37":0.907,"38":0.907,"39":0.907,"45":0.84,"46":0.84,"47":0.84,"48":0.84,"49":1.036,"50":1.036,"52":1.036,"53":0.889,"54":0.889,"55":0.889,"56":0.889,"57":0.915,"58":0.915,"59":0.915,"60":0.894,"61":0.898,"62":0.942,"63":0.942,"64":0.914,"65":1.036},
+  ses: {"0":0.997,"1":0.898,"2":0.819,"8":1.058,"9":1.058,"10":1.058,"13":0.915,"16":0.997,"17":0.898,"23":1.011,"33":0.873,"36":0.839,"37":0.839,"38":0.839,"39":0.839,"45":0.852,"46":0.852,"47":0.852,"48":0.852,"49":0.965,"50":0.965,"52":0.965,"53":0.884,"54":0.884,"55":0.884,"56":0.884,"57":0.885,"58":0.885,"59":0.885,"60":0.852,"61":0.906,"62":0.935,"63":0.935,"64":0.89,"65":0.965}
 };
 
 export function drawCat(c, time) {
@@ -212,7 +278,7 @@ export function drawCat(c, time) {
     c.frame=frame;
   }
   const house=c.act?.g.k==='house' && frame===2;
-  const stride=frame>=40&&frame<=43;
+  c.tongue.visible=false;u.turn.value=0;
   const kicking=frame>=53&&frame<=56;
   const scale=actorScale(id,frame);
   const phase=(time+c.index*.81)%5;
@@ -221,22 +287,14 @@ export function drawCat(c, time) {
   mesh.scale.set(bw*scale,bh*scale,1);
   // Align the last opaque row of the planted feet with the surface.
   let dx=0,dy=-3*bh*scale/h;
-  if(stride)dx=frame===40 ? -9*scale : 0;
+
   if(kicking){
     const [ax,ay]=kickEyes[id][0], [bx,by]=kickEyes[id][frame-53];
     const [,,w0,h0]=sheet.frames[53];
     dx=((ax-w0/2)-(bx-w/2))*scale*bw/w;
     dy+=((h0-ay)-(h-by))*scale*bh/h;
   }
-  if(frame===12){
-    const g=c.act.g, [mx,my]=drink[id], [wx,wy]=water[g.e];
-    const phase=(c.act.t*2.7)%1;
-    const lap=Math.sin(Math.PI*Math.min(1,phase/.68))**2;
-    u.lap.value=lap;
-    const pixel=scale*bh/h;
-    u.lift.value=(g.m.scale.y*wy/pixel-(h-my-12-3))+(1-lap)*2;
-    dx=(wx-.5)*g.m.scale.x-(mx/w-.5)*bw*scale;
-  }
+  if(frame===12)[dx,dy]=drinkingPose(c,u,w,h,bw*scale,bh*scale);
   if(house){
     // Centred inside the quilted opening. The wide shell surrounds the
     // whole sleeping silhouette, including the haunches and tail.
@@ -251,10 +309,11 @@ export function drawCat(c, time) {
 
 export function waterRipple(g,t) {
   const wave=g.m.userData.wave;
-  const cycle=(t*2.7+.66)%1;
-  wave.visible=cycle<.56;
-  wave.material.opacity=.95*(1-cycle/.56);
-  wave.scale.setScalar(.044+.31*cycle);
+  const cycle=lapPhase(t)-.40;
+  wave.visible=cycle>=0&&cycle<.56;
+  if(!wave.visible)return;
+  wave.material.opacity=.8*(1-cycle/.56);
+  wave.scale.setScalar(.03+.24*cycle);
 }
 
 export const gifts = {
@@ -280,6 +339,7 @@ export function giftArt(k, variant) {
     wave.position.set(x-.5,y,.002);
     wave.renderOrder=10002;
     mesh.userData.wave=wave;
+    mesh.userData.base=water[variant][2];
     mesh.add(wave);
     mesh.scale.set(width,width,1);
     mesh.renderOrder=9998;

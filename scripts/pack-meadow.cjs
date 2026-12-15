@@ -1,10 +1,10 @@
 // Export the motion board at native pixel sizes. The board's logical units are independent of atlas pixels.
-// Run with node scripts/pack-meadow.cjs /path/to/nyangdongsan/docs/motion /path/to/direction-sheets (direction0.png to direction3.png).
+// Run with node scripts/pack-meadow.cjs /path/to/nyangdongsan/docs/motion /path/to/direction-sheets (direction0.png to direction3.png, right.png, drink.png, jam-curl.png and jam-loaf.png).
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
-const {load} = require(path.resolve(process.argv[2], 'atlas.cjs'));
+const {load,bounds} = require(path.resolve(process.argv[2], 'atlas.cjs'));
 const out = path.join(__dirname, '../public/meadow');
 const ids = ['jam','gon','ral','ses'];
 const poses = {
@@ -117,9 +117,41 @@ async function walkSet(file,index) {
   return set;
 }
 
+// The right profile and drinking posture have independent artwork. Their
+// logical size is calibrated against the matching left profile and face.
+async function cutouts(file,count){
+  const cells=await bounds(file);
+  assert.equal(cells.length,count);
+  const {data,info}=await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  return Promise.all(cells.map(async({left,top,width,height,mask})=>{
+    const bytes=Buffer.alloc(4*width*height);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=y*width+x,j=(top+y)*info.width+left+x;
+      if(mask[i])data.copy(bytes,4*i,4*j,4*j+4);
+    }
+    const png=await sharp(bytes,{raw:{width,height,channels:4}}).png().toBuffer();
+    return {png,width,height};
+  }));
+}
+function calibrated(cell,factor){
+  return {png:cell.png,w:cell.width*factor,h:cell.height*factor};
+}
+
 (async()=>{
   const sets=await load();
+  const folder=process.argv[3];
+  const [loaf,blink]=await cutouts(path.resolve(folder,'jam-loaf.png'),2);
+  sets[0][1]=calibrated(loaf,122/loaf.width);
+  sets[0][17]=calibrated(blink,122/loaf.width);
+  const [nap]=await cutouts(path.resolve(folder,'jam-curl.png'),1);
+  sets[0][2]=calibrated(nap,106/nap.width);
+  const right=await cutouts(path.resolve(folder,'right.png'),16);
+  const drink=await cutouts(path.resolve(folder,'drink.png'),4);
   for (const [index,id] of ids.entries()) {
+    const profile=right.slice(index*4,index*4+4);
+    const rate=[152,151,153,143][index]*4/profile.reduce((sum,cel)=>sum+cel.width,0);
+    profile.forEach((cel,i)=>{sets[index][40+i]=calibrated(cel,rate);});
+    sets[index][12]=calibrated(drink[index],[46/225,49/235,49/249,46.5/239][index]);
     const main=await pack(sets[index],id,'daily');
     const play=await pack(sets[index],id,'play');
     const dirs=await walkSet(path.resolve(process.argv[3],'direction'+index+'.png'),index);
@@ -127,7 +159,7 @@ async function walkSet(file,index) {
     for (const [group,palette] of Object.entries({daily:main,play,walk})) {
       const {frames}=sheets[id+'-'+group];
       for (const [n,frame] of Object.entries(frames)) {
-        const source={12:1,13:1,32:34,33:34}[n];
+        const source={13:1,32:34,33:34}[n];
         frame.push(tones(id,main[0],source ? main[source] : palette[n]));
       }
     }
