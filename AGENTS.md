@@ -1,3 +1,5 @@
+냥동산의 변경을 검수하거나 배포를 준비할 때 [검증 절차](docs/verify.md)를 먼저 읽는다.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
