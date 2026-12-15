@@ -1,4 +1,4 @@
-export function bindPark({cats,gifts,placeGift,count,changeTime}) {
+export function bindPark({cats,gifts,placeGift,count}) {
   const byId = id => document.getElementById(id);
   const panel = byId('card'), face = byId('face'), title = byId('cn'), date = byId('cd');
   const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn');
@@ -16,26 +16,26 @@ export function bindPark({cats,gifts,placeGift,count,changeTime}) {
     panel.scrollTop = 0;
     byId('closeBtn').focus({preventScroll:true});
   }
-  function showCat(cat, giving=false) {
+  function showCat(cat) {
     active = cat;
     count('card_open');
     const {name,look,age} = cat.def;
     choices.hidden = true;
     face.hidden = false;
     face.src = '/meadow/' + look + '.webp';
-    title.textContent = name + ' · ' + age + '살';
+    title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
-    give.hidden = giving;
-    list.hidden = !giving;
+    give.hidden = false;
+    list.hidden = true;
     open();
   }
-  function chooseCat(giving) {
+  function chooseCat() {
     active = null;
-    title.textContent = giving ? '누구에게 선물할까요?' : '아이 찾기';
+    title.textContent = '아이 찾기';
     date.textContent = '';
     choices.hidden = false;
     face.hidden = list.hidden = give.hidden = true;
-    choices.replaceChildren(...cats.map(c=>item(c.def.name, c.def.look, ()=>showCat(c,giving))));
+    choices.replaceChildren(...cats.map(c=>item(c.def.name, c.def.look, ()=>showCat(c))));
     open();
   }
   for(const [kind,[label,,src]] of Object.entries(gifts)) {
@@ -46,8 +46,7 @@ export function bindPark({cats,gifts,placeGift,count,changeTime}) {
       panel.close();
     }));
   }
-  byId('find').onclick=()=>chooseCat(false);
-  byId('give').onclick=()=>chooseCat(true);
+  byId('find').onclick=chooseCat;
   byId('closeBtn').onclick=()=>panel.close();
   give.onclick=()=>{
     give.hidden=true;
@@ -58,11 +57,6 @@ export function bindPark({cats,gifts,placeGift,count,changeTime}) {
   panel.onclick=e=>{
     const b=panel.getBoundingClientRect();
     if(e.target===panel&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))panel.close();
-  };
-  const buttons=byId('clock').querySelectorAll('button');
-  for(const button of buttons)button.onclick=()=>{
-    changeTime(button.dataset.time);
-    for(const peer of buttons)peer.setAttribute('aria-pressed',String(peer===button));
   };
   return showCat;
 }

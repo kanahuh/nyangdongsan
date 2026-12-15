@@ -16,9 +16,9 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
   font:700 clamp(34px,4.1vw,56px)/1 var(--hand);letter-spacing:-.07em;color:#573d29;
   transform:rotate(-3deg);paint-order:stroke fill;-webkit-text-stroke:.15em #fffdf1;filter:drop-shadow(0 2px 1px #5f655638)}
 #top img {width:clamp(39px,4.2vw,64px);transform:rotate(-14deg)}
-#clock,#dock {border-radius:40px;background:var(--paper);box-shadow:var(--shade);pointer-events:auto;display:flex;padding:5px;gap:3px}
-#clock button,#dock button {border-radius:32px;min-height:42px;padding:0 15px;white-space:nowrap;font-weight:bold}
-#clock [aria-pressed=true],#giftBtn,#dock #give {background:var(--sun)}
+#dock {border-radius:40px;background:var(--paper);box-shadow:var(--shade);pointer-events:auto;display:flex;padding:5px;gap:3px}
+#dock button {border-radius:32px;white-space:nowrap;font-weight:bold}
+#giftBtn,#dock #bring {background:var(--sun)}
 #dock {left:50%;transform:translateX(-50%);bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));padding:7px}
 #dock button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:0 22px;font-size:17px}
 #dock svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none}
@@ -41,30 +41,31 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #choices img,#gifts img {display:block;object-fit:contain;margin:0 auto 6px;width:90%;height:76px}
 #choices img {height:94px}
 @media (hover:hover){
- #choices button:hover,#gifts button:hover,#clock button[aria-pressed=false]:hover,#dock #find:hover {background:#e4efd4}
- #giftBtn:hover,#dock #give:hover {background:#ffc05b}
+ #choices button:hover,#gifts button:hover,#dock #find:hover {background:#e4efd4}
+ #giftBtn:hover,#dock #bring:hover {background:#ffc05b}
 }
 @media (max-width:570px) {
  #top h1 {font-size:29px;gap:4px}
  #top img {width:32px}
- #clock {gap:0;padding:3px}
- #clock button {font-size:13px;min-height:36px;padding:0 9px}
- #dock button {font-size:15px;padding:0 15px;min-height:43px}
+   #dock button {font-size:15px;padding:0 15px;min-height:43px}
  #card {padding:20px 15px}
  #cn {font-size:25px}
  #gifts button {font-size:13px}
  #gifts img {height:62px}
 }
 @media (max-width:360px) {
- #clock button {padding:0 6px}
- #top h1 {font-size:25px}
- #dock button {padding:0 10px}
+  #top h1 {font-size:25px}
+ #dock button {padding:0 9px;font-size:14px;gap:4px}
 }
 @media (max-height:530px) {
  #top {top:8px}
  #top h1 {font-size:26px}
- #clock button,#dock button {min-height:34px;font-size:14px}
+ #dock button {min-height:34px;font-size:14px}
  #dock {bottom:10px;padding:4px}
  #face,#choices img,#gifts img {height:44px}
  #gifts button,#choices button {padding:5px 1px}
 }
+
+#choices button,#cn {overflow-wrap:anywhere}
+#dock {max-width:calc(100% - 12px)}
+@media(max-width:335px) {#dock svg {width:16px} #dock button {padding-inline:6px}}
