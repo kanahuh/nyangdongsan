@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥동산 · 두 턱시도와 네 자세</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(16px,4vw,54px);max-width:1120px;background:#f8f5ef;color:#352f2b;font:16px/1.65 system-ui,sans-serif;word-break:keep-all}
+header{display:flex;align-items:center;justify-content:space-between;font-size:.87rem;color:#6a564a;font-weight:650}
+h1{margin:.55em 0 .25em;line-height:1.25;font-size:clamp(24px,4vw,38px);letter-spacing:-.04em}
+p{margin:.6rem 0 1.2rem}h2{font-size:1.15rem;margin:1.6rem 0 .5rem}
+#status{padding:12px 16px;background:#e4eee3;color:#244f40;border-radius:14px}
+#status[data-error]{color:#7c2722;background:#ffe8df}
+.row,.head{display:grid;grid-template-columns:5rem repeat(4,1fr);align-items:center;gap:6px;text-align:center}
+.head{color:#74584a;font-size:.88em;margin-bottom:.5rem}
+.row{background:#fffefa;border-radius:18px;margin-bottom:7px;padding-block:7px}
+img{display:block;width:100%;height:auto}
+small{display:block;font-weight:400;font-size:.73rem;line-height:1.4;color:#74584a}
+@media(max-width:650px){.head{display:none}.row{grid-template-columns:1fr 1fr;padding:12px}.row b{grid-column:1/-1;text-align:left}.row b small{display:inline;margin-left:8px}figure:after{content:attr(data-caption);font-size:.8em;color:#74584a}}
+figure{margin:0}
+</style>
+<header><span>냥동산 / 사진 등록 A안</span><span>S4c1 · 구현 전 시험</span></header>
+<h1>같은 턱시도, 서로 다른 두 아이</h1>
+<p>잼잼이와 곤지의 이마, 흰 털의 경계, 뒷발을 비교해 보세요. 같은 기본 무늬로 그렸을 때와 기존 전용 무늬를 골랐을 때의 차이예요.</p>
+<p id="status" role="status">기존 그림 엔진으로 네 자세를 확인하고 있어요.</p>
+<section id="board"></section>
+<h2>다음에 확인할 부분</h2>
+<p>기존 엔진에 저장된 무늬를 사람이 골랐어요. 잼잼이의 왼팔과 뒤꿈치 뒤쪽, 곤지의 비대칭 이마와 체형을 각각 조절하고, 방향을 바꿔도 같은 자리에 남는지 확인해야 해요. 여기선 털 그림만 같은 크기로 비교해요. 초원의 크기 배율과 좌우 전환은 적용하지 않았어요.</p>
+<small>로컬 비교 · 사진 입력과 외부 전송 없음 · 걷기 ①과 ②는 같은 방향에서 발을 번갈아 내딛는 두 컷이에요.</small>
+<!-- engine -->
+<script src="../public/pose5.js"></script>
+<script src="../public/pose6.js"></script>
+<script id="check">
+async function checkAppearance(){
+  const poses=['sit','walkA','walkB','curl']
+  const rows=[]
+  for(const look of ['tuxedo','tuxedo','gonji','chaos','cheeseBlaze']){
+    const row=[]
+    for(const pose of poses){
+      const src=await NyangFur.render(pose,look)
+      if(!src.startsWith('data:image/') || src.length<1000)throw Error(look+' · '+pose+' 그림이 비어 있어요.')
+      row.push(src)
+    }
+    rows.push(row)
+  }
+  for(const [i,pose] of poses.entries()){
+    if(rows[0][i]!==rows[1][i] || rows[0][i]!==await NyangFur.render(pose,'tuxedo'))throw Error(pose+' · 같은 설정을 다시 연 결과가 달라요.')
+    if(new Set([rows[0][i],rows[2][i],rows[3][i],rows[4][i]]).size!==4)throw Error(pose+' · 전용 무늬가 겹쳐요.')
+  }
+  // 이 좌표는 현재 엔진의 점을 비교하는 표본이다. 해부학적으로 맞는 위치는 별도 검수한다.
+  for(const [i,x,y] of [[1,108,274],[2,134,276]]){
+    for(const r of [0,2]){
+      const image=new Image()
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=rows[r][i]})
+      const canvas=document.createElement('canvas')
+      canvas.width=400
+      canvas.height=320
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const [red,green,blue,alpha]=ctx.getImageData(x,y,1,1).data
+      const light=(red+green+blue)/3
+      if(alpha<240 || (r===0?light>90:light<180))throw Error(poses[i]+' · 뒷발 색을 다시 확인해 주세요.')
+    }
+  }
+  return rows
+}
+</script>
+<!-- results -->
+<script>
+const statusLine=document.querySelector('#status')
+function show(rows){
+  const labels=['앉기','걷기 ①','걷기 ②','웅크려 자기']
+  function row(r,name,key){
+    return '<div class="row"><b>'+name+'<small>'+key+'</small></b>'+rows[r].map((src,i)=>
+      '<figure data-caption="'+labels[i]+'"><img width="400" height="320" alt="'+name+' '+labels[i]+'" src="'+src+'"></figure>').join('')+'</div>'
+  }
+  const header='<div class="head"><span></span>'+labels.map(l=>'<span>'+l+'</span>').join('')+'</div>'
+  document.querySelector('#board').innerHTML=
+    '<h2>둘 다 기본 턱시도를 고르면</h2>'+header+row(0,'잼잼','tuxedo')+row(1,'곤지','tuxedo')+
+    '<h2>곤지 전용 무늬를 고르면</h2>'+header+row(0,'잼잼','tuxedo')+row(2,'곤지','gonji')+
+    '<h2>랄이와 쎄쎄의 기존 무늬</h2>'+header+row(3,'랄','chaos')+row(4,'쎄쎄','cheeseBlaze')
+  statusLine.textContent='네 자세 모두 두 턱시도가 구별돼요. 걷는 두 컷에서 잼잼이에게 보이는 검은 점이 곤지 발에는 없어요.'
+}
+checkAppearance().then(show).catch(error=>{
+  statusLine.dataset.error=''
+  statusLine.textContent='확인 중단 · '+error.message
+})
+</script>
+</html>
