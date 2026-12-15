@@ -54,6 +54,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
   text-shadow:0 1px 5px rgba(50,60,100,.55);opacity:0;transition:opacity .5s;will-change:transform}
 .say.on{opacity:.97}
 </style>
+<!-- 건수 집계: Vercel Web Analytics (결정안 Q18). 방문자 키를 만들지 않고 화면 열기·카드 열기·선물 두기 건수만 센다 -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
+function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e){}}</script>
+<script defer src="/_vercel/insights/script.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -638,7 +642,7 @@ let cardCat=null;
   box.innerHTML=Object.entries(GIFT_NAMES).map(([k,n])=>`<button data-k="${k}"><img alt=""><span>${n}</span></button>`).join('');
   document.getElementById('giftBtn').onclick=()=>{box.classList.toggle('on');giftThumbs(box)};
   document.getElementById('closeBtn').onclick=()=>{card.classList.remove('on');box.classList.remove('on')};
-  box.onclick=e=>{const b=e.target.closest&&e.target.closest('button'),k=b&&b.dataset.k;if(!k||!cardCat)return;placeGift(k,cardCat);card.classList.remove('on');box.classList.remove('on')}}
+  box.onclick=e=>{const b=e.target.closest&&e.target.closest('button'),k=b&&b.dataset.k;if(!k||!cardCat)return;placeGift(k,cardCat);count('gift_place',{gift:k});card.classList.remove('on');box.classList.remove('on')}}
 window.__gift=(k,i=0)=>placeGift(k,cats[i]);   /* 확인용 */
 
 /* ---------- 고양이 누르기 ---------- */
@@ -647,7 +651,7 @@ cv.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
   ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
   const hit=ray.intersectObjects(cats.map(c=>c.mesh))[0];
-  if(hit){const c=hit.object.userData.cat;cardCat=c;document.getElementById('gifts').classList.remove('on');document.getElementById('cn').textContent=c.def.name;document.getElementById('cd').textContent=c.def.date;document.getElementById('card').classList.add('on')}});
+  if(hit){const c=hit.object.userData.cat;cardCat=c;count('card_open');document.getElementById('gifts').classList.remove('on');document.getElementById('cn').textContent=c.def.name;document.getElementById('cd').textContent=c.def.date;document.getElementById('card').classList.add('on')}});
 
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
