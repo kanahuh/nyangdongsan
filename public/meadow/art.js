@@ -20,7 +20,9 @@ function load(key) {
 export async function coat(id) {
   const art = {id};
   try {
-    [art.daily,art.walk] = await Promise.all([load(id + '-daily'),load(id + '-walk').catch(()=>null)]);
+    [art.daily,art.walk,art.rest] = await Promise.all([
+      load(id + '-daily'),load(id + '-walk').catch(()=>null),load(id + '-rest').catch(()=>null)
+    ]);
   } catch {
     art.portrait = await load(id);
   }
@@ -61,58 +63,78 @@ export function walkingView(dx,dz,right) {
   return 116;
 }
 
-// Jamjam's right heel and left sleeve belong to opposite sides. These are
-// separately painted views, including the lids used by the blink shader.
-const jamLeft  = {loaf:1,  lid:17, curl:2,  step:105, eyes:[[91,211,90,211],[199,228,198,228]]};
-const jamRight = {loaf:80, lid:81, curl:82, step:109, eyes:[[684,224,683,224],[793,208,792,208]]};
+// A step is also the direction of the seated drawing. Each pair is
+// [sit, first wash]. A zero keeps the two original sitting frames (0, 16).
+const leftStep=105, frontStep=113, rightStep=109;
+const seats={
+  jam:{105:[70,73],113:[0,45],109:[72,83]},
+  gon:{105:[70,73],113:[71,83],109:[0,45]},
+  ses:{105:[70,73],113:[71,83],109:[0,45]},
+  ral:{105:[70,73],113:[0,83],109:[72,45]}
+};
 function sideFor(view) {
-  if(view===100||view===104)return jamLeft;
-  if(view===40||view===108)return jamRight;
-  return null; // A frontal or rear stride does not change the last side.
+  if(view===100||view===104)return leftStep;
+  if(view===40||view===108)return rightStep;
+  return null;
 }
 
-function jamRest(c) {
-  const walking=c.state==='walk'||c.state==='hop';
-  const low=c.pose==='loaf'||c.pose==='curl';
-  const cuts=c.transition;
-  // On waking, view already holds the destination. Keep the sleeping side
-  // until the first real stride. Bed occupants always face the centre.
-  if(c.state==='idle'&&c.onCush!=null){
-    c.restSide=c.slot===1?jamLeft:jamRight;
-  }else if((walking&&!cuts?.length)||(c.state==='idle'&&low)){
-    c.restSide=c.art.walk ? sideFor(c.view)??c.restSide : jamRight;
-  }
-  const side=c.restSide??(c.dir<0?jamLeft:jamRight);
-  if(!cuts?.length||c.restQueue===cuts)return side;
-  c.restQueue=cuts;
+// Keep the starting side through the rise, then turn through the front
+// only if crossing from one side to the other.
+function turn(cuts,from,to) {
+  cuts.push([from,.16]);
+  if(from===to)return;
+  if(from!==frontStep && to!==frontStep)cuts.push([frontStep,.12]);
+  cuts.push([to,.13]);
+}
 
-  // Resolve the generic intermediate cuts once, before the first one is
-  // displayed. A change of heading goes through a front view only when needed.
-  if(c.state==='idle'&&low&&cuts.some(([n])=>n===jamLeft.step||n===39)){
-    const approach=sideFor(c.view), settle=[];
-    if(c.art.walk){
-      if(approach&&approach!==side)settle.push([approach.step,.12],[113,.13]);
-      settle.push([side.step,.16]);
+function restingPose(c) {
+  const {art,state,pose,transition:cuts}=c;
+  const moving=state==='walk'||state==='hop';
+  const low=pose==='loaf'||pose==='curl';
+  const lateral=art.walk?sideFor(c.view):rightStep;
+  // When a cat wakes, view already points towards its next destination.
+  // Front and rear strides preserve the last side used for lying down.
+  if(state==='idle'&&c.onCush!=null)c.restSide=c.slot===1?leftStep:rightStep;
+  else if((moving&&!cuts?.length)||state==='idle')c.restSide=lateral??c.restSide;
+  const side=c.restSide??(c.dir<0?leftStep:rightStep);
+  const originalSeat=art.id==='gon'||art.id==='ses'?rightStep:frontStep;
+  const face=low||c.onCush!=null||c.view===116 ? side :
+    c.view==null ? originalSeat : lateral??frontStep;
+  // Jamjam's original loaf faces left. The other three originals face right.
+  const alternate=art.id==='jam' ? side===rightStep : side===leftStep;
+  const loaf=alternate?80:1;
+  const [sit,wash]=art.rest ? seats[art.id][face] : [0,45];
+
+  // Resolve the generic queue just once, before its first cut is drawn.
+  if(cuts?.length&&c.restQueue!==cuts){
+    c.restQueue=cuts;
+    const steps=[];
+    if(state==='idle' && c.restMoving){
+      if(art.walk)turn(steps,lateral??face,face);
+      if(pose==='curl')steps.push([loaf,.28]);
+      cuts.splice(0,cuts.length,...steps);
+    }else if(moving && (low||c.restFacing!=null)){
+      if(pose==='curl')steps.push([loaf,.25]);
+      if(art.walk)turn(steps,low?side:c.restFacing,lateral??frontStep);
+      cuts.splice(0,cuts.length,...steps);
+    }else if(cuts[0][0]===1){
+      cuts[0][0]=loaf;
     }
-    if(c.pose==='curl')settle.push([side.loaf,.28]);
-    cuts.splice(0,cuts.length,...settle);
-  }else if(walking&&low){
-    const target=sideFor(c.view), rise=[];
-    if(c.pose==='curl')rise.push([side.loaf,.25]);
-    if(c.art.walk){
-      rise.push([side.step,.16]);
-      if(target!==side)rise.push([113,.12]);
-      if(target&&target!==side)rise.push([target.step,.13]);
-    }
-    cuts.splice(0,cuts.length,...rise);
-  }else if(cuts[0][0]===jamLeft.loaf){
-    cuts[0][0]=side.loaf;
   }
-  return side;
+  c.restMoving=moving;
+  if(state==='idle')c.restFacing=face;
+  else if(!cuts?.length)c.restFacing=null;
+  return {sit,wash,loaf,curl:alternate?82:2};
 }
 
 export function frameFor(c, time) {
-  const rest=c.art.id==='jam'&&!c.act&&!c.hunt ? jamRest(c) : null;
+  let rest;
+  if(c.act||c.hunt){
+    c.restMoving=false;
+    c.restFacing=null;
+  }else if(c.art.rest||c.art.id==='jam'){
+    rest=restingPose(c);
+  }
   if (c.transition?.length) return c.transition[0][0];
   const a = c.act;
   const kind = a?.g.k;
@@ -132,11 +154,13 @@ export function frameFor(c, time) {
   if (c.state === 'walk' || c.state === 'hop') return (c.art.walk ? (c.view ?? 40) : 40) + Math.floor(c.step * 6) % 4;
   if (c.state === 'idle' && c.groomT > 0) {
     const t = c.groomT % 2.1;
-    return t < .36 || t >= 1.6 ? 45 : t < .57 || t >= 1.31 ? 46 : t < .77 || t >= 1.09 ? 47 : 48;
+    const first=rest?.wash??45;
+    return first+(t < .36 || t >= 1.6 ? 0 : t < .57 || t >= 1.31 ? 1 : t < .77 || t >= 1.09 ? 2 : 3);
   }
   const phase = (time + c.index * .81) % 5;
   if (c.pose === 'curl') return rest?.curl ?? 2;
   if (c.pose === 'loaf') return rest?.loaf ?? 1;
+  if(rest?.sit)return rest.sit;
   return phase > 1.5 && phase < 3.8 ? 16 : 0;
 }
 
@@ -144,10 +168,16 @@ export function frameFor(c, time) {
 // face, changes the outline of a cheek, or replaces the entire coat.
 const eyes = {
   // open left/right eye centres followed by the corresponding painted eyelids
-  jam:jamLeft.eyes,
+  jam:[[91,211,90,211],[199,228,198,228]],
   gon:[[201,64,217,67],[240,59,255,62]],
   ral:[[165,86,169,88],[210,77,213,79]],
   ses:[[190,78,180,82],[225,75,213,78]]
+};
+const oppositeEyes = {
+  jam:[[684,224,683,224],[793,208,792,208]],
+  gon:[[23,95,20,96],[73,102,71,105]],
+  ses:[[17,107,17,103],[65,113,62,112]],
+  ral:[[21,110,19,107],[73,120,68,118]]
 };
 const kickEyes = {
   jam:[[330,78],[326,77],[326,78],[324,77]],
@@ -294,6 +324,10 @@ function actorScale(id,n) {
   // Direction rows, Jamjam's loaf and curl and the drinking pose are sized at
   // export, before atlas packing. Applying a second scale changes proportions.
   if(n>=100 || (n>=40&&n<=43) || n===12)return unit;
+  // A new view inherits the board scale of the corresponding daily pose.
+  if(n>=70&&n<=72)n=0;
+  else if((n>=73&&n<=76)||(n>=83&&n<=86))n=45;
+  else if(n>=80&&n<=82&&id!=='jam')n=[1,17,2][n-80];
   return unit * (proportions[id][n] ?? 1);
 }
 // Face width measured relative to the board's chest and trunk. Every action
@@ -310,13 +344,14 @@ export function drawCat(c, time) {
   const requested=frameFor(c,time);
   const play=sheets[id+'-play'].frames[requested] && art.play;
   const walk=requested>=100 && art.walk;
-  const sheet=sheets[id+(walk ? '-walk' : play ? '-play' : '-daily')];
+  const rest=sheets[id+'-rest'].frames[requested] && art.rest;
+  const sheet=sheets[id+(walk ? '-walk' : play ? '-play' : rest ? '-rest' : '-daily')];
   const portrait=!play && !art.daily;
   const frame=portrait ? 0 : requested;
   const [x,y,w,h,bw,bh,delta]=sheet.frames[frame];
-  const map=walk || play || art.daily || art.portrait;
+  const map=walk || play || rest || art.daily || art.portrait;
   const u=mesh.material.uniforms;
-  const loaf=frame===1 || (id==='jam'&&frame===jamRight.loaf);
+  const loaf=frame===1 || frame===80;
   if (frame!==c.frame || u.page.value!==map) {
     // The UV rectangle belongs to the actor, not the shared texture. Two cats
     // with the same coat can walk and rest independently.
@@ -327,11 +362,14 @@ export function drawCat(c, time) {
     u.ginger.value.fromArray(delta,3);
     u.cream.value.fromArray(delta,6);
     if(loaf){
-      const view=frame===jamRight.loaf ? jamRight : jamLeft;
-      u.lid.value.fromArray(sheet.frames[id==='jam'?view.lid:17]);
-      if(id==='jam'){
-        u.eyeL.value.fromArray(view.eyes[0]);
-        u.eyeR.value.fromArray(view.eyes[1]);
+      const opposite=frame===80;
+      const [left,right]=(opposite?oppositeEyes:eyes)[id];
+      u.lid.value.fromArray(sheet.frames[opposite?81:17]);
+      u.eyeL.value.fromArray(left);
+      u.eyeR.value.fromArray(right);
+      if(id!=='jam'){
+        if(opposite)u.eyeRadius.value.set(id==='ral'?28:23,id==='ral'?23:21);
+        else u.eyeRadius.value.set(16,14);
       }
     }
     c.frame=frame;
@@ -342,7 +380,7 @@ export function drawCat(c, time) {
   const scale=actorScale(id,frame);
   const phase=(time+c.index*.81)%5;
   u.blink.value=loaf ? THREE.MathUtils.clamp(Math.min(phase-1.8,4.6-phase)*4,0,1) : 0;
-  if(id==='jam'&&loaf&&c.pose==='curl'&&c.transition?.length){
+  if(loaf&&c.pose==='curl'&&c.transition?.length){
     const remaining=c.transition[0][1];
     const opening=c.state==='walk'||c.state==='hop';
     u.blink.value=THREE.MathUtils.smoothstep(opening?remaining:.28-remaining,.02,.22);
