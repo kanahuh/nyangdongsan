@@ -61,7 +61,58 @@ export function walkingView(dx,dz,right) {
   return 116;
 }
 
+// Jamjam's right heel and left sleeve belong to opposite sides. These are
+// separately painted views, including the lids used by the blink shader.
+const jamLeft  = {loaf:1,  lid:17, curl:2,  step:105, eyes:[[91,211,90,211],[199,228,198,228]]};
+const jamRight = {loaf:80, lid:81, curl:82, step:109, eyes:[[684,224,683,224],[793,208,792,208]]};
+function sideFor(view) {
+  if(view===100||view===104)return jamLeft;
+  if(view===40||view===108)return jamRight;
+  return null; // A frontal or rear stride does not change the last side.
+}
+
+function jamRest(c) {
+  const walking=c.state==='walk'||c.state==='hop';
+  const low=c.pose==='loaf'||c.pose==='curl';
+  const cuts=c.transition;
+  // On waking, view already holds the destination. Keep the sleeping side
+  // until the first real stride. Bed occupants always face the centre.
+  if(c.state==='idle'&&c.onCush!=null){
+    c.restSide=c.slot===1?jamLeft:jamRight;
+  }else if((walking&&!cuts?.length)||(c.state==='idle'&&low)){
+    c.restSide=c.art.walk ? sideFor(c.view)??c.restSide : jamRight;
+  }
+  const side=c.restSide??(c.dir<0?jamLeft:jamRight);
+  if(!cuts?.length||c.restQueue===cuts)return side;
+  c.restQueue=cuts;
+
+  // Resolve the generic intermediate cuts once, before the first one is
+  // displayed. A change of heading goes through a front view only when needed.
+  if(c.state==='idle'&&low&&cuts.some(([n])=>n===jamLeft.step||n===39)){
+    const approach=sideFor(c.view), settle=[];
+    if(c.art.walk){
+      if(approach&&approach!==side)settle.push([approach.step,.12],[113,.13]);
+      settle.push([side.step,.16]);
+    }
+    if(c.pose==='curl')settle.push([side.loaf,.28]);
+    cuts.splice(0,cuts.length,...settle);
+  }else if(walking&&low){
+    const target=sideFor(c.view), rise=[];
+    if(c.pose==='curl')rise.push([side.loaf,.25]);
+    if(c.art.walk){
+      rise.push([side.step,.16]);
+      if(target!==side)rise.push([113,.12]);
+      if(target&&target!==side)rise.push([target.step,.13]);
+    }
+    cuts.splice(0,cuts.length,...rise);
+  }else if(cuts[0][0]===jamLeft.loaf){
+    cuts[0][0]=side.loaf;
+  }
+  return side;
+}
+
 export function frameFor(c, time) {
+  const rest=c.art.id==='jam'&&!c.act&&!c.hunt ? jamRest(c) : null;
   if (c.transition?.length) return c.transition[0][0];
   const a = c.act;
   const kind = a?.g.k;
@@ -84,8 +135,8 @@ export function frameFor(c, time) {
     return t < .36 || t >= 1.6 ? 45 : t < .57 || t >= 1.31 ? 46 : t < .77 || t >= 1.09 ? 47 : 48;
   }
   const phase = (time + c.index * .81) % 5;
-  if (c.pose === 'curl') return 2;
-  if (c.pose === 'loaf') return 1;
+  if (c.pose === 'curl') return rest?.curl ?? 2;
+  if (c.pose === 'loaf') return rest?.loaf ?? 1;
   return phase > 1.5 && phase < 3.8 ? 16 : 0;
 }
 
@@ -93,7 +144,7 @@ export function frameFor(c, time) {
 // face, changes the outline of a cheek, or replaces the entire coat.
 const eyes = {
   // open left/right eye centres followed by the corresponding painted eyelids
-  jam:[[109,261,106,260],[241,282,238,281]],
+  jam:jamLeft.eyes,
   gon:[[201,64,217,67],[240,59,255,62]],
   ral:[[165,86,169,88],[210,77,213,79]],
   ses:[[190,78,180,82],[225,75,213,78]]
@@ -182,7 +233,7 @@ export function catMaterial(id,tint) {
       page:{value:null},rect:{value:new THREE.Vector4()},pixels:{value:new THREE.Vector2()},
       dark:{value:new THREE.Vector3()},ginger:{value:new THREE.Vector3()},cream:{value:new THREE.Vector3()},
       tint:{value:tint},blink:{value:0},lid:{value:new THREE.Vector2()},
-      eyeRadius:{value:id==='jam'?new THREE.Vector2(60,54):new THREE.Vector2(16,14)},
+      eyeRadius:{value:id==='jam'?new THREE.Vector2(50,43):new THREE.Vector2(16,14)},
       eyeL:{value:new THREE.Vector4(...left)},eyeR:{value:new THREE.Vector4(...right)},
       body:{value:new THREE.Vector2()},lap:{value:-1},turn:{value:0}
     },
@@ -242,7 +293,7 @@ export function catMaterial(id,tint) {
 function actorScale(id,n) {
   // Direction rows, Jamjam's loaf and curl and the drinking pose are sized at
   // export, before atlas packing. Applying a second scale changes proportions.
-  if(n>=100 || (n>=40&&n<=43) || n===12 || (id==='jam'&&(n===1||n===17||n===2)))return unit;
+  if(n>=100 || (n>=40&&n<=43) || n===12)return unit;
   return unit * (proportions[id][n] ?? 1);
 }
 // Face width measured relative to the board's chest and trunk. Every action
@@ -265,6 +316,7 @@ export function drawCat(c, time) {
   const [x,y,w,h,bw,bh,delta]=sheet.frames[frame];
   const map=walk || play || art.daily || art.portrait;
   const u=mesh.material.uniforms;
+  const loaf=frame===1 || (id==='jam'&&frame===jamRight.loaf);
   if (frame!==c.frame || u.page.value!==map) {
     // The UV rectangle belongs to the actor, not the shared texture. Two cats
     // with the same coat can walk and rest independently.
@@ -274,7 +326,14 @@ export function drawCat(c, time) {
     u.dark.value.fromArray(delta);
     u.ginger.value.fromArray(delta,3);
     u.cream.value.fromArray(delta,6);
-    if(frame===1)u.lid.value.fromArray(sheet.frames[17]);
+    if(loaf){
+      const view=frame===jamRight.loaf ? jamRight : jamLeft;
+      u.lid.value.fromArray(sheet.frames[id==='jam'?view.lid:17]);
+      if(id==='jam'){
+        u.eyeL.value.fromArray(view.eyes[0]);
+        u.eyeR.value.fromArray(view.eyes[1]);
+      }
+    }
     c.frame=frame;
   }
   const house=c.act?.g.k==='house' && frame===2;
@@ -282,7 +341,12 @@ export function drawCat(c, time) {
   const kicking=frame>=53&&frame<=56;
   const scale=actorScale(id,frame);
   const phase=(time+c.index*.81)%5;
-  u.blink.value=frame===1 ? THREE.MathUtils.clamp(Math.min(phase-1.8,4.6-phase)*4,0,1) : 0;
+  u.blink.value=loaf ? THREE.MathUtils.clamp(Math.min(phase-1.8,4.6-phase)*4,0,1) : 0;
+  if(id==='jam'&&loaf&&c.pose==='curl'&&c.transition?.length){
+    const remaining=c.transition[0][1];
+    const opening=c.state==='walk'||c.state==='hop';
+    u.blink.value=THREE.MathUtils.smoothstep(opening?remaining:.28-remaining,.02,.22);
+  }
   u.lap.value=-1;
   mesh.scale.set(bw*scale,bh*scale,1);
   // Align the last opaque row of the planted feet with the surface.
