@@ -2,7 +2,7 @@
 
 2026-12-14 · W-20261214-08 · 비교 시안, 서비스 적용 전
 
-[통합 HTML](nyangdongsan-preview.html)에서 장면을 바꿔 본다. [아이별 비율](cat-appearance.md#proportions)은 일곱 장면에 공통으로 적용할 검수 기준이다. 통합 HTML의 곤지·잼잼은 첫 조합이다. [여섯 잠자리](../output/네-아이의-하루/04-같이-자기.png)를 [동작 시안](motion/README.md)에서 차례로 확인한다.
+[통합 HTML](nyangdongsan-preview.html)에서 장면을 바꿔 본다. [아이별 비율](04_prd.md#proportions)은 일곱 장면에 공통으로 적용할 검수 기준이다. 통합 HTML의 곤지·잼잼은 첫 조합이다. [여섯 잠자리](../output/네-아이의-하루/04-같이-자기.png)를 [동작 시안](motion/README.md)에서 차례로 확인한다.
 
 ## 쎄쎄와 함께한 초원
 
