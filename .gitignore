@@ -20,6 +20,9 @@
 # production
 /build
 
+# 시안·검수 결과물 (로컬 보관)
+/output/
+
 # misc
 .DS_Store
 *.pem

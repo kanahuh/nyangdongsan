@@ -1,7 +1,7 @@
 const sharp=require('sharp'),path=require('path'),{load}=require('./atlas.cjs'),{cats,motion}=require('./draw')
 const {props,part}=require("./paint.cjs")
 const W=1000,H=248,frames=[],delay=[]
-const dest=path.resolve(__dirname,'../../../output/nyangdongsan/nyangdongsan-loop.gif')
+const dest=path.resolve(__dirname,'../../output/nyangdongsan-loop.gif')
 async function reel(){
  const sets=await load(),assets=await props(),sprites=await Promise.all(sets.map(set=>Promise.all(set.map(c=>c&&sharp(c.png).resize(Math.round(c.w*.91),Math.round(c.h*.91)).png().toBuffer()))))
  const top=(s,x,y,w,color)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="Apple SD Gothic Neo, sans-serif" font-weight="600" font-size="'+w+'" fill="'+color+'">'+s+'</text>'

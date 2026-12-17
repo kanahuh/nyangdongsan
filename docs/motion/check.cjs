@@ -1,6 +1,6 @@
 // Local browser test harness. Run after build.cjs and open the printed file.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-const src=fs.readFileSync(path.resolve(__dirname,'../../../output/nyangdongsan/nyangdongsan-motion.html'),'utf8')
+const src=fs.readFileSync(path.resolve(__dirname,'../../output/nyangdongsan-motion.html'),'utf8')
 // Check the complete scratch cycle, including the transition between paws.
 const strict=require('node:assert/strict')
 strict.doesNotMatch(src,/발톱|손톱|\bclaws?\b/i)

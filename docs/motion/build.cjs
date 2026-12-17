@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),sharp=require('sharp')
 const {cats,actions,motion,naps}=require('./draw')
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
-const dest=path.resolve(__dirname,'../../../output/nyangdongsan')
+const dest=path.resolve(__dirname,'../../output')
 fs.mkdirSync(dest,{recursive:true})
 const save=(f,v)=>fs.writeFileSync(path.join(dest,f),v)
 const uri=(data,type='webp')=>'data:image/'+type+';base64,'+data.toString('base64')

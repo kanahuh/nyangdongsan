@@ -12,7 +12,7 @@ Claude는 기능을 만들기 전에 이 폴더의 문서를 먼저 읽어요.
 | `04_prd.md` | PRD (만들 기능 정리) |
 | [decisions.md](decisions.md) | 확정한 정책과 남은 제안 |
 | [PRD §5-6](04_prd.md#cat-motion) | 11가지 행동과 자세마다 유지할 비율. 단계 구분은 PRD §9, 구현 순서와 완료 조건은 [슬라이스](slices.md)에서 본다. |
-| [네 아이의 하루](../../output/nyangdongsan/네-아이의-하루/01-움직이는-한판.html) | 공통 동작 13종과 구름 베개 여섯 조합. [시안 모음](../../output/nyangdongsan/네-아이의-하루/) · [뒤꿈치와 팥젤리](../../output/nyangdongsan/네-아이의-하루/06-뒤꿈치와-팥젤리.png) · [잼잼이와 쎄쎄](../../output/nyangdongsan/네-아이의-하루/07-잼잼이와-쎄쎄.png) · [잼잼이의 세수와 두 미소](../../output/nyangdongsan/네-아이의-하루/08-잼잼이의-세수와-두-미소.gif) · [잼잼이의 스크래쳐](../../output/nyangdongsan/네-아이의-하루/09-잼잼이의-스크래쳐.gif) · [다시 작업하는 방법](motion/README.md) |
+| [네 아이의 하루](../output/네-아이의-하루/01-움직이는-한판.html) | 공통 동작 13종과 구름 베개 여섯 조합. [시안 모음](../output/네-아이의-하루/) · [뒤꿈치와 팥젤리](../output/네-아이의-하루/06-뒤꿈치와-팥젤리.png) · [잼잼이와 쎄쎄](../output/네-아이의-하루/07-잼잼이와-쎄쎄.png) · [잼잼이의 세수와 두 미소](../output/네-아이의-하루/08-잼잼이의-세수와-두-미소.gif) · [잼잼이의 스크래쳐](../output/네-아이의-하루/09-잼잼이의-스크래쳐.gif) · [다시 작업하는 방법](motion/README.md) |
 | [cat-appearance.md](cat-appearance.md#proportions) | 아이별 체형과 자세 대조, 사진 안내, 생성 시간 확인 방법과 아홉 컷 시안 |
 | [photo-to-meadow.md](photo-to-meadow.md) | 사진 등록 A안과 [네 아이 비교판](photo-appearance-comparison.html), 동의·권한·보관·비용과 원화 검수 |
 | [nyangdongsan-preview.html](nyangdongsan-preview.html) | 다섯 아이와 선물 여섯 가지가 나오는 로컬 시안. 그림 모음에서 일곱 장면을 골라 본다. |
