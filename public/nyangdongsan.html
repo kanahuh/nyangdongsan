@@ -103,10 +103,17 @@ function updateView(){
   const target=controls.target,d=controls.getDistance();
   const panX=THREE.MathUtils.clamp(target.x-focusX,-.45,.45);
   const panZ=THREE.MathUtils.clamp(target.z-focusZ,-.2,.2);
-  // 거리 10~15에서 양옆 방석이 첫 구도 안으로 들어오지 않게 한다.
-  const delta=d-homeDistance;
-  focusX=-(5.5+.15*(d-10))*Math.sin(controls.getAzimuthalAngle());
-  focusZ=-delta*(.57+.037*delta);
+  const delta=d-homeDistance,azimuth=controls.getAzimuthalAngle();
+  if(portraitLayout){
+    // 앞줄의 두 아이와 뒷줄의 방석을 좁은 폭 안에 함께 담는다.
+    const turn=azimuth/controls.maxAzimuthAngle;
+    focusZ=-.84*delta+.76*turn*turn;
+    focusX=-(4.05-focusZ)*Math.tan(azimuth);
+  }else{
+    // 거리 10~15에서 양옆 방석이 첫 구도 안으로 들어오지 않게 한다.
+    focusX=-(5.5+.15*(d-10))*Math.sin(azimuth);
+    focusZ=-delta*(.57+.037*delta);
+  }
   camera.position.sub(target);
   target.set(panX+focusX,2.1,panZ+focusZ);
   camera.position.add(target);
