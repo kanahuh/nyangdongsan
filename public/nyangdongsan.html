@@ -85,9 +85,33 @@ const camera=new THREE.PerspectiveCamera(40,1,.1,600);
 camera.position.set(0,innerWidth<innerHeight?4.35:3.45,12);
 const controls=new OrbitControls(camera,cv);
 controls.target.set(0,2.1,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
-controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.54;
-controls.minAzimuthAngle=-.75;controls.maxAzimuthAngle=.75;controls.rotateSpeed=.55;controls.zoomSpeed=.6;
+/* 처음 시점은 창 크기가 바뀌어도 사용자가 옮긴 카메라와 분리해 둔다. */
+const opening=camera.clone();
+opening.lookAt(controls.target);
+const homeDistance=opening.position.distanceTo(controls.target);
+const homePolar=Math.acos((opening.position.y-controls.target.y)/homeDistance);
+controls.minDistance=10;controls.maxDistance=15;
+controls.minPolarAngle=homePolar-.03;controls.maxPolarAngle=homePolar+.08;
+controls.minAzimuthAngle=-.157;controls.maxAzimuthAngle=.157;controls.rotateSpeed=.26;controls.zoomSpeed=.45;
 controls.autoRotate=false;
+
+/* 회전과 줌에서 초점도 함께 이동해 가까운 바닥의 원근 왜곡을 줄인다.
+   이전 보정량을 뺀 뒤 사용자의 끌기만 제한해야 매 프레임 밀리지 않는다. */
+let focusX=0,focusZ=0;
+function updateView(){
+  controls.update();
+  const target=controls.target,d=controls.getDistance();
+  const panX=THREE.MathUtils.clamp(target.x-focusX,-.45,.45);
+  const panZ=THREE.MathUtils.clamp(target.z-focusZ,-.2,.2);
+  // 거리 10~15에서 양옆 방석이 첫 구도 안으로 들어오지 않게 한다.
+  const delta=d-homeDistance;
+  focusX=-(5.5+.15*(d-10))*Math.sin(controls.getAzimuthalAngle());
+  focusZ=-delta*(.57+.037*delta);
+  camera.position.sub(target);
+  target.set(panX+focusX,2.1,panZ+focusZ);
+  camera.position.add(target);
+  camera.updateMatrixWorld();
+}
 /* 시드 난수 */
 let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const rr=(a,b)=>a+R()*(b-a);
@@ -179,25 +203,70 @@ function painting(url) {
   map.colorSpace=THREE.SRGBColorSpace;
   return map;
 }
+/* 초원은 y=0, 먼 언덕부터는 수직 배경판이다. 두 면에 같은 카메라로
+   원화를 투영한다. 화면마다 두 면과 시선의 교점을 구해 한 번에 그린다. */
 const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
   depthTest:false,depthWrite:false,
-  uniforms:{picture:{value:scenery.load('/meadow/field.webp')},change:{value:0},scroll:{value:new THREE.Vector2()},
+  uniforms:{picture:{value:scenery.load('/meadow/field.webp')},change:{value:0},home:{value:true},
+    projector:{value:new THREE.Matrix4()},backZ:{value:0},
     gradient:{value:skyRT.texture},crop:{value:1}},
-  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  vertexShader:`
+    varying vec2 v;
+    varying vec3 ray;
+    void main(){
+      v=uv;
+      vec2 lens=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+      ray=vec3(position.xy/lens,-1.)*mat3(viewMatrix);
+      gl_Position=vec4(position.xy,0.,1.);
+    }`,
   fragmentShader:`
     varying vec2 v;
+    varying vec3 ray;
     uniform sampler2D picture,gradient;
-    uniform float change,crop;
-    uniform vec2 scroll;
+    uniform float change,crop,backZ;
+    uniform mat4 projector;
+    uniform bool home;
     void main(){
-      vec2 p=vec2(.5+(v.x-.5)*crop,v.y)+scroll;
-      vec3 art=texture2D(picture,p).rgb;
+      vec2 source=v;
+      vec3 point=vec3(0.);
+      if(!home){
+        float t=(backZ-cameraPosition.z)/min(-.001,ray.z);
+        if(cameraPosition.y+t*ray.y<0.) t=-cameraPosition.y/ray.y;
+        point=cameraPosition+ray*t;
+        vec4 q=projector*vec4(point,1.);
+        source=.5+.5*q.xy/max(q.w,1.);
+      }
+      vec2 p=vec2(.5+(source.x-.5)*crop,source.y);
+      // 하늘 위와 양옆은 무지개가 없는 붓결과 언덕으로만 이어 그린다.
+      vec2 uv=p;
+      float edge=abs(p.x-.5)-.5;
+      if(p.y>1.) uv.y=.87+abs(mod(p.y-1.,.26)-.13);
+      if(edge>.21){
+        float side=.229-abs(mod(edge-.21,.038)-.019);
+        float clearSky=smoothstep(.81,.88,uv.y);
+        uv.x=mix(p.x<0.?-side:1.+side,p.x,clearSky);
+      }
+      vec3 art=texture2D(picture,uv).rgb;
+      // 꽃이 잘린 채 되풀이되지 않게 종이 밖 앞쪽만 빈 풀밭의 붓결로 잇는다.
+      float grass=max(smoothstep(0.,.046,edge)*(1.-smoothstep(.18,.34,p.y)),
+                      smoothstep(.0,.065,-p.y));
+      if(grass>0.){
+        vec2 grain=.18*point.xz;
+        vec2 tile=vec2(.46,.052);
+        vec2 turf=vec2(.27,.014)+abs(mod(grain,2.*tile)-tile);
+        vec2 turn=mat2(.68,-.75,.75,.68)*grain;
+        vec2 other=vec2(.27,.014)+abs(mod(turn,2.*tile)-tile);
+        vec3 blades=mix(texture2D(picture,turf).rgb,texture2D(picture,other).rgb,.5);
+        art=mix(art,blades,grass);
+      }
       // The paper sky picks up the changing dusk colours and stars.
       float skyMask=smoothstep(-.06,.07,art.b-art.g)*smoothstep(.55,.65,p.y);
-      vec3 shade=texture2D(gradient,vec2(.75+(v.x-.5)*.25,.506+max(0.,p.y-.58)*.28)).rgb;
+      vec3 shade=texture2D(gradient,vec2(.75+(source.x-.5)*.25,.506+max(0.,p.y-.58)*.28)).rgb;
       gl_FragColor=vec4(mix(art,shade,skyMask*change),1.);
     }`
 }));
+const fieldMap=field.material.uniforms.picture.value;
+fieldMap.wrapS=fieldMap.wrapT=THREE.MirroredRepeatWrapping;
 field.frustumCulled=false;field.renderOrder=-100;scene.add(field);
 const paper=(map,order)=>{
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
@@ -218,8 +287,8 @@ function skyPlane(m,u,v,width,ratio,dir=1){
 }
 function updateSky(t){
   const uniforms=field.material.uniforms;
-  uniforms.crop.value=Math.min(.986,.55+.30*camera.aspect);
-  uniforms.scroll.value.set(controls.getAzimuthalAngle()*.035,0);
+  uniforms.home.value=camera.position.distanceToSquared(opening.position)<1e-12 &&
+    camera.quaternion.angleTo(opening.quaternion)<1e-6;
   uniforms.change.value=Math.min(1,Math.max(1-TOD.day,1-TOD.t.b)*4);
   const width=Math.min(.47,camera.aspect*.42);
   clouds.forEach((m,i)=>skyPlane(m,(i?.915:.085)+.024*Math.sin(t*.077+i*3),i?.16:.126,width,.455));
@@ -599,11 +668,10 @@ function composeOpening(){
   Object.assign(ral,{x:portraitLayout?1.08:-1.45,z:portraitLayout?4.25:1.1,t:16,groomT:0,pose:'sit'});
 }
 function focusOn(c){
-  const x=THREE.MathUtils.clamp(c.x,-9,9),z=THREE.MathUtils.clamp(c.z,-9,5);
-  camera.position.x+=x-controls.target.x;
-  camera.position.z+=z-controls.target.z;
-  controls.target.set(x,2.1,z);
-  controls.update();
+  camera.position.sub(controls.target);
+  controls.target.set(c.x,2.1,c.z);
+  camera.position.add(controls.target);
+  updateView();
 }
 
 const showCat=bindPark({cats,gifts,placeGift,count});
@@ -641,15 +709,21 @@ cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(resolution());renderer.setSize(w,h,false);camera.aspect=w/h;
-  camera.fov=w<h?52:40;camera.updateProjectionMatrix()}
+  camera.fov=w<h?52:40;camera.updateProjectionMatrix();
+  const u=field.material.uniforms;
+  u.crop.value=Math.min(.986,.55+.30*camera.aspect);
+  opening.fov=camera.fov;opening.aspect=camera.aspect;
+  opening.updateProjectionMatrix();opening.updateMatrixWorld();
+  u.projector.value.multiplyMatrices(opening.projectionMatrix,opening.matrixWorldInverse);
+  // 원화의 언덕 아래(위에서 45.5%)를 지나는 시선이 땅과 만나는 깊이.
+  const horizonRay=new THREE.Vector3(0,.09,0).unproject(opening).sub(opening.position);
+  u.backZ.value=opening.position.z-opening.position.y*horizonRay.z/horizonRay.y;
+}
 addEventListener('resize',resize);resize();
 const right=new THREE.Vector3(),tmpV=new THREE.Vector3();
 function tick(){
   const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);uTime.value+=dt;
-  controls.update();
-  /* 옆으로 옮길 수 있는 범위: 초원 안에서만, 높이는 고정 */
-  {const tg=controls.target,nx=Math.max(-9,Math.min(9,tg.x)),nz=Math.max(-9,Math.min(5,tg.z));
-   if(nx!==tg.x||nz!==tg.z||tg.y!==2.1){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=2.1-tg.y;tg.set(nx,2.1,nz)}}
+  updateView();
   updateSky(uTime.value);updateBflies(uTime.value,dt);
   right.set(1,0,0).applyQuaternion(camera.quaternion);
   for(const c of cats){
