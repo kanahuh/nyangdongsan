@@ -85,9 +85,40 @@ const camera=new THREE.PerspectiveCamera(40,1,.1,600);
 camera.position.set(0,innerWidth<innerHeight?4.35:3.45,12);
 const controls=new OrbitControls(camera,cv);
 controls.target.set(0,2.1,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
-controls.minDistance=8;controls.maxDistance=24;controls.minPolarAngle=1.12;controls.maxPolarAngle=1.54;
-controls.minAzimuthAngle=-.75;controls.maxAzimuthAngle=.75;controls.rotateSpeed=.55;controls.zoomSpeed=.6;
+/* 처음 시점은 창 크기가 바뀌어도 사용자가 옮긴 카메라와 분리해 둔다. */
+const opening=camera.clone();
+opening.lookAt(controls.target);
+const homeDistance=opening.position.distanceTo(controls.target);
+const homePolar=Math.acos((opening.position.y-controls.target.y)/homeDistance);
+controls.minDistance=10;controls.maxDistance=15;
+controls.minPolarAngle=homePolar-.03;controls.maxPolarAngle=homePolar+.08;
+controls.minAzimuthAngle=-.157;controls.maxAzimuthAngle=.157;controls.rotateSpeed=.26;controls.zoomSpeed=.45;
 controls.autoRotate=false;
+
+/* 회전과 줌에서 초점도 함께 이동해 가까운 바닥의 원근 왜곡을 줄인다.
+   이전 보정량을 뺀 뒤 사용자의 끌기만 제한해야 매 프레임 밀리지 않는다. */
+let focusX=0,focusZ=0;
+function updateView(){
+  controls.update();
+  const target=controls.target,d=controls.getDistance();
+  const panX=THREE.MathUtils.clamp(target.x-focusX,-.45,.45);
+  const panZ=THREE.MathUtils.clamp(target.z-focusZ,-.2,.2);
+  const delta=d-homeDistance,azimuth=controls.getAzimuthalAngle();
+  if(portraitLayout){
+    // 앞줄의 두 아이와 뒷줄의 방석을 좁은 폭 안에 함께 담는다.
+    const turn=azimuth/controls.maxAzimuthAngle;
+    focusZ=-.84*delta+.76*turn*turn;
+    focusX=-(4.05-focusZ)*Math.tan(azimuth);
+  }else{
+    // 거리 10~15에서 양옆 방석이 첫 구도 안으로 들어오지 않게 한다.
+    focusX=-(5.5+.15*(d-10))*Math.sin(azimuth);
+    focusZ=-delta*(.57+.037*delta);
+  }
+  camera.position.sub(target);
+  target.set(panX+focusX,2.1,panZ+focusZ);
+  camera.position.add(target);
+  camera.updateMatrixWorld();
+}
 /* 시드 난수 */
 let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const rr=(a,b)=>a+R()*(b-a);
@@ -179,22 +210,128 @@ function painting(url) {
   map.colorSpace=THREE.SRGBColorSpace;
   return map;
 }
+/* 초원은 y=0, 먼 언덕부터는 수직 배경판이다. 두 면에 같은 카메라로
+   원화를 투영한다. 화면마다 두 면과 시선의 교점을 구해 한 번에 그린다. */
 const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
   depthTest:false,depthWrite:false,
-  uniforms:{picture:{value:scenery.load('/meadow/field.webp')},change:{value:0},scroll:{value:new THREE.Vector2()},
+  extensions:{derivatives:true,shaderTextureLOD:true},
+  uniforms:{picture:{value:scenery.load('/meadow/field.webp')},change:{value:0},home:{value:true},
+    projector:{value:new THREE.Matrix4()},backZ:{value:0},
     gradient:{value:skyRT.texture},crop:{value:1}},
-  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  vertexShader:`
+    varying vec2 v;
+    varying vec3 ray;
+    void main(){
+      v=uv;
+      vec2 lens=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+      ray=vec3(position.xy/lens,-1.)*mat3(viewMatrix);
+      gl_Position=vec4(position.xy,0.,1.);
+    }`,
   fragmentShader:`
     varying vec2 v;
+    varying vec3 ray;
     uniform sampler2D picture,gradient;
-    uniform float change,crop;
-    uniform vec2 scroll;
+    uniform float change,crop,backZ;
+    uniform mat4 projector;
+    uniform bool home;
+    // 조각 경계에서 좌표가 건너뛰어도 원화와 같은 해상도로 읽는다.
+    #if __VERSION__ >= 300 || (defined(GL_EXT_shader_texture_lod) && defined(GL_OES_standard_derivatives))
+      #define FIELD_GRAD
+      vec2 pixelX,pixelY;
+    #endif
+    vec3 patchColor(vec2 uv,float bias){
+      #ifdef FIELD_GRAD
+        float size=exp2(bias);
+        return texture2DGradEXT(picture,uv,pixelX*size,pixelY*size).rgb;
+      #else
+        return texture2D(picture,uv,bias).rgb;
+      #endif
+    }
+    vec3 patchColor(vec2 uv){return patchColor(uv,0.);}
+
+    // 원화 좌표는 왼쪽 아래가 원점이다. 양끝에서 반대편 수풀을 뒤집지 않고
+    // 옮겨 꼭대기와 밑선만 맞춘다. 햇빛은 같은 기울기의 안쪽 띠를 가져온다.
+    vec3 sideStrip(vec2 p,float side){
+      bool left=p.x<0.;
+      float rise=smoothstep(.55,.66,p.y);
+      vec2 hill=p+(left ? vec2(.978,mix(-.0105,.019,rise)) : vec2(-.993,mix(.013,-.001,rise)));
+      vec3 hills=patchColor(hill);
+      vec2 grass=p+vec2(left ? .926 : -.22,-.019);
+      vec3 meadow=patchColor(grass);
+      if(left){
+        vec3 light=patchColor(p+vec2(.224,-.096));
+        float sun=smoothstep(.39,.445,p.y)*(1.-smoothstep(.53,.55,p.y));
+        meadow=mix(meadow,light,sun*(1.-smoothstep(.07,.18,side)));
+      }
+      vec3 shadeGrass=patchColor(grass+vec2(0.,.126));
+      meadow=mix(shadeGrass,meadow,smoothstep(.31,.38,p.y));
+      float horizon=left ? .55 : .538;
+      return mix(meadow,hills,smoothstep(horizon-.014,horizon+.002,p.y));
+    }
+
+    // 꽃과 잎이 없는 앞쪽의 풀밭. 반 칸씩 옮겨 겹치고 조각이 끝나기 전에 섞는다.
+    vec3 lawn(vec2 p){
+      vec2 tile=vec2(.46,.096);
+      vec2 phase=fract(p/tile);
+      vec2 a=vec2(.27,.01)+phase*tile;
+      vec2 b=vec2(.27,.01)+fract(phase+.5)*tile;
+      vec2 blend=smoothstep(vec2(.12),vec2(.42),abs(phase-.5));
+      vec3 rowA=mix(patchColor(a),patchColor(vec2(b.x,a.y)),blend.x);
+      vec3 rowB=mix(patchColor(vec2(a.x,b.y)),patchColor(b),blend.x);
+      return mix(rowA,rowB,blend.y);
+    }
+
+    vec3 extendField(vec2 p,vec3 original){
+      if(p.y>1.){
+        // 무지개보다 높은 하늘의 붓결만 옮긴다.
+        vec2 sky=vec2(p.x,p.y-.177);
+        vec3 blue=patchColor(sky);
+        float seam=abs(p.x-.5)-.45;
+        if(seam>0.){
+          sky.x+=p.x<.5 ? .4 : -.4;
+          blue=mix(blue,patchColor(sky),smoothstep(0.,.05,seam));
+        }
+        // 가져온 부분과 맨 위의 평균 색 차이(RGB 6, 6, 4)를 이음새에서만 맞춘다.
+        blue-=vec3(6.,6.,4.)/255.*(1.-smoothstep(1.,1.16,p.y));
+        return mix(original,blue,smoothstep(1.,1.011,p.y));
+      }
+      float side=max(-p.x,p.x-1.);
+      vec3 strip=p.y>.185 ? sideStrip(p,side) : original;
+      float bottom=smoothstep(0.,.018,-p.y);
+      if(p.y<.38){
+        strip=mix(lawn(p),strip,smoothstep(.185,.38,p.y));
+        if(side<=0.) return mix(original,strip,bottom);
+      }
+      // 경계의 색은 결을 따라 부드럽게 잇고 잘린 잎의 밑동은 아래로 모은다.
+      float root=1.-smoothstep(.145,.21,p.y);
+      float sun=p.x<0. ? smoothstep(.39,.445,p.y)*(1.-smoothstep(.5,.55,p.y)) : 0.;
+      float y=p.y+side*(root*(.54+4.*p.y)-.44*sun);
+      float width=mix(.058,.016,smoothstep(.395,.55,p.y));
+      width=mix(width,.021,root);
+      vec3 edge=patchColor(vec2(p.x,y),min(3.,side*135.));
+      edge=mix(original,edge,smoothstep(0.,.004,side));
+      return mix(edge,strip,max(bottom,smoothstep(0.,width,side)));
+    }
+
     void main(){
-      vec2 p=vec2(.5+(v.x-.5)*crop,v.y)+scroll;
+      vec2 source=v;
+      if(!home){
+        float t=(backZ-cameraPosition.z)/min(-.001,ray.z);
+        if(cameraPosition.y+t*ray.y<0.) t=-cameraPosition.y/ray.y;
+        vec3 point=cameraPosition+ray*t;
+        vec4 q=projector*vec4(point,1.);
+        source=.5+.5*q.xy/max(q.w,1.);
+      }
+      vec2 p=vec2(.5+(source.x-.5)*crop,source.y);
+      #ifdef FIELD_GRAD
+        pixelX=dFdx(p);
+        pixelY=dFdy(p);
+      #endif
       vec3 art=texture2D(picture,p).rgb;
+      if(p.x<0. || p.x>1. || p.y<0. || p.y>1.) art=extendField(p,art);
       // The paper sky picks up the changing dusk colours and stars.
       float skyMask=smoothstep(-.06,.07,art.b-art.g)*smoothstep(.55,.65,p.y);
-      vec3 shade=texture2D(gradient,vec2(.75+(v.x-.5)*.25,.506+max(0.,p.y-.58)*.28)).rgb;
+      vec3 shade=texture2D(gradient,vec2(.75+(source.x-.5)*.25,.506+max(0.,p.y-.58)*.28)).rgb;
       gl_FragColor=vec4(mix(art,shade,skyMask*change),1.);
     }`
 }));
@@ -218,8 +355,8 @@ function skyPlane(m,u,v,width,ratio,dir=1){
 }
 function updateSky(t){
   const uniforms=field.material.uniforms;
-  uniforms.crop.value=Math.min(.986,.55+.30*camera.aspect);
-  uniforms.scroll.value.set(controls.getAzimuthalAngle()*.035,0);
+  uniforms.home.value=camera.position.distanceToSquared(opening.position)<1e-12 &&
+    camera.quaternion.angleTo(opening.quaternion)<1e-6;
   uniforms.change.value=Math.min(1,Math.max(1-TOD.day,1-TOD.t.b)*4);
   const width=Math.min(.47,camera.aspect*.42);
   clouds.forEach((m,i)=>skyPlane(m,(i?.915:.085)+.024*Math.sin(t*.077+i*3),i?.16:.126,width,.455));
@@ -599,11 +736,10 @@ function composeOpening(){
   Object.assign(ral,{x:portraitLayout?1.08:-1.45,z:portraitLayout?4.25:1.1,t:16,groomT:0,pose:'sit'});
 }
 function focusOn(c){
-  const x=THREE.MathUtils.clamp(c.x,-9,9),z=THREE.MathUtils.clamp(c.z,-9,5);
-  camera.position.x+=x-controls.target.x;
-  camera.position.z+=z-controls.target.z;
-  controls.target.set(x,2.1,z);
-  controls.update();
+  camera.position.sub(controls.target);
+  controls.target.set(c.x,2.1,c.z);
+  camera.position.add(controls.target);
+  updateView();
 }
 
 const showCat=bindPark({cats,gifts,placeGift,count});
@@ -641,15 +777,21 @@ cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(resolution());renderer.setSize(w,h,false);camera.aspect=w/h;
-  camera.fov=w<h?52:40;camera.updateProjectionMatrix()}
+  camera.fov=w<h?52:40;camera.updateProjectionMatrix();
+  const u=field.material.uniforms;
+  u.crop.value=Math.min(.986,.55+.30*camera.aspect);
+  opening.fov=camera.fov;opening.aspect=camera.aspect;
+  opening.updateProjectionMatrix();opening.updateMatrixWorld();
+  u.projector.value.multiplyMatrices(opening.projectionMatrix,opening.matrixWorldInverse);
+  // 원화의 언덕 아래(위에서 45.5%)를 지나는 시선이 땅과 만나는 깊이.
+  const horizonRay=new THREE.Vector3(0,.09,0).unproject(opening).sub(opening.position);
+  u.backZ.value=opening.position.z-opening.position.y*horizonRay.z/horizonRay.y;
+}
 addEventListener('resize',resize);resize();
 const right=new THREE.Vector3(),tmpV=new THREE.Vector3();
 function tick(){
   const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);uTime.value+=dt;
-  controls.update();
-  /* 옆으로 옮길 수 있는 범위: 초원 안에서만, 높이는 고정 */
-  {const tg=controls.target,nx=Math.max(-9,Math.min(9,tg.x)),nz=Math.max(-9,Math.min(5,tg.z));
-   if(nx!==tg.x||nz!==tg.z||tg.y!==2.1){camera.position.x+=nx-tg.x;camera.position.z+=nz-tg.z;camera.position.y+=2.1-tg.y;tg.set(nx,2.1,nz)}}
+  updateView();
   updateSky(uTime.value);updateBflies(uTime.value,dt);
   right.set(1,0,0).applyQuaternion(camera.quaternion);
   for(const c of cats){
