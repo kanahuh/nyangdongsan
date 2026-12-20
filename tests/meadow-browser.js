@@ -1,0 +1,247 @@
+// Loaded only by scripts/verify-meadow.cjs inside a copy of the actual meadow module.
+const playback={renderFrame:true};
+const next=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const check=(ok,description)=>{if(!ok)throw Error(description)};
+const waitUntil=async(fn,label)=>{
+  for(let n=0;n<360;n++){if(fn())return;await next();}
+  throw Error(label);
+};
+const query=s=>document.querySelector(s);
+const click=s=>query(s).click();
+async function exercise(){
+  await waitUntil(()=>window.__ok,'초원 시작');
+  await document.fonts.ready;
+  await waitUntil(()=>paired.image&&cushion.image&&field.material.uniforms.picture.value.image,'초원 그림');
+  tick();
+  check(!query('#clock')&&!query('#give')&&document.querySelectorAll('#dock button').length===2,'하단 버튼');
+  for(const t of [0,6.2,12,18.3,22,12]){
+    hour=t;applyTime();tick();
+    check(TOD.h===t&&BIRDS.every(b=>b.m.visible&&Math.sign(b.m.scale.x)===b.dir),'시각과 새 방향');
+  }
+  for(const c of cats){preparePlay(c);c.t=1e5;}
+  await Promise.all(cats.map(c=>c.art.pending));
+  check(cats.every(c=>c.art.play&&c.art.walk&&c.art.daily),'그림 시트 누락');
+
+  const savePose=(c,n)=>{c.transition=[[n,.1]];drawCat(c,0);c.transition=[];};
+  const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
+  const rows=dirs.map(v=>walkingView(...v,right));
+  check(rows.join(',')==='112,104,108,100,40,116','6방향 선택');
+  for(const c of cats){
+    let left=0,rightWidth=0;
+    for(const n of rows)for(let i=0;i<4;i++){
+      savePose(c,n+i);
+      if(n===100)left+=c.mesh.scale.x;
+      if(n===40)rightWidth+=c.mesh.scale.x;
+      check(c.mesh.scale.x>0&&Math.abs(c.mesh.position.y)<.04,'발 위치와 좌우 방향');
+    }
+    check(Math.abs(rightWidth/left-1)<.03,"좌우 평균 몸 길이");
+    drawCat(c,0);
+  }
+  playback.renderFrame=false;
+  let total=0,kicks=0,laps=0;
+  for(const [index,c] of cats.entries()){
+    for(const kind of ['bowl','bowl','peanut','house','mouse','churu','scratch']){
+      for(const other of cats)other.t=1e5;
+      const cycle=total%7;
+      if(kind==='bowl')randomSeed=cycle;
+      click('#find');query('#choices').children[index].click();
+      check(query('#giftBtn').textContent==='선물하기','카드 버튼');
+      click('#giftBtn');query('#gifts').children[Object.keys(gifts).indexOf(kind)].click();
+      const g=GIFTS.at(-1);
+      check(g.busy===c&&g.k===kind,'선물 주인');
+      await waitUntil(()=>g.m.userData.ready,kind);
+      const map=g.m.material.map,variant=g.e;
+      if(kind==='bowl')check(variant===cycle,'컵 무늬 둘 다 시험');
+      const saved=JSON.parse(localStorage.getItem(GKEY)).at(-1);
+      check(saved.owner===c.owner&&saved.e===variant&&saved.k===kind,'저장된 선물 주인과 모양');
+      let reached=false,anchor,tip=0;
+      for(let frame=0;frame<1800;frame++){
+        tick();
+        if(c.state==='walk'&&c.onCush==null)check(c.y===0,'발이 땅에서 떨어짐');
+        if(c.act?.g===g&&!c.transition?.length){
+          if(!reached)renderer.render(scene,camera);
+          reached=true;
+          if(kind==='bowl'){
+            check(g.m.visible&&g.e===variant&&g.m.material.map===map&&c.frame===12,'물그릇 변경');
+            if(c.mesh.material.uniforms.lap.value>.98){
+              check(c.tongue.visible&&c.tongue.scale.y>.10,'혀가 보이지 않음');
+              const surface=g.m.position.y+g.m.scale.y*g.m.userData.wave.position.y;
+              const end=c.tongue.position.y-c.tongue.scale.y;
+              check(Math.abs(end-g.m.scale.y*(g.m.userData.wave.position.y-g.m.userData.base))<.013&&Number.isFinite(surface),'혀와 물 사이 거리');
+              tip++;
+            }
+            if(c.act.t<.34||c.act.t>drinkDuration-.34){
+              check(!c.tongue.visible&&!g.m.userData.wave.visible,'고개를 들 때 남은 혀나 물결');
+            }
+            if(g.m.userData.wave.visible)laps++;
+          }
+          if(kind==='peanut'&&c.act.t>=5.26){
+            anchor??=[c.x,c.z];
+            check(c.x===anchor[0]&&c.z===anchor[1]&&c.frame>=53&&c.frame<=56,'발차기 중 몸 위치');
+            kicks++;
+          }
+          if(kind==='house'){
+            check(c.mesh.visible&&c.frame===2&&c.mesh.scale.x<.37*g.m.scale.x&&c.mesh.scale.x>.28*g.m.scale.x,'집 크기');
+          }
+        }
+        if(reached&&!c.act)break;
+      }
+      check(reached&&!c.act,kind+' 시작·종료 '+index);
+      if(kind==='bowl')check(tip>5&&g.m.visible&&g.m.material.map===map,'물 마시기');
+      if(GIFTS.includes(g)){
+        check(!g.busy&&g.owner===c.owner,'동작 종료 후 선물 주인');
+        for(const other of cats)if(c!==other)check(!goGift(other,g),'다른 아이가 선물 사용');
+        removeGift(g);
+      }
+      total++;
+      await next();
+    }
+  }
+  click('#bring');
+  const blob=await (await fetch(assets['jam.webp'])).blob(),files=new DataTransfer();
+  for(let i=0;i<9;i++)files.items.add(new File([blob],i+'.webp',{type:'image/webp'}));
+  query('#files').files=files.files;await query('#files').onchange();
+  check(document.querySelectorAll('#photos img').length===8&&query('#upload').disabled,'사진 9장 중 8장');
+  click('#arrival .next');click('[data-look=jam]');click('#arrival .next');
+  query('#petname').value='검증';
+  click('#arrival .next');click('#arrival .next');
+  check(cats.length===5&&cats.at(-1).def.date==='','날짜 미입력');
+  click('#find');query('#choices').lastElementChild.click();
+  check(!query('#cd').textContent,'빈 날짜 카드');click('#closeBtn');
+  const resident=cats[0],guest=cats.at(-1);
+  const ownCup=makeGift('bowl',0,0,0,0,resident.owner);
+  check(guest.owner!==resident.owner&&!goGift(guest,ownCup),'같은 털색의 다른 아이가 선물 사용');
+  const privateCup=makeGift('bowl',0,0,0,1,guest.owner);
+  saveGifts();
+  const stored=JSON.parse(localStorage.getItem(GKEY));
+  check(stored.length===1&&stored[0].owner===resident.owner,'이번 창에만 온 아이의 선물 제외');
+  removeGift(ownCup);removeGift(privateCup);
+  check(!renderer.info.programs.some(p=>p.diagnostics?.runnable===false),'셰이더 오류');
+  check(!report.textContent.includes('FAIL'),report.textContent);
+  report.textContent='PASS  6방향 × 4걸음 × 4아이  ·  선물 '+total+'회  ·  물결 '+laps+'프레임  ·  누워 발차기 '+kicks+'프레임  ·  사진 8장과 날짜 공란';
+  await contactSheet(rows);
+}
+async function contactSheet(rows){
+  const main=document.createElement('main');
+  const css=document.createElement('style');
+  css.textContent=`
+    main{position:fixed;inset:0;background:#faf6eb;color:#503e2d;z-index:120;overflow:auto;padding:24px max(3vw, (100vw - 1210px)/2) 28px}
+    main h1{font:700 30px/1.15 Gaegu,sans-serif;margin:0}
+    main p{font-size:14px;word-break:keep-all}
+    main nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:14px 0}
+    main button{padding:8px 15px;border-radius:22px;font-size:15px;background:#ede7d9}
+    main [aria-pressed=true]{background:#ffd485;color:#503d24;font-weight:bold}
+    main canvas{width:100%;min-width:1020px;display:block}
+    main section{overflow:auto}
+    #c,.ntag,#top,#dock,.wigl,.purr,#report{display:none}
+  `;
+  main.innerHTML=`<h1>냥동산 · 네 아이 동작 대조</h1>
+    <p>왼쪽과 오른쪽은 화면 기준입니다. 한 줄씩 눈가, 앞다리와 뒤꿈치, 털색을 따라 보세요. 숨숨집은 집 전체가 보이도록 축소했습니다.</p>
+    <nav><button data-speed="1">정상 속도</button><button data-speed="0.5">절반 속도</button><button data-speed="0">멈춤</button><button id="advance">한 컷씩</button><button id="dirs">여섯 방향</button><button id="actions">잠과 놀이</button><button id="water">물 마시기 확대</button></nav>
+    <section><canvas width="2640" height="1310"></canvas></section><p id="summary"></p>`;
+  document.head.append(css);document.body.append(main);
+  query('#summary').textContent=report.textContent;
+  const section=main.querySelector('section');
+  query('#dirs').onclick=()=>{waterOnly=false;section.scrollLeft=0;draw(time);};
+  query('#actions').onclick=()=>{waterOnly=false;draw(time);section.scrollLeft=section.scrollWidth;};
+  query('#water').onclick=()=>{waterOnly=true;section.scrollLeft=0;draw(time);};
+  let waterOnly=false;
+  const board=main.querySelector('canvas'),ink=board.getContext('2d');
+  const labels=['정면','왼쪽 45°','오른쪽 45°','왼쪽 90°','오른쪽 90°','뒤','식빵 ↔ 잠','걷기 ↔ 씰룩','물','땅콩','숨숨집'];
+  const isolated=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1.36,1.36,2.55,-.32,.1,70);
+  cam.position.set(0,0,8);isolated.background=new THREE.Color('#e3eabc');
+  renderer.setPixelRatio(1);renderer.setSize(360,380,false);
+  ink.fillStyle='#583c28';ink.font='bold 29px sans-serif';
+  labels.forEach((text,j)=>ink.fillText(text,j*240+24,35));
+  const actors=cats.slice(0,4);
+  for(const [i,c] of actors.entries()){
+    c.grp.position.set(0,0,0);c.grp.quaternion.identity();c.mesh.visible=true;c.transition=[];c.act=null;
+    c.groomT=0;c.hunt=null;
+    ink.fillText(c.def.name,8,83+i*305);
+    c.props=[makeGift('bowl',0,0,0,i%2),makeGift('peanut',0,0,0,0),makeGift('house',0,0,0,0),makeGift('bowl',0,0,0,1-i%2)];
+  }
+  await waitUntil(()=>actors.every(c=>c.props.every(g=>g.m.userData.ready)),'소품');
+  function draw(t){
+    if(waterOnly){
+      if(board.width!==1550){board.width=1550;board.height=1070;}
+      board.style.minWidth='620px';
+      ink.fillStyle='#583c28';ink.font='bold 23px sans-serif';
+      for(const [i,c] of actors.entries()){
+        isolated.add(c.grp);
+        c.grp.position.x=.57;c.state='act';c.transition=[];c.hunt=null;
+        for(let j=0;j<4;j++){
+          const g=c.props[i%2===Math.floor(j/2)?0:3];
+          const moment=j%2?t%drinkDuration:.52;
+          c.act={g,t:moment};g.m.visible=true;isolated.add(g.m);
+          g.m.position.set(.57,-g.m.scale.y*g.m.userData.base,0);
+          waterRipple(g,moment);drawCat(c,moment);
+          cam.zoom=1.56;cam.position.set(.21,-.53,8);cam.updateProjectionMatrix();
+          renderer.render(isolated,cam);
+          ink.drawImage(cv,0,89,360,221,j*388,33+i*264,380,233);
+          ink.fillText(c.def.name+'  ·  '+(j<2?'고양이 컵':'강아지 컵')+(j%2?'  재생':'  혀끝'),j*388+10,i*264+26);
+          isolated.remove(g.m);
+        }
+        isolated.remove(c.grp);
+      }
+      cam.position.set(0,0,8);
+      return;
+    }
+    if(board.width!==2640){
+      board.width=2640;board.height=1310;board.style.minWidth='';
+      ink.fillStyle='#583c28';ink.font='bold 29px sans-serif';
+      labels.forEach((text,j)=>ink.fillText(text,j*240+24,35));
+      actors.forEach((c,i)=>ink.fillText(c.def.name,8,83+i*305));
+    }
+    for(const [i,c] of actors.entries()){
+      isolated.add(c.grp);
+      const cell=(j,g)=>{
+        if(g){
+          isolated.add(g.m);g.m.visible=g.k!=='peanut';
+          g.m.position.set(c.grp.position.x,g.k==='house'?-.18:-(g.m.userData.base||0)*g.m.scale.y,0);
+          if(g.k==='bowl')waterRipple(g,c.act.t);
+        }
+        drawCat(c,t);
+        cam.zoom=j===10?.565:1;cam.updateProjectionMatrix();
+        renderer.render(isolated,cam);
+        ink.drawImage(cv,240*j,95+305*i,236,248);
+        if(g)isolated.remove(g.m);
+      };
+      for(let j=0;j<labels.length;j++){
+        c.grp.position.x=j===8?.44:0;
+        c.state=j<6?'walk':'idle';c.view=rows[j];c.pose='loaf';
+        c.step=t;c.act=null;c.hunt=null;c.transition=[];
+        if(j===6)c.pose=(t+i*.81)%7<4.9?'loaf':'curl';
+        if(j===7){
+          const phase=t%4;
+          c.state='walk';c.view=40;
+          if(phase>1.8&&phase<3.8)c.transition=[[phase<2||phase>3.6?39:[36,37,38,37][Math.floor((phase-2)*5)%4]]];
+        }
+        const g=c.props[j-8];
+        if(g){
+          c.state='act';c.pose='curl';
+          c.act={t:j===9?5.26+t%3.13:j===8?t%drinkDuration:t,g};
+        }
+        cell(j,g);
+      }
+      isolated.remove(c.grp);
+    }
+  }
+  let speed=1,time=.125,last=performance.now();
+  function select(value){
+    speed=value;
+    for(const b of main.querySelectorAll('[data-speed]'))b.setAttribute('aria-pressed',+b.dataset.speed===value);
+  }
+  for(const b of main.querySelectorAll('[data-speed]'))b.onclick=()=>select(+b.dataset.speed);
+  query('#advance').onclick=()=>{select(0);time+=1/12;draw(time);};
+  select(matchMedia('(prefers-reduced-motion: reduce)').matches?0:1);draw(time);
+  function animate(now){
+    const delta=now-last;
+    if(delta>=1000/15){
+      last=now;
+      if(speed&&!document.hidden){time+=Math.min(.2,delta/1000)*speed;draw(time);}
+    }
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+}
+exercise().catch(e=>{if(query('main'))query('main').remove();report.style.display='block';fail(e);});
