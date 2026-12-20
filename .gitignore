@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 아이 사진이 든 비교판은 공개 저장소에 올리지 않는다(12-20 가나 님)
+/docs/photo-appearance-comparison.html
