@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sheets } from './frames.js';
+import { seatPoses, seatedMotion, seatedRig } from './seated.js';
 
 const loader = new THREE.TextureLoader();
 const unit = 0.0131; // Original pose-board units to world units, including Gonji's larger build.
@@ -339,6 +340,55 @@ const proportions = {
   ses: {"0":0.997,"1":0.898,"2":0.819,"8":1.058,"9":1.058,"10":1.058,"13":0.915,"16":0.997,"17":0.898,"23":1.011,"33":0.873,"36":0.839,"37":0.839,"38":0.839,"39":0.839,"45":0.852,"46":0.852,"47":0.852,"48":0.852,"49":0.965,"50":0.965,"52":0.965,"53":0.884,"54":0.884,"55":0.884,"56":0.884,"57":0.885,"58":0.885,"59":0.885,"60":0.852,"61":0.906,"62":0.935,"63":0.935,"64":0.89,"65":0.965}
 };
 
+// Keep the atlas read-only, including when two residents share a coat.
+// Retain one working texture per cat and release it when the cell changes.
+function seatedPage(c, time, frame, atlas, cell) {
+  const key=c.art.id+frame;
+  const pose=seatPoses[key];
+  if(!pose || c.state!=='idle' || c.pose!=='sit' || c.transition?.length ||
+     c.act || c.hunt || c.goal || c.want || c.groomT>0) {
+    c.seatedStart=null;
+    return null;
+  }
+  if(c.seated?.key!==key) {
+    const [x,y,w,h]=cell;
+    const canvas=document.createElement('canvas');
+    canvas.width=w;
+    canvas.height=h;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)return null;
+    ctx.drawImage(atlas.image,x,y,w,h,0,0,w,h);
+    const rig=seatedRig(ctx.getImageData(0,0,w,h).data,w,h,pose);
+    const page=new THREE.DataTexture(rig.pixels,w,h);
+    page.flipY=true;
+    page.generateMipmaps=atlas.generateMipmaps;
+    page.minFilter=atlas.minFilter;
+    page.magFilter=atlas.magFilter;
+    page.anisotropy=atlas.anisotropy;
+    c.seated?.page.dispose();
+    c.seated={key,rig,page};
+  }
+  const {rig,page}=c.seated;
+  // Share the meadow clock across arrivals and head tilts. The longest
+  // blink lasts .809 s, so the four residents' .9 s offsets never overlap.
+  const motion=seatedMotion(time-(c.index%4)*.9);
+  if(c.seatedStart==null){
+    c.seatedStart=time;
+    c.skipBlink=motion.blink>0;
+  }
+  // Start with open eyes when returning to a seat mid-blink. Ease the
+  // other tracks in once, without restarting on a #0 / #16 change.
+  if(!motion.blink)c.skipBlink=false;
+  if(c.skipBlink)motion.blink=0;
+  const weight=THREE.MathUtils.smoothstep(time-c.seatedStart,0,.2);
+  motion.tail*=weight;
+  motion.ear*=weight;
+  motion.breath*=weight;
+  rig.draw(motion);
+  page.needsUpdate=true;
+  return page;
+}
+
 export function drawCat(c, time) {
   const {mesh,art}=c, id=art.id;
   const requested=frameFor(c,time);
@@ -349,15 +399,18 @@ export function drawCat(c, time) {
   const portrait=!play && !art.daily;
   const frame=portrait ? 0 : requested;
   const [x,y,w,h,bw,bh,delta]=sheet.frames[frame];
-  const map=walk || play || rest || art.daily || art.portrait;
+  const atlas=walk || play || rest || art.daily || art.portrait;
+  const seated=!portrait && seatedPage(c,time,frame,atlas,sheet.frames[frame]);
+  const map=seated || atlas;
   const u=mesh.material.uniforms;
   const loaf=frame===1 || frame===80;
   if (frame!==c.frame || u.page.value!==map) {
     // The UV rectangle belongs to the actor, not the shared texture. Two cats
     // with the same coat can walk and rest independently.
     u.page.value=map;
-    u.rect.value.set(portrait?0:x,portrait?0:y,w,h);
-    u.pixels.value.set(portrait?w:sheet.width,portrait?h:sheet.height);
+    const single=portrait || seated;
+    u.rect.value.set(single?0:x,single?0:y,w,h);
+    u.pixels.value.set(single?w:sheet.width,single?h:sheet.height);
     u.dark.value.fromArray(delta);
     u.ginger.value.fromArray(delta,3);
     u.cream.value.fromArray(delta,6);
