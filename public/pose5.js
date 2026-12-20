@@ -272,7 +272,106 @@ const LOOKS={
   grey:{n:'회색이',base:'#9ea4ae'},
   siamese:{n:'샴',base:'#efe3d0',point:'#6b4a3b'}
 };
-function geom(name){const sp=P[name];const allLegs=sp.legs||[],legs=allLegs.filter(l=>!l.over),overLegs=allLegs.filter(l=>l.over);   /* over: 얼굴 앞으로 올린 앞발은 따로 그려 위에 얹음 */
+/* S4c 시험용. 아이마다 길이는 고정한다. 관절의 각도와 가려지는 부위만 자세별로 정한다.
+   좌표는 기존 200×160 단위. 정면에서는 깊이(z)를 제외한 x,y만 실루엣에 투영한다. */
+function jointChain(start,end,lengths,tipShift,bend){
+  const [a,b,c]=lengths;
+  const joint=[end[0]-tipShift,end[1]-Math.sqrt(c*c-tipShift*tipShift)];
+  const dx=joint[0]-start[0],dy=joint[1]-start[1],d=Math.hypot(dx,dy);
+  if(!d||d>a+b||d<Math.abs(a-b))throw Error('마디 길이 범위를 벗어난 발 위치');
+  const u=(a*a-b*b+d*d)/(2*d),v=bend*Math.sqrt(Math.max(0,a*a-u*u));
+  return [start,[start[0]+(dx*u+dy*v)/d,start[1]+(dy*u-dx*v)/d],joint,end];
+}
+
+// 제어점 간 직선거리가 아닌 곡선 길이로 각 꼬리를 맞춘다.
+function fittedTail(origin,controls,length){
+  let prev=[0,0],arc=0;
+  for(let i=1;i<=256;i++){
+    const t=i/256,u=1-t;
+    const p=[0,1].map(j=>3*u*u*t*controls[0][j]+3*u*t*t*controls[1][j]+t*t*t*controls[2][j]);
+    arc+=Math.hypot(p[0]-prev[0],p[1]-prev[1]);
+    prev=p;
+  }
+  return [origin,...controls.map(p=>p.map((x,j)=>origin[j]+x*length/arc))];
+}
+
+function profilePose(pose,b,dir){
+  const front=pose==='sit',curl=pose==='curl',phase=pose==='walkA'?1:-1;
+  const project=([x,y])=>[dir<0?200-x:x,y];
+  const sum=xs=>xs.reduce((a,v)=>a+v,0);
+  const r=b.depth,floor=143,legs=[],bones={},shapes=[],creases=[];
+  let hip,shoulder,head,curve,spine3;
+  function addLimb(side,kind,points,widths,far,visible=true){
+    bones[side+kind]=points.map(p=>[...project(p),p[2]||0]);
+    if(!visible)return;
+    const pts=points.map(project),pawDir=front?(side==='left'?1:-1):dir;
+    const leg=LEG(pts,widths.map(w=>w*Math.sqrt(r/23)),{dir:pawDir,far,s:Math.sqrt(r/23)});
+    legs.push({...leg,side,fore:kind==='Fore'});
+  }
+  if(front){
+    const y=floor-sum(b.fore)+1;
+    hip=[100,122];shoulder=[100,y];
+    spine3=[[...hip,Math.sqrt(b.back**2-(122-y)**2)],[...shoulder,0]];
+    head={x:100,y:y-36,s:b.head,view:'front'};
+    const w=r*1.34;
+    shapes.push(TORSO([[80,y-26],[120,y-26],[100+r,y],[100+w,118],[100+w,139],
+      [100+w*.7,146],[100-w*.7,146],[100-w,139],[100-w,118],[100-r,y]]));
+    for(const sign of [-1,1]){
+      const side=sign===1?'left':'right',x=100+sign*r*.4,hx=100+sign*r;
+      shapes.push(E(hx,127,r*.64,19));
+      creases.push([[hx,111],[hx+sign*6,128],[hx,139]]);
+      // 엎어 접은 뒷다리는 깊이 방향으로 굽는다. 뒷발 앞부분만 노출된다.
+      const folded=jointChain([0,122],[0,142],b.hind,2,1);
+      const z=spine3[0][2];
+      addLimb(side,'Hind',folded.map(([p,q])=>[hx,q,z-p]),[],true,false);
+      shapes.push(E(hx,141,7,5));
+      addLimb(side,'Fore',jointChain([x,y],[x+sign*1.5,floor],b.fore,0,sign),[16,13,10,10],false);
+    }
+    curve=fittedTail([100+w,131],[[15,24],[-16,19],[-53,18]],b.tail);
+  }else if(curl){
+    hip=[100-b.back*.42,123];shoulder=[100+b.back*.42,123];
+    const rise=Math.sqrt((b.back/2)**2-(b.back*.42)**2);
+    spine3=[[...hip,0],[100,123-rise,0],[...shoulder,0]];
+    head={x:100+dir*b.back*.35,y:118,rot:dir*12,off:dir*2,s:b.head,face:'shut'};
+    shapes.push(E(100,123,b.back*.42+r*.83,r+2));
+    for(const side of ['right','left']){
+      // 웅크린 발은 몸 안에 접는다. 흰 양말이나 점이 몸 위로 새지 않도록 마스크에서도 제외.
+      addLimb(side,'Hind',jointChain(hip,[hip[0]+16,137],b.hind,2,1),[],false,false);
+      addLimb(side,'Fore',jointChain(shoulder,[shoulder[0]-13,138],b.fore,-2,-1),[],false,false);
+    }
+    creases.push([[hip[0]-3,108],[hip[0]+22,106],[hip[0]+20,136]].map(project));
+    curve=fittedTail([hip[0]-r*.7,122],[[0,33],[43,34],[72,24]],b.tail);
+  }else{
+    // 보행 두 위상에서 접지점이 바뀐다. 골반~어깨 길이는 일정하다.
+    const y=floor-sum(b.fore)+4+(phase<0?1:0),hy=floor-sum(b.hind)+10+(phase<0?1:0);
+    const half=Math.sqrt(b.back*b.back-(y-hy)**2)/2;
+    hip=[96-half,hy];shoulder=[96+half,y];
+    spine3=[[...hip,0],[...shoulder,0]];
+    const [x]=hip,[s]=shoulder;
+    head={x:project([s+16,y])[0],y:y-20,s:b.head,off:dir*7,eyes:'small'};
+    const outline=[[x-11,hy-10],[x,hy-r*.85],[96,y-r],[s+3,y-r*.95],[s+17,y-9],
+      [s+16,y+9],[s+4,y+r*.89],[96,y+r],[x+1,hy+r*.91],[x-12,hy+9]];
+    shapes.push(TORSO(outline.map(project)));
+    for(const far of [true,false]){
+      const side=(dir===1)!==far?'right':'left',step=phase*(far?-1:1);
+      const footY=floor-(far?3:0);
+      addLimb(side,'Hind',jointChain(hip,[x-10*step,footY],b.hind,2,1),[26,16,10,9],far);
+      addLimb(side,'Fore',jointChain(shoulder,[s+11*step,footY],b.fore,2,-1),[17,13,10,10],far);
+    }
+    curve=fittedTail([x-7,hy-7],[[-22,-7],[-24,-35],[-10+phase*2,-52]],b.tail);
+  }
+  const tailPoints=curve.map(project);
+  const spine=spine3.map(project);
+  const chest=[...project(shoulder),r*.55,r];
+  return {shapes,legs,head,creases,spine,sr:r,chest,view:front?'front':'q',
+    sh:P[pose].sh,cls:P[pose].cls,tw:b.tailWidth,
+    tail:'M'+tailPoints[0].join(' ')+' C'+tailPoints.slice(1).flat().join(' '),
+    skeleton:{limbs:bones,spine:spine3.map(p=>[...project(p),p[2]]),tail:tailPoints}};
+}
+
+function geom(name,body,dir=1){
+  const sp=body?profilePose(name,body,dir):P[name];
+  const allLegs=sp.legs||[],legs=allLegs.filter(l=>!l.over),overLegs=allLegs.filter(l=>l.over);   /* over: 얼굴 앞으로 올린 앞발은 따로 그려 위에 얹음 */
   const headG=`<g transform="translate(${sp.head.x} ${sp.head.y}) rotate(${sp.head.rot||0}) scale(${sp.head.s||1})">${HEAD2(sp.head.off||0,sp.head.view)}</g>`;
   const W=v=>v.replace(/\/>/g,' fill="#fff"/>');
   const tailL=sp.tail?(()=>{const n=sp.tail.match(/-?[\d.]+/g).map(Number);const x0=n[0],y0=n[1],k=1.18;
@@ -291,7 +390,7 @@ function geom(name){const sp=P[name];const allLegs=sp.legs||[],legs=allLegs.filt
   const svgFlick=a=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" width="200" height="160">${W(sp.shapes.join(''))}${W(legs.map(l=>l.shape).join(''))}<path d="${flickD(a)}" fill="none" stroke="#fff" stroke-width="${(sp.tw||10)+2}" stroke-linecap="round"/>${W(headG)}</svg>`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" width="200" height="160">${W(sp.shapes.join(''))}${W(legs.map(l=>l.shape).join(''))}${sp.tail?`<path d="${sp.tail}" fill="none" stroke="#fff" stroke-width="${(sp.tw||10)+2}" stroke-linecap="round"/>`:''}${W(headG)}</svg>`;
   const svgOver=overLegs.length?open_+W(overLegs.map(l=>l.shape).join(''))+'</svg>':null;
-  return {svg,svgBody,svgOver,hasOver:!!overLegs.length,svgTail,svgFlick,flickD:a=>tailL?flickD(a):null,tailLow:tailL?(()=>{const n=tailL.match(/-?[\d.]+/g).map(Number);return n[7]>n[1]-6})():false,tailL,tailBase:tailL?tailL.match(/-?[\d.]+/g).slice(0,2).map(Number):null,head:sp.head,legEnds:allLegs.map(l=>l.pts[l.pts.length-1]),sr:sp.sr||22,legs:allLegs.map(l=>({pts:l.pts,far:!!l.far,ws:l.ws,dir:l.dir,rot:l.rot,s:l.s,beans:!!l.beans,over:!!l.over})),view:sp.view||'q',creases:sp.creases||[],tail:sp.tail,tw:sp.tw||10,spine:sp.spine||[],chest:sp.chest,sh:sp.sh,cls:sp.cls}}
+  return {...(body?{skeleton:sp.skeleton}:{}),svg,svgBody,svgOver,hasOver:!!overLegs.length,svgTail,svgFlick,flickD:a=>tailL?flickD(a):null,tailLow:tailL?(()=>{const n=tailL.match(/-?[\d.]+/g).map(Number);return n[7]>n[1]-6})():false,tailL,tailBase:tailL?tailL.match(/-?[\d.]+/g).slice(0,2).map(Number):null,head:sp.head,legEnds:allLegs.map(l=>l.pts[l.pts.length-1]),sr:sp.sr||22,legs:allLegs.map(l=>({...(body?{side:l.side,fore:l.fore}:{}),pts:l.pts,far:!!l.far,ws:l.ws,dir:l.dir,rot:l.rot,s:l.s,beans:!!l.beans,over:!!l.over})),view:sp.view||'q',creases:sp.creases||[],tail:sp.tail,tw:sp.tw||10,spine:sp.spine||[],chest:sp.chest,sh:sp.sh,cls:sp.cls}}
 window.NyangPose5={EARS,LOOKS,POSES:Object.keys(P),geom,
   render(pose,look,id){const L=typeof look==='string'?LOOKS[look]:look;id=(id||pose).replace(/\W/g,'');
     if(pose==='walk')return `<svg class="p5 p5-walk" viewBox="0 0 200 160" width="100%" overflow="visible">${cat(P.walkA,L,id+'a')}${cat(P.walkB,L,id+'b')}</svg>`;

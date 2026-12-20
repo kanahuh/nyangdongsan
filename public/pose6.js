@@ -30,9 +30,51 @@ const LOOKS={
 
 function loadImg(src){return new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=src})}
 
-async function render(pose,lookKey,long=false,part='full'){
-  const key=pose+'|'+lookKey+(long?'|L':'')+'|'+part+'|'+(window.__eyeMode||'')+'|v42';if(cache[key])return cache[key];
-  const L=LOOKS[lookKey],G=NyangPose5.geom(pose),R=seeded(key);
+/* S4c 독립 시험. 기존 LOOKS 목록과 저장된 기본 무늬에는 손대지 않는다.
+   허용한 특징만 새 객체로 복사한다. 이름·입력 순서·다른 아이의 설정은 그림에 관여하지 않는다. */
+const profileCache=new Map();
+function profileSpec(pose,{coat,body:b,fur:f},direction){
+  const num=(n,lo,hi)=>{
+    if(!Number.isFinite(n)||n<lo||n>hi)throw RangeError('체형·무늬 값이 시험 범위를 벗어났습니다');
+    return n;
+  };
+  const color=c=>{
+    if(typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))throw Error('색은 #RRGGBB 형식입니다');
+    return c.toLowerCase();
+  };
+  const side=s=>{
+    if(s!=='left'&&s!=='right')throw Error('몸 기준 좌우를 지정해 주세요');
+    return s;
+  };
+  if(coat!=='tuxedo'||!['sit','walkA','walkB','curl'].includes(pose))throw Error('지원하지 않는 무늬 또는 자세');
+  if(pose==='sit'&&direction!=='front')throw Error('앉기는 정면만 지원합니다');
+  const dir=pose==='sit'?1:side(direction)==='right'?1:-1;
+  const limb=v=>[num(v[0],19,26),num(v[1],19,26),num(v[2],5,11)];
+  const body={head:num(b.head,.8,1.06),back:num(b.back,58,76),depth:num(b.depth,20,28),
+    fore:limb(b.fore),hind:limb(b.hind),tail:num(b.tail,58,78),tailWidth:num(b.tailWidth,7,10)};
+  const {blaze:z,sleeves:s,heel:h}=f;
+  const fur={base:color(f.base),white:color(f.white),eyes:color(f.eyes),
+    blaze:{offset:num(z.offset,-6,6),width:num(z.width,1,5),start:num(z.start,-17,-8),muzzle:num(z.muzzle,12,21)},
+    brows:num(f.brows,0,1),bib:num(f.bib,10,18),sleeves:{left:num(s.left,0,.75),right:num(s.right,0,.75)},sock:num(f.sock,.1,.8),
+    heel:h===null?null:{side:side(h.side),width:num(h.width,.1,.45)}};
+  const look={...LOOKS[coat],base:fur.base,white:fur.white,eyeC:fur.eyes,whisk:true};
+  return {body,fur,dir,look};
+}
+async function renderProfile(pose,profile,direction=pose==='sit'?'front':'right'){
+  const spec=profileSpec(pose,profile,direction);
+  const key=JSON.stringify(['profile1',pose,direction,spec,window.__eyeMode||'']);
+  if(profileCache.has(key))return profileCache.get(key);
+  const data=await render(pose,'tuxedo',false,'full',spec);
+  if(profileCache.size>=24)profileCache.delete(profileCache.keys().next().value);
+  profileCache.set(key,data);
+  return data;
+}
+
+async function render(pose,lookKey,long=false,part='full',profile=null){
+  const key=pose+'|'+lookKey+(long?'|L':'')+'|'+part+'|'+(window.__eyeMode||'')+'|v42';if(!profile&&cache[key])return cache[key];
+  // 부분 수정 시 다른 부위의 털결은 그대로 둔다.
+  const L=profile?profile.look:LOOKS[lookKey],G=NyangPose5.geom(pose,profile?.body,profile?.dir);
+  const R=seeded(profile?key+'|'+profile.dir:key);
   /* 앞발을 얼굴 앞으로 든 자세: 몸(올린 발 제외)과 올린 발을 따로 그린 뒤, 발을 위에 얹음 → 얼굴과 발이 섞이지 않음 */
   if(G.hasOver&&(part==='full'||part==='body')){
     const [bi,oi]=await Promise.all([render(pose,lookKey,long,part==='full'?'base':'basebody'),render(pose,lookKey,long,'over')].map(p=>p.then(loadImg)));
@@ -95,7 +137,7 @@ async function render(pose,lookKey,long=false,part='full'){
   const legInfo=LG.map(l=>{const p0=l.pts[0];return {pts:l.pts,dir:l.dir,rot:l.rot,ws:l.ws,front:Math.hypot(p0[0]-chestP[0],p0[1]-chestP[1])<Math.hypot(p0[0]-rearP[0],p0[1]-rearP[1])}});
   /* 턱시도 흰 무늬 (사진 기준): 이마-코 흰 줄, 주둥이·턱, 넓은 가슴, 앞다리 전체, 뒷발 */
   /* 턱시도 점: 왼쪽 뒷다리 아래쪽 뒤편에 검은 점 하나 (보는 방향 따라 가까운/먼 다리) */
-  const tuxSpot=(()=>{if(!L.tux||L.tux===2||VIEW==='back')return null;const rr=legInfo.filter(l=>!l.front&&l.pts.length>1);if(!rr.length)return null;
+  const tuxSpot=(()=>{if(profile||!L.tux||L.tux===2||VIEW==='back')return null;const rr=legInfo.filter(l=>!l.front&&l.pts.length>1);if(!rr.length)return null;
     let leg;if(VIEW==='front'){leg=rr.reduce((a,b)=>a.pts[0][0]>b.pts[0][0]?a:b)}
     else{const dir=(legInfo.find(l=>l.front)||rr[0]).dir||1;const want=dir<0;   /* 오른쪽을 보면 왼쪽=가까운 다리, 왼쪽을 보면 먼 다리 */
       const c=rr.filter(l=>!!(LG.find(g=>g.pts===l.pts)||{}).far===want);leg=c.length?c[0]:rr[0]}
@@ -103,6 +145,68 @@ async function render(pose,lookKey,long=false,part='full'){
     const mx=P[i][0]+(P[i+1][0]-P[i][0])*u,my=P[i][1]+(P[i+1][1]-P[i][1])*u;
     const wd=((leg.ws||[12])[Math.min(i+1,(leg.ws||[12]).length-1)])*.5;const back=VIEW==='front'?1:-((legInfo.find(l=>l.front)||leg).dir||1);
     return [mx+back*wd*.5,my,2.5]})();
+  // 한쪽 뒤꿈치 뒤 가장자리만 칠한다. 반대쪽에서 본 안쪽과 접힌 뒷발에는 그리지 않는다.
+  const marked=profile&&LG.find(l=>!l.fore&&!l.far&&l.side===profile.fur.heel?.side);
+  const heel=marked&&marked.pts[2];
+  function profileWhite(x,y){
+    const {fur,dir,body}=profile,px=x/S,py=y/S,[lx,ly]=hloc(x,y);
+    const soft=d=>1-ss(-.8,.8,d);
+    const f=fur.blaze,o=G.head.off||0;
+    const headD=Math.hypot(lx/25,ly/20);
+    if(headD<1.02){
+      // 이마의 축을 콧등까지 이어 눈높이에서 좌우가 자연스럽게 좁아지게 한다.
+      const t=ss(f.start,6,ly),center=o*(.72+.28*t)+f.offset*(1-t);
+      const half=f.width*(.4+.75*t)+Math.max(0,ly-1)*.65;
+      const stripe=soft(Math.abs(lx-center)-half)*ss(f.start-1,f.start+1,ly);
+      const muzzle=soft(10*(Math.hypot((lx-o)/f.muzzle,(ly-12)/8.1)-1));
+      const eye=Math.hypot((Math.abs(lx-o)-(9-1.62*Math.abs(o)/9))/5,(ly-1)/4);
+      return Math.max(stripe,muzzle)*ss(.85,1.18,eye);
+    }
+    // 꼬리가 앞발을 가릴 때 다리 무늬를 덮는다.
+    for(const [tx,ty] of tailPts)if((x-tx)**2+(y-ty)**2<((G.tw/2+.5)*S)**2)return 0;
+    const ch=G.chest;
+    const chestY=ch[1]+body.depth*.67;
+    let white=soft(segD(px,py,G.head.x+o*.65,G.head.y+10,ch[0],chestY)-fur.bib);
+    if(VIEW==='front'){
+      // 어깨 무늬는 가슴 옆선과 이어진다. 위팔의 검은색을 흰 가슴 안에 고립시키지 않는다.
+      for(const leg of LG){
+        const side=leg.side==='left'?1:-1;
+        const [ax,ay]=leg.pts[0];
+        if(fur.sleeves[leg.side]>0){
+          const shoulder=segD(px,py,ax,ay,ax+side*11,ay-13);
+          white*=ss(6.3,8,shoulder);
+        }
+      }
+    }
+    if(VIEW==='front'){
+      white=Math.max(white,soft(Math.hypot((Math.abs(px-100)-body.depth)*.77,py-142)-5.8));
+    }else if(LG.length){
+      white=Math.max(white,soft(12*(Math.hypot((px-96)/(body.back*.48),(py-ch[1]-body.depth*.95)/(body.depth*.46))-1)));
+    }
+    // 가까운 다리가 겹친 먼 다리와 가슴을 덮는다. 마디 위 비율로 양말 경계를 지정한다.
+    for(const leg of LG){
+      const [a,,,d]=leg.pts;
+      const distance=polyD(px,py,leg.pts),width=leg.fore?7.4:6.6;
+      const paw=soft(Math.hypot(px-d[0]-leg.dir*1.4,py-d[1])-6);
+      let cover=Math.max(paw,soft(distance-width));
+      if(leg.far)cover*=ss(ch[1]+body.depth*.75,ch[1]+body.depth*.96,py);
+      if(!cover)continue;
+      const cut=leg.fore?fur.sleeves[leg.side]:fur.sock;
+      // 어깨를 감싸는 경계와 양말 끝은 다리 중심을 따라 휜다.
+      const top=a[1]+(d[1]-a[1])*cut+1.5-.09*distance**2+.45*Math.sin(px*1.2);
+      const sock=cut===0?1:Math.max(paw,ss(top-1.7,top+1.7,py));
+      const base=leg.far?Math.max(white,sock):sock;
+      white+=(base-white)*cover;
+    }
+    if(heel){
+      const w=marked.ws[2],out=(heel[0]-px)*dir,dy=py-heel[1];
+      const breadth=w*fur.heel.width;
+      const edge=w*.5-breadth+.3*Math.sin(dy*2)+.26*dy;
+      const patch=soft(Math.max(edge-out,out-w*.54,Math.abs(dy)-w*.31));
+      white*=1-patch;
+    }
+    return white;
+  }
   function tuxW(x,y){const w0=tuxW0(x,y);if(!tuxSpot||w0<=0)return w0;const d=Math.hypot(x/S-tuxSpot[0],y/S-tuxSpot[1]);return w0*ss(tuxSpot[2]-.8,tuxSpot[2]+.6,d)}
   function tuxW0(x,y){const px=x/S,py=y/S,o=G.head.off||0;const [lx,ly]=hloc(x,y);let w=0;
     const edge=(d)=>1-ss(-1.2,1.2,d);            /* d<0 안쪽 → 1, 경계 또렷하게 */
@@ -208,7 +312,7 @@ async function render(pose,lookKey,long=false,part='full'){
         const pcx=e[0]+lx*Math.cos(r)-ly*Math.sin(r),pcy=e[1]+wl*.32+lx*Math.sin(r)+ly*Math.cos(r);
         w=Math.max(w,1-ss(5.6,7,Math.hypot(x/S-pcx,y/S-pcy)))});
       if(w>0)c=lerp(c,hex(L.white),Math.min(1,w*1.4))}
-    else if(L.tux){const w=tuxW(x,y);if(w>0)c=lerp(c,hex(L.white),w)}
+    else if(L.tux){const w=profile?profileWhite(x,y):tuxW(x,y);if(w>0)c=lerp(c,hex(L.white),w)}
     else if(L.white){const ch=G.chest;let w=0;
       if(ch&&!OVER){const dx=(x/S-ch[0])/ch[2],dy=(y/S-ch[1])/ch[3];w=Math.max(w,1-Math.hypot(dx,dy))}
       if(VIEW==='side'){const [lx,ly]=hloc(x,y);w=Math.max(w,1-Math.hypot((lx-15)/11,(ly-9)/8))}
@@ -260,6 +364,23 @@ async function render(pose,lookKey,long=false,part='full'){
       ox.strokeStyle=isDarkCoat?'rgba(255,255,255,.07)':'rgba(255,240,220,.22)';ox.lineWidth=1.6*S;ox.stroke()});
     ox.restore()}
   if(!part.startsWith('tail')){
+  if(profile){
+    // 앞쪽 꼬리와 접힌 다리의 경계, 먼 발의 그늘도 해당 관절을 따라간다.
+    ox.save();ox.globalCompositeOperation='source-atop';ox.lineCap='round';ox.lineJoin='round';
+    const shade=(points,width,colour,blur)=>{
+      ox.beginPath();points.forEach(([x,y],i)=>i?ox.lineTo(x*S,y*S):ox.moveTo(x*S,y*S));
+      ox.strokeStyle=colour;ox.lineWidth=width*S;ox.filter='blur('+blur*S+'px)';ox.stroke();
+    };
+    for(const l of LG.filter(l=>l.far)){
+      shade(l.pts.slice(1),8,'rgba(89,66,48,.19)',1.4);
+    }
+    if(pose==='curl'||pose==='sit'){
+      const tail=tailPts.map(([x,y])=>[x/S,y/S]);
+      shade(tail.map(([x,y])=>[x,y-G.tw*.48]),2,'rgba(15,9,12,.48)',1.4);
+      shade(tail.map(([x,y])=>[x,y-G.tw*.26]),2,'rgba(255,219,174,.14)',1.3);
+    }
+    ox.restore();
+  }
   /* 2.4) 발: 솜방망이 볼륨 + 앞쪽 아래에 아주 옅은 발가락 주름 두 줄 */
   LG.filter(l=>l.beans).forEach(l=>{const e=l.pts[l.pts.length-1],sc=(l.s||1);
     const tc=tone(Math.min(W-1,(e[0]*S)|0),Math.min(H-1,(e[1]*S)|0)),dark=(tc[0]+tc[1]+tc[2])/3<110;
@@ -340,14 +461,28 @@ async function render(pose,lookKey,long=false,part='full'){
    const mc=isDarkCoat&&!L.white?'rgba(215,205,210,.6)':'rgba(78,58,62,.62)',my=ny+2.6;
    ox.strokeStyle=mc;ox.lineWidth=.75;ox.lineCap='round';ox.lineJoin='round';
    ox.beginPath();ox.moveTo(nx,my-.2);ox.lineTo(nx,my+1.6);ox.stroke();
+   if(profile?.fur.brows){
+     ox.save();ox.globalAlpha=profile.fur.brows;
+     for(const d of [-1,1]){
+       const x=d*(9-yaw*1.4)+o2;
+       whisk([[x,-5,x+d*1.2,-9,x+d*4,-10],[x+d,-4.8,x+d*3,-8,x+d*5,-8.5]]);
+     }
+     ox.restore();
+   }
    if(L.whisk){const W=[];[-1,1].forEach(d=>{const bx=nx+d*3.6;W.push([bx,my-.6,bx+d*8,my-3.4,bx+d*17,my-3],[bx,my+.3,bx+d*8.5,my-.4,bx+d*18,my+1.2],[bx-d*.2,my+1.2,bx+d*7.5,my+2.6,bx+d*15.5,my+5.4])});whisk(W)}
    ox.beginPath();ox.moveTo(nx-3.2,my+2.1);ox.quadraticCurveTo(nx-1.3,my+3.2,nx,my+1.6);ox.quadraticCurveTo(nx+1.3,my+3.2,nx+3.2,my+2.1);ox.stroke()}
   ox.restore();
   }
   }}
   const url=o.toDataURL('image/webp',.92);
-  cache[key]=url;return url}
+  if(!profile)cache[key]=url;
+  return url}
 
 window.NyangFur={/* render(pose,look,long,part) — part: full|body|tail */LOOKS,tailBase:p=>NyangPose5.geom(p).tailBase,tailLow:p=>NyangPose5.geom(p).tailLow,POSES:['sit','loaf','curl','walkA','walkB','leap','lie'],render,
+  renderProfile,
+  profileGeometry(pose,input,dir=pose==='sit'?'front':'right'){
+    const spec=profileSpec(pose,input,dir);
+    return NyangPose5.geom(pose,spec.body,spec.dir);
+  },
   geom:p=>NyangPose5.geom(p)};
 })();
