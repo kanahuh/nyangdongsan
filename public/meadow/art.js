@@ -387,8 +387,9 @@ export function drawCat(c, time) {
   }
   u.lap.value=-1;
   mesh.scale.set(bw*scale,bh*scale,1);
-  // Align the last opaque row of the planted feet with the surface.
-  let dx=0,dy=-3*bh*scale/h;
+  // Source pixels between the planted paws and crop bottom, including any tail overhang.
+  const footInset = portrait ? 3 : (sheet.footInsets?.[frame] ?? 3);
+  let dx=0,dy=-footInset*bh*scale/h;
 
   if(kicking){
     const [ax,ay]=kickEyes[id][0], [bx,by]=kickEyes[id][frame-53];
