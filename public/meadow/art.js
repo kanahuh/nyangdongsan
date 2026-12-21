@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sheets } from './frames.js';
 import { seatPoses, seatedMotion, seatedRig } from './seated.js';
+import { drawChuru, drawScratch, drawLaps, drawNut, drawHunt } from './gift-acts.js';
 
 const loader = new THREE.TextureLoader();
 const unit = 0.0131; // Original pose-board units to world units, including Gonji's larger build.
@@ -11,6 +12,7 @@ function load(key) {
     const task = loader.loadAsync(root + key + '.webp').then(map => {
       if(key.startsWith('gifts/')) map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 2;
+      if(/^hunt$|-(daily|walk|rest|loaf|seat|play)$/.test(key))large.set(map,{used:0,cells:new Map()});
       return map;
     }).catch(error => { textureCache.delete(key); throw error; });
     textureCache.set(key, task);
@@ -18,12 +20,112 @@ function load(key) {
   return textureCache.get(key);
 }
 
+// Unpacking a cat sheet takes a phone 0.1-0.2 s and up to 60 MB. Unpack it off
+// the main thread, and free the ones no cat has used for a while. The sheet object
+// in c.art never changes: only its copy on the graphics card comes and goes.
+const large = new Map(), roomMB = 80, idleSeconds = 3;
+let swept = 0, toyMap;
+const packed = async (map,sheet) => sheet.blob ??= await (await fetch(map.image.src,{cache:'force-cache'})).blob();
+function warm(map) {
+  const sheet = large.get(map);
+  if (!sheet) return Promise.resolve();
+  return sheet.task ??= (async () => {
+    let image = map.image;
+    try {
+      image = await createImageBitmap(await packed(map,sheet),
+        {imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'});
+    } catch { /* An older browser unpacks it while drawing, as before. */ }
+    const page = new THREE.Texture(image);
+    page.anisotropy = map.anisotropy;
+    page.onUpdate = () => {
+      if (image === map.image) return;
+      page.image = map.image;   // same picture, for reading single pixels
+      image.close?.();
+      image = map.image;
+    };
+    page.needsUpdate = true;
+    sheet.page = page;
+  })();
+}
+// The page to draw from, or null while it is being unpacked.
+function resident(map,time) {
+  const sheet = large.get(map);
+  if (!sheet) return map;
+  sheet.used = time;
+  if (!sheet.page) warm(map);
+  return sheet.page ?? null;
+}
+// The sheet that holds a drawing. A redrawn sheet comes before the older one.
+function sheetFor(art,frame) {
+  const has = name => art[name] && sheets[art.id + '-' + name]?.frames[frame];
+  return has('play') ? 'play' : frame >= 100 && art.walk ? 'walk'
+    : ['seat','loaf','rest'].find(has) ?? 'daily';
+}
+// Unpack what the cat is about to do while it is still on its way.
+const giftFrames = {house:[2],mouse:[36],toy:[36],churu:[1,80],scratch:[49],bowl:[12]};
+function lookAhead(c,time) {
+  const {art} = c, gift = c.goal ?? c.want;
+  const next = (c.transition ?? []).slice(1).map(([frame]) => frame);
+  if (c.cush != null || c.pose === 'curl') next.push(2,82);
+  if (c.pose === 'loaf') next.push(1,80);
+  if (c.state === 'idle' && c.t < 1.5) next.push(105);
+  if (gift) next.push(...giftFrames[gift.k] ?? []);
+  for (const name of new Set(next.map(frame => sheetFor(art,frame)))) if (art[name]) resident(art[name],time);
+  // The meadow starts a gift only when nothing is pending, so a cat never
+  // stands inside the house in its walking pose.
+  const map = gift?.k === 'house' && art[sheetFor(art,2)], sheet = large.get(map);
+  if (!sheet || sheet.page || art.pending) return;
+  const pending = warm(map).finally(() => { if (art.pending === pending) art.pending = null; });
+  art.pending = pending;
+}
+function sweep(time) {
+  if (time - swept < 1) return;
+  swept = time;
+  // Cut out for a turn that never came.
+  for (const sheet of large.values()) for (const [key,cell] of sheet.cells) {
+    if (!cell || time - (cell.since ??= time) < idleSeconds) continue;
+    cell.image.close?.();
+    sheet.cells.delete(key);
+  }
+  const kept = [...large].filter(([,sheet]) => sheet.page).sort((a,b) => a[1].used - b[1].used);
+  const size = ([map]) => map.image.width * map.image.height * 4 / 1048576;
+  let total = kept.reduce((sum,entry) => sum + size(entry),0);
+  for (const entry of kept) {
+    if (total <= roomMB || time - entry[1].used < idleSeconds) break;
+    entry[1].page.dispose();
+    entry[1].page = entry[1].task = null;
+    total -= size(entry);
+  }
+}
+// One seated drawing, cut out of its sheet off the main thread.
+function cutOut(map,[x,y,w,h], prefetch=false) {
+  const sheet = large.get(map);
+  if (!sheet) return {image:map.image,x,y};
+  const key = [x,y,w,h].join();
+  if (!sheet.cells.has(key)) {
+    sheet.cells.set(key,null);
+    packed(map,sheet).then(blob => createImageBitmap(blob,x,y,w,h))
+      .then(image => sheet.cells.set(key,{image,x:0,y:0}),() => sheet.cells.set(key,{image:map.image,x,y}));
+  }
+  if (prefetch) return;
+  const cell = sheet.cells.get(key);
+  if (cell) sheet.cells.delete(key);
+  return cell;
+}
+
 export async function coat(id) {
   const art = {id};
+  if (id.startsWith('coats/')) {
+    art.still = await load(id);
+    return art;
+  }
   try {
-    [art.daily,art.walk,art.rest] = await Promise.all([
-      load(id + '-daily'),load(id + '-walk').catch(()=>null),load(id + '-rest').catch(()=>null)
+    [art.daily,art.walk,art.rest,art.loaf,art.seat] = await Promise.all([
+      load(id + '-daily'),load(id + '-walk').catch(()=>null),load(id + '-rest').catch(()=>null),
+      sheets[id + '-loaf'] ? load(id + '-loaf').catch(()=>null) : null,
+      sheets[id + '-seat'] ? load(id + '-seat').catch(()=>null) : null
     ]);
+    if(art.walk)await warm(art.walk);
   } catch {
     art.portrait = await load(id);
   }
@@ -31,27 +133,33 @@ export async function coat(id) {
 }
 
 // Load the larger set only for a cat that is about to use a gift.
-export function preparePlay(c) {
-  if (c.art.play || c.art.pending) return;
-  c.art.pending = load(c.art.id + '-play')
-    .then(map => { c.art.play = map; })
-    .catch(() => { /* Keep the regular pose and the separate gift visible. */ })
-    .finally(() => { c.art.pending = null; });
-}
-
-function peanut(t, id) {
-  if (t < 2.28) {
-    const dt = t - (t < 1.28 ? .51 : 1.88);
-    return dt < -.17 ? 57 : dt < 0 ? 58 : dt < .16 ? 59 : dt < .28 ? 58 : 57;
-  }
-  if (t < 3.06) return 40 + Math.floor((t - 2.28) * 10) % 4;
-  if (t < 3.46) return 60;
-  if (t < 3.86) return 61;
-  if (t < 4.97) return 62 + Math.floor((t - 3.86) * 5 / 1.08) % 2;
-  if (t < 5.26) return id === 'gon' ? 53 : 64;
-  const z = t - 5.26;
-  if (z < .27 || (z >= 1.32 && z <= 1.75) || z >= 2.75) return 53;
-  return 53 + Math.floor((z - (z < 1.75 ? .27 : 1.75)) / .115) % 4;
+export function preparePlay(c, kind) {
+  const needed = kind === 'peanut' ? ['nut']
+    : kind === 'mouse' || kind === 'toy' ? ['hunt']
+    : kind === 'churu' || kind === 'scratch' || kind === 'bowl' ? ['play', kind] : ['play'];
+  // Four cats share the toy sheet, and it may have been freed since the last game.
+  const missing = needed.filter(name => !c.art[name] || name === 'hunt' && c.art.hunt !== large.get(toyMap)?.page);
+  if (!missing.length) return;
+  const tasks = missing.map(name => {
+    const key = name === 'hunt' ? 'hunt' : c.art.id + '-' + name;
+    return load(key).then(async map => {
+      if (name !== 'hunt') {
+        // The act copies these into a canvas, so have them unpacked by then.
+        if (!large.has(map)) await map.image.decode?.().catch(() => {});
+        c.art[name] = map;
+        return;
+      }
+      toyMap = map;
+      await warm(map);
+      c.art.hunt = large.get(map).page;
+    });
+  });
+  // A new choice can arrive while the first gift is still loading.
+  if (c.art.pending) tasks.push(c.art.pending);
+  const pending = Promise.allSettled(tasks).then(() => {
+    if (c.art.pending === pending) c.art.pending = null;
+  });
+  c.art.pending = pending;
 }
 
 // Select a drawing in camera space. Row 40 has its own right-facing walk cycle.
@@ -110,7 +218,17 @@ function restingPose(c) {
   if(cuts?.length&&c.restQueue!==cuts){
     c.restQueue=cuts;
     const steps=[];
-    if(state==='idle' && c.restMoving){
+    if(pose==='stretch'){
+      // Rise from the painted side, turn right, then stretch.
+      if(cuts[0][0]===1){
+        cuts[0][0]=loaf;
+        if((loaf===80)!==(art.id==='jam')&&art.walk){
+          turn(steps,leftStep,rightStep);
+          cuts.splice(1,0,...steps);
+        }
+      }
+      c.view=108;
+    }else if(state==='idle' && c.restMoving){
       if(art.walk)turn(steps,lateral??face,face);
       if(pose==='curl')steps.push([loaf,.28]);
       cuts.splice(0,cuts.length,...steps);
@@ -128,6 +246,8 @@ function restingPose(c) {
   return {sit,wash,loaf,curl:alternate?82:2};
 }
 
+// Views drawn with a passing step between each pair of strides.
+const eightSteps={40:120,100:128,104:136,108:144,112:152,116:160};
 export function frameFor(c, time) {
   let rest;
   if(c.act||c.hunt){
@@ -141,10 +261,9 @@ export function frameFor(c, time) {
   const kind = a?.g.k;
   if (a && c.art.play) {
     const t = a.t;
-    if (kind === 'churu' && t < 6) return t % 1.2 < .82 ? 13 : 33;
+    if (kind === 'churu' && t < 6) return 13;   // Only until the licking drawing has loaded.
     if (kind === 'bowl') return 12;
     if (kind === 'scratch') return [49,50,65,52][Math.floor(t / .15) % 4];
-    if (kind === 'peanut') return peanut(t, c.art.id);
   }
   const hunt = c.hunt || (kind === 'mouse' || kind === 'toy' ? a : null);
   if (hunt) {
@@ -152,13 +271,20 @@ export function frameFor(c, time) {
     if (t < 1.6) return [36,37,38,37,36,37,39,38][Math.floor(t / .2)];
     if (t < 2.9) return t < 1.75 ? 23 : t < 2.16 ? 8 : t < 2.3 ? 10 : 9;
   }
-  if (c.state === 'walk' || c.state === 'hop') return (c.art.walk ? (c.view ?? 40) : 40) + Math.floor(c.step * 6) % 4;
+  if (c.state === 'walk' || c.state === 'hop') {
+    const view=c.view ?? 40, eight=c.art.walk && eightSteps[view];
+    const ready=eight && sheets[c.art.id+'-walk'].frames[eight];
+    // Eight drawings: each one advances exactly as far as the planted paw slides back.
+    if(ready)return eight + Math.floor(c.step / .07467) % 8;
+    return (c.art.walk ? view : 40) + Math.floor(c.step * 6) % 4;
+  }
   if (c.state === 'idle' && c.groomT > 0) {
     const t = c.groomT % 2.1;
     const first=rest?.wash??45;
     return first+(t < .36 || t >= 1.6 ? 0 : t < .57 || t >= 1.31 ? 1 : t < .77 || t >= 1.09 ? 2 : 3);
   }
   const phase = (time + c.index * .81) % 5;
+  if (c.pose === 'stretch') return c.t > .7 ? 11 : 27;
   if (c.pose === 'curl') return rest?.curl ?? 2;
   if (c.pose === 'loaf') return rest?.loaf ?? 1;
   if(rest?.sit)return rest.sit;
@@ -169,16 +295,16 @@ export function frameFor(c, time) {
 // face, changes the outline of a cheek, or replaces the entire coat.
 const eyes = {
   // open left/right eye centres followed by the corresponding painted eyelids
-  jam:[[91,211,90,211],[199,228,198,228]],
-  gon:[[201,64,217,67],[240,59,255,62]],
-  ral:[[165,86,169,88],[210,77,213,79]],
-  ses:[[190,78,180,82],[225,75,213,78]]
+  jam:[[30,63,30,63],[60,65,60,65]],
+  gon:[[213,65,213,65],[247,61,247,61]],
+  ral:[[224,74,224,74],[253,71,253,71]],
+  ses:[[190,61,190,61],[219,60,219,60]]
 };
 const oppositeEyes = {
-  jam:[[684,224,683,224],[793,208,792,208]],
-  gon:[[23,95,20,96],[73,102,71,105]],
-  ses:[[17,107,17,103],[65,113,62,112]],
-  ral:[[21,110,19,107],[73,120,68,118]]
+  jam:[[205,64,205,64],[234,63,234,63]],
+  gon:[[45,62,45,62],[77,62,77,62]],
+  ses:[[31,61,31,61],[57,63,57,63]],
+  ral:[[46,69,46,69],[73,69,73,69]]
 };
 const kickEyes = {
   jam:[[330,78],[326,77],[326,78],[324,77]],
@@ -257,24 +383,37 @@ export function makeTongue(){
 }
 
 export function catMaterial(id,tint) {
-  const [left,right]=eyes[id];
-  return new THREE.ShaderMaterial({
-    transparent:true,side:THREE.DoubleSide,toneMapped:false,
+  const [left,right]=eyes[id]??eyes.gon;
+  const material=new THREE.ShaderMaterial({
+    // Without this three.js rebuilds a two-sided transparent material every frame.
+    transparent:true,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
     uniforms:{
       page:{value:null},rect:{value:new THREE.Vector4()},pixels:{value:new THREE.Vector2()},
+      premultipliedPage:{value:false},
       dark:{value:new THREE.Vector3()},ginger:{value:new THREE.Vector3()},cream:{value:new THREE.Vector3()},
       tint:{value:tint},blink:{value:0},lid:{value:new THREE.Vector2()},
       eyeRadius:{value:id==='jam'?new THREE.Vector2(50,43):new THREE.Vector2(16,14)},
       eyeL:{value:new THREE.Vector4(...left)},eyeR:{value:new THREE.Vector4(...right)},
-      body:{value:new THREE.Vector2()},lap:{value:-1},turn:{value:0}
+      body:{value:new THREE.Vector2()},lap:{value:-1},turn:{value:0},
+      breath:{value:new THREE.Vector4()},chest:{value:new THREE.Vector4()},belly:{value:new THREE.Vector2()},
+      tail:{value:new THREE.Vector3()},sway:{value:new THREE.Vector2()}
     },
     vertexShader:`
       varying vec2 local;
       uniform vec2 body;
       uniform float turn;
+      uniform vec3 tail;   // root height, inner edge, side (1 right, -1 left, 0 the whole top)
+      uniform vec2 sway;   // width at the tip in cell units, phase
       void main(){
         local=vec2(uv.x,1.-uv.y);
         vec3 q=position;
+        if(sway.x>0.){
+          // The root stays put and the tip arrives a little later.
+          float h=max(0.,(uv.y-tail.x)/(1.-tail.x));
+          float at=tail.z>0. ? uv.x : 1.-uv.x;
+          float on=tail.z==0. ? 1. : smoothstep(tail.y,tail.y+.08,at);
+          q.x+=sway.x*on*h*h*(3.-h)*.5*sin(sway.y-1.3*h);
+        }
         if(turn!=0.){
           // The whole muzzle must follow the same rigid transform as the tongue.
           // Fade the turn into the chest and keep the front paws planted.
@@ -287,16 +426,28 @@ export function catMaterial(id,tint) {
       }`,
     fragmentShader:`
       uniform sampler2D page;
+      uniform bool premultipliedPage;
       uniform vec4 rect,eyeL,eyeR;
       uniform vec3 dark,ginger,cream,tint;
       uniform vec2 pixels,lid,eyeRadius;
       uniform float blink;
+      uniform vec4 breath,chest;   // amount, density, centre, spread; then the rows from chest to belly
+      uniform vec2 belly;
       varying vec2 local;
       vec4 paint(vec2 p){
         return texture2D(page,vec2(p.x,1.-p.y));
       }
       void main(){
         vec2 p=rect.zw*local;
+        if(breath.x>0.){
+          // The same curve as breath() in seated.js.
+          float d=breath.y,dx=p.x-breath.z;
+          float a=breath.x*smoothstep(chest.x,chest.y,p.y)*(1.-smoothstep(chest.z,chest.w,p.y));
+          float b=breath.x*smoothstep(chest.z+7.*d,chest.w,p.y)*(1.-smoothstep(belly.x,belly.y,p.y))*smoothstep(breath.w,breath.w+14.*d,abs(dx));
+          p+=vec2(clamp(dx,-68.*d,68.*d)*(1./(1.+.017*a)-1.)-sign(dx)*.91*d*b,1.03*d*a+.21*d*b);
+        }
+        // Taken here, before any branch. Inside one, a small screen picks a wrong mip level at the edge of the lid.
+        vec2 gx=dFdx(p)/pixels*vec2(1.,-1.),gy=dFdy(p)/pixels*vec2(1.,-1.);
         vec4 s=paint((rect.xy+p)/pixels);
         if(s.a<.08)discard;
         if(blink>0.){
@@ -304,11 +455,14 @@ export function catMaterial(id,tint) {
           vec2 d=p-eye.xy;
           float r=length(d/eyeRadius);
           if(r<1.){
-            vec3 closed=paint((lid+eye.zw+d)/pixels).rgb;
+            vec2 q=(lid+eye.zw+d)/pixels;
+            vec3 closed=textureGrad(page,vec2(q.x,1.-q.y),gx,gy).rgb;
             float a=(1.-smoothstep(.72,1.,r))*smoothstep(0.,.20,blink-.8*(.5-d.y/(2.*eyeRadius.y)));
             s.rgb=mix(s.rgb,closed,a);
           }
         }
+        // Restore straight colour after filtering so tint and blending apply alpha only once.
+        if(premultipliedPage) s.rgb/=s.a;
         vec3 c=s.rgb*255.;
         float y=dot(c,vec3(.2126,.7152,.0722));
         float warm=smoothstep(40.,86.,c.r-c.b)*smoothstep(7.,22.,c.g-c.b);
@@ -318,6 +472,29 @@ export function catMaterial(id,tint) {
         gl_FragColor=vec4(clamp(c/255.,0.,1.)*mix(vec3(1.),tint,.22),s.a);
       }`
   });
+  // A cat can switch from a composited canvas to a straight-alpha atlas in one frame.
+  material.onBeforeRender=()=>{
+    const u=material.uniforms;
+    u.premultipliedPage.value=!!u.page.value?.premultiplyAlpha;
+  };
+  return material;
+}
+
+// Where the raised tail leaves the body in each walking view. From the
+// front and back only the part above the ears is free to move.
+const tailRoots={jam:[.52,.72],gon:[.63,.92],ses:[.61,.91],ral:[.65,.92]};
+function swayTail(c,time,frame,width) {
+  const u=c.mesh.material.uniforms;
+  const walking=(frame>=40&&frame<=43)||frame>=100;
+  if(!walking||c.act){u.sway.value.x=0;return;}
+  const [root,top]=tailRoots[c.art.id];
+  if(frame>=136)frame=[105,109,113,117][(frame-136)>>3];
+  const right=frame<=43||(frame>=120&&frame<128), left=(frame>=100&&frame<104)||(frame>=128&&frame<136);
+  if(right||left)u.tail.value.set(root,.66,right?-1:1);
+  else if(frame>=112&&!(c.art.id==='gon'&&frame<116))u.tail.value.set(top,0,0);
+  else if(frame>=112)u.tail.value.set(root,.68,-1);
+  else u.tail.value.set(root,.55,frame>=108?-1:1);
+  u.sway.value.set((c.art.id==='jam'?.2:.15)/width,time*4.4+c.index*1.7);
 }
 
 // For every stance, the scale refers to the cat in the board, never the atlas rectangle.
@@ -334,30 +511,38 @@ function actorScale(id,n) {
 // Face width measured relative to the board's chest and trunk. Every action
 // has a common scale, so a changing paw or tail never changes head size.
 const proportions = {
-  jam: {"0":1.107,"8":1.045,"9":1.045,"10":1.045,"13":0.86,"16":1.107,"23":1.074,"33":0.789,"36":0.871,"37":0.871,"38":0.871,"39":0.871,"45":0.971,"46":0.971,"47":0.971,"48":0.971,"49":0.86,"50":0.86,"52":0.86,"53":0.819,"54":0.819,"55":0.819,"56":0.819,"57":0.874,"58":0.874,"59":0.874,"60":0.874,"61":0.91,"62":0.94,"63":0.94,"64":0.963,"65":0.86},
-  gon: {"0":1.033,"1":0.968,"2":0.817,"8":1.072,"9":1.072,"10":1.072,"13":0.832,"16":1.033,"17":0.968,"23":1.12,"33":0.785,"36":0.877,"37":0.877,"38":0.877,"39":0.877,"45":0.792,"46":0.792,"47":0.792,"48":0.792,"49":0.983,"50":0.983,"52":0.983,"53":0.835,"54":0.835,"55":0.835,"56":0.835,"57":0.891,"58":0.891,"59":0.891,"60":0.879,"61":0.937,"62":0.946,"63":0.946,"64":0.937,"65":0.983},
-  ral: {"0":0.904,"1":0.8,"2":0.794,"8":0.992,"9":0.992,"10":0.992,"13":0.896,"16":0.904,"17":0.8,"23":1.021,"33":0.925,"36":0.907,"37":0.907,"38":0.907,"39":0.907,"45":0.84,"46":0.84,"47":0.84,"48":0.84,"49":1.036,"50":1.036,"52":1.036,"53":0.889,"54":0.889,"55":0.889,"56":0.889,"57":0.915,"58":0.915,"59":0.915,"60":0.894,"61":0.898,"62":0.942,"63":0.942,"64":0.914,"65":1.036},
-  ses: {"0":0.997,"1":0.898,"2":0.819,"8":1.058,"9":1.058,"10":1.058,"13":0.915,"16":0.997,"17":0.898,"23":1.011,"33":0.873,"36":0.839,"37":0.839,"38":0.839,"39":0.839,"45":0.852,"46":0.852,"47":0.852,"48":0.852,"49":0.965,"50":0.965,"52":0.965,"53":0.884,"54":0.884,"55":0.884,"56":0.884,"57":0.885,"58":0.885,"59":0.885,"60":0.852,"61":0.906,"62":0.935,"63":0.935,"64":0.89,"65":0.965}
+  jam: {"27":0.91,"11":0.91,"0":1.107,"8":0.96,"9":0.96,"10":0.96,"13":0.86,"16":1.107,"23":1.02,"33":0.789,"36":0.83,"37":0.83,"38":0.83,"39":0.83,"45":0.971,"46":0.971,"47":0.971,"48":0.971,"49":0.86,"50":0.86,"52":0.86,"53":0.819,"54":0.819,"55":0.819,"56":0.819,"57":0.874,"58":0.874,"59":0.874,"60":0.874,"61":0.91,"62":0.94,"63":0.94,"64":0.963,"65":0.86},
+  gon: {"27":0.9,"11":0.9,"0":1.033,"1":0.968,"2":0.817,"8":0.93,"9":0.93,"10":0.93,"13":0.832,"16":1.033,"17":0.968,"23":0.98,"33":0.785,"36":0.82,"37":0.82,"38":0.82,"39":0.82,"45":0.792,"46":0.792,"47":0.792,"48":0.792,"49":0.983,"50":0.983,"52":0.983,"53":0.835,"54":0.835,"55":0.835,"56":0.835,"57":0.891,"58":0.891,"59":0.891,"60":0.879,"61":0.937,"62":0.946,"63":0.946,"64":0.937,"65":0.983},
+  ral: {"27":0.84,"11":0.84,"0":0.904,"1":0.8,"2":0.794,"8":0.84,"9":0.84,"10":0.84,"13":0.896,"16":0.904,"17":0.8,"23":0.87,"33":0.925,"36":0.82,"37":0.82,"38":0.82,"39":0.82,"45":0.84,"46":0.84,"47":0.84,"48":0.84,"49":1.036,"50":1.036,"52":1.036,"53":0.889,"54":0.889,"55":0.889,"56":0.889,"57":0.915,"58":0.915,"59":0.915,"60":0.894,"61":0.898,"62":0.942,"63":0.942,"64":0.914,"65":1.036},
+  ses: {"27":0.96,"11":0.96,"0":0.997,"1":0.898,"2":0.819,"8":0.85,"9":0.85,"10":0.85,"13":0.915,"16":0.997,"17":0.898,"23":0.84,"33":0.873,"36":0.72,"37":0.72,"38":0.72,"39":0.72,"45":0.852,"46":0.852,"47":0.852,"48":0.852,"49":0.965,"50":0.965,"52":0.965,"53":0.884,"54":0.884,"55":0.884,"56":0.884,"57":0.885,"58":0.885,"59":0.885,"60":0.852,"61":0.906,"62":0.935,"63":0.935,"64":0.89,"65":0.965}
 };
 
 // Keep the atlas read-only, including when two residents share a coat.
 // Retain one working texture per cat and release it when the cell changes.
 function seatedPage(c, time, frame, atlas, cell) {
+  const u=c.mesh.material.uniforms;
   const key=c.art.id+frame;
-  const pose=seatPoses[key];
+  const pose=c.art.still ? stillPose : seatPoses[key];
   if(!pose || c.state!=='idle' || c.pose!=='sit' || c.transition?.length ||
      c.act || c.hunt || c.goal || c.want || c.groomT>0) {
     c.seatedStart=null;
     return null;
   }
-  if(c.seated?.key!==key) {
-    const [x,y,w,h]=cell;
+  // A seat alternates between two drawings. Keep both, so a head tilt never
+  // reads the atlas back again.
+  const kept=c.seats??=[];
+  const known=kept.find(seat=>seat.key===key&&seat.atlas===atlas);
+  if(known)c.seated=known;
+  else {
+    const [,,w,h]=cell, cut=c.frame==null ? {image:atlas.image,x:cell[0],y:cell[1]} : cutOut(atlas,cell);
+    if(!cut)return undefined;
     const canvas=document.createElement('canvas');
     canvas.width=w;
     canvas.height=h;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     if(!ctx)return null;
-    ctx.drawImage(atlas.image,x,y,w,h,0,0,w,h);
+    ctx.drawImage(cut.image,cut.x,cut.y,w,h,0,0,w,h);
+    if(cut.image!==atlas.image)cut.image.close();
     const rig=seatedRig(ctx.getImageData(0,0,w,h).data,w,h,pose);
     const page=new THREE.DataTexture(rig.pixels,w,h);
     page.flipY=true;
@@ -365,8 +550,9 @@ function seatedPage(c, time, frame, atlas, cell) {
     page.minFilter=atlas.minFilter;
     page.magFilter=atlas.magFilter;
     page.anisotropy=atlas.anisotropy;
-    c.seated?.page.dispose();
-    c.seated={key,rig,page};
+    c.seated={key,rig,page,atlas};
+    kept.push(c.seated);
+    if(kept.length>2)kept.shift().page.dispose();
   }
   const {rig,page}=c.seated;
   // Share the meadow clock across arrivals and head tilts. The longest
@@ -380,28 +566,89 @@ function seatedPage(c, time, frame, atlas, cell) {
   // other tracks in once, without restarting on a #0 / #16 change.
   if(!motion.blink)c.skipBlink=false;
   if(c.skipBlink)motion.blink=0;
+  motion.blink=Math.max(motion.blink,c.petLid||0);   // A slow blink while petted.
   const weight=THREE.MathUtils.smoothstep(time-c.seatedStart,0,.2);
   motion.tail*=weight;
   motion.ear*=weight;
   motion.breath*=weight;
-  rig.draw(motion);
-  page.needsUpdate=true;
+  if(pose.density || !pose.protect && pose.tail!=='jam'){
+    // Breathe in the shader. Moving every pixel here would take longer than a
+    // frame on a phone. Only paws or a tail that must hold still need the rig.
+    const [cx,y0,y1,y2,y3,y4,y5,spread,q]=pose.chest;
+    u.breath.value.set(motion.breath*q,pose.density||1,cx,spread);
+    u.chest.value.set(y0,y1,y2,y3);
+    u.belly.value.set(y4,y5);
+    motion.breath=0;
+  }
+  // Thirty drawings a second are enough for a tail. Each one is a new upload.
+  if(!(time-c.seated.drawn<1/30-1e-6)){
+    if(rig.draw(motion))page.needsUpdate=true;
+    c.seated.drawn=time;
+  }
   return page;
 }
 
+// Coats picked by hand have one seated drawing. They breathe, flick an ear and
+// sway the tail, and stay seated until their other poses are drawn.
+const stillPose={
+  id:'still',eyes:[],
+  ear:[130,62,-1,98,168,6,38,70,1],
+  chest:[175,170,205,215,285,295,365,75,1],
+  tail:[58,112,408,3,-1.7,146,8,434,[[40,392],[58,386],[100,384],[125,389],[146,400]]]
+};
+function drawStill(c, time) {
+  if(c.art.motion)return c.art.motion.draw(c,time,seatedMotion,seatedRig);
+  const map=c.art.still,{width:w,height:h}=map.image,u=c.mesh.material.uniforms;
+  if(c.transition)c.transition.length=0;
+  c.composite=c.tongue.visible=false;
+  u.page.value=seatedPage(c,time,0,map,[0,0,w,h])||map;
+  if(c.frame!==0){
+    u.rect.value.set(0,0,w,h);
+    u.pixels.value.set(w,h);
+    c.frame=0;
+  }
+  const scale=1.93/410;
+  c.mesh.scale.set(w*scale,h*scale,1);
+  c.mesh.position.set(0,-4*scale,0);
+  return 0;
+}
+
 export function drawCat(c, time) {
+  const breathing=c.mesh.material.uniforms.breath.value.x;
+  c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
+  if(c.art.still)return drawStill(c,time);
+  if(toyMap && ['mouse','toy'].includes(c.goal?.k))resident(toyMap,time);
+  // Step off the scratch pose into the right-facing seat. Prepare both head angles if it alternates.
+  if(c.act?.g.k==='scratch' && c.act.t>=c.act.dur-1 && !c.act.seatQueued){
+    c.act.seatQueued=true;
+    const sit=seats[c.art.id]?.[rightStep]?.[0];
+    for(const n of sit ? [sit] : [0,16]){
+      const name=sheetFor(c.art,n), map=c.art[name], cell=sheets[c.art.id+"-"+name]?.frames[n];
+      if(map && cell && !c.seats?.some(p=>p.key===c.art.id+n && p.atlas===map))cutOut(map,cell,true);
+    }
+  }
+  if(drawChuru(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets) || drawHunt(c))return c.frame;
   const {mesh,art}=c, id=art.id;
   const requested=frameFor(c,time);
   const play=sheets[id+'-play'].frames[requested] && art.play;
   const walk=requested>=100 && art.walk;
-  const rest=sheets[id+'-rest'].frames[requested] && art.rest;
-  const sheet=sheets[id+(walk ? '-walk' : play ? '-play' : rest ? '-rest' : '-daily')];
+  const facing=sheets[id+'-seat']?.frames[requested] && art.seat;
+  const lying=!facing && sheets[id+'-loaf']?.frames[requested] && art.loaf;
+  const rest=!facing && !lying && sheets[id+'-rest'].frames[requested] && art.rest;
+  const sheet=sheets[id+(walk ? '-walk' : play ? '-play' : facing ? '-seat' : lying ? '-loaf' : rest ? '-rest' : '-daily')];
   const portrait=!play && !art.daily;
   const frame=portrait ? 0 : requested;
   const [x,y,w,h,bw,bh,delta]=sheet.frames[frame];
-  const atlas=walk || play || rest || art.daily || art.portrait;
+  const atlas=walk || play || facing || (lying && art.loaf) || rest || art.daily || art.portrait;
   const seated=!portrait && seatedPage(c,time,frame,atlas,sheet.frames[frame]);
-  const map=seated || atlas;
+  lookAhead(c,time);
+  sweep(time);
+  const map=seated===undefined ? null : seated || resident(atlas,time) || (c.frame==null && atlas);
+  if(!map){
+    // Not unpacked yet. Keep the whole previous drawing: page, cell, size and feet.
+    mesh.material.uniforms.breath.value.x=breathing;
+    return c.frame;
+  }
   const u=mesh.material.uniforms;
   const loaf=frame===1 || frame===80;
   if (frame!==c.frame || u.page.value!==map) {
@@ -416,13 +663,17 @@ export function drawCat(c, time) {
     u.cream.value.fromArray(delta,6);
     if(loaf){
       const opposite=frame===80;
-      const [left,right]=(opposite?oppositeEyes:eyes)[id];
+      const drawn=sheet.eyes?.[frame];   // both eyes, then the radius, in a redrawn cell
+      const [left,right]=drawn??(opposite?oppositeEyes:eyes)[id];
       u.lid.value.fromArray(sheet.frames[opposite?81:17]);
       u.eyeL.value.fromArray(left);
       u.eyeR.value.fromArray(right);
-      if(id!=='jam'){
-        if(opposite)u.eyeRadius.value.set(id==='ral'?28:23,id==='ral'?23:21);
-        else u.eyeRadius.value.set(16,14);
+      if(drawn)u.eyeRadius.value.fromArray(drawn[2]??[59,50]);
+      else if(id==='jam')u.eyeRadius.value.set(50,43);
+      else{
+        if(lying)u.eyeRadius.value.set(36,36);
+        else if(opposite)u.eyeRadius.value.set(id==='ral'?28:23,id==='ral'?23:21);
+        else u.eyeRadius.value.set(id==='ses'?18:16,id==='ral'?14:15);
       }
     }
     c.frame=frame;
@@ -438,8 +689,14 @@ export function drawCat(c, time) {
     const opening=c.state==='walk'||c.state==='hop';
     u.blink.value=THREE.MathUtils.smoothstep(opening?remaining:.28-remaining,.02,.22);
   }
+  if(loaf)u.blink.value=Math.max(u.blink.value,c.petLid||0);
   u.lap.value=-1;
   mesh.scale.set(bw*scale,bh*scale,1);
+  if(frame===11&&c.pose==='stretch'){
+    // Reach slowly, then ease back before standing.
+    const reach=THREE.MathUtils.smoothstep(2.4-c.t,0,.8)*THREE.MathUtils.smoothstep(c.t-.7,0,.3);
+    mesh.scale.x*=.97+.05*reach;mesh.scale.y*=1.02-.04*reach;
+  }
   // Source pixels between the planted paws and crop bottom, including any tail overhang.
   const footInset = portrait ? 3 : (sheet.footInsets?.[frame] ?? 3);
   let dx=0,dy=-footInset*bh*scale/h;
@@ -452,12 +709,13 @@ export function drawCat(c, time) {
   }
   if(frame===12)[dx,dy]=drinkingPose(c,u,w,h,bw*scale,bh*scale);
   if(house){
-    // Centred inside the quilted opening. The wide shell surrounds the
-    // whole sleeping silhouette, including the haunches and tail.
+    // Centred inside the quilted opening. The rim is drawn again in front
+    // of the cat, so the body keeps its size and tucks in behind it.
     const shell=c.act.g.m.scale;
-    dx=-.16*shell.x;
-    dy=.35*shell.y-.18-.50*mesh.scale.y;
+    dx=-.156*shell.x;
+    dy=.105*shell.y;   // every tail rests on the pad, whatever the height of the curl
   }
+  swayTail(c,time,frame,mesh.scale.x);
   mesh.position.set(dx,dy,house?.025:0);
   c.composite=!!play && frame!==12;
   return frame;
@@ -474,8 +732,8 @@ export function waterRipple(g,t) {
 
 export const gifts = {
   churu: ['츄르', .87, 'churu'],
-  house: ['숨숨집', 4.25, 'hideaway'],
-  scratch: ['스크래쳐', 2.32, 'scratcher-dish', 'scratcher-oval'],
+  house: ['숨숨집', 3.3, 'hideaway'],
+  scratch: ['스크래쳐', 2.32, 'scratcher-oval'],
   mouse: ['쥐돌이', .88, 'mouse'],
   peanut: ['땅콩 캣잎', .76, 'catnip-peanut', 'catnip-peanut-round', 'catnip-peanut-smile'],
   bowl: ['전용 물그릇', .56, 'cup-cat', 'cup-dog']
@@ -506,6 +764,14 @@ export function giftArt(k, variant) {
     material.map = map;
     material.needsUpdate = true;
     mesh.scale.set(width, width * map.image.height / map.image.width, 1);
+    if(k==='house'){
+      const c=document.createElement('canvas'),w=c.width=map.image.width,h=c.height=map.image.height,x=c.getContext('2d');
+      x.drawImage(map.image,0,0);x.globalCompositeOperation='destination-out';x.filter='blur(2px)';
+      x.beginPath();x.ellipse(w*.343,h*.641,w*.181,h*.211,0,0,Math.PI*2);x.fill();
+      const rim=new THREE.CanvasTexture(c);rim.colorSpace=THREE.SRGBColorSpace;rim.anisotropy=2;
+      const front=new THREE.Mesh(mesh.geometry,new THREE.MeshBasicMaterial({map:rim,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
+      front.visible=false;mesh.add(front);mesh.userData.front=front;
+    }
     mesh.userData.ready = true;
   }).catch(() => { mesh.userData.ready = false; });
   return mesh;

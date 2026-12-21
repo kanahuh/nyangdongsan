@@ -32,19 +32,66 @@ async function photoPreview(file) {
   }
 }
 
-// One cat at a time (Q5), across tabs too. The browser frees the lock when a
-// tab closes, so a crash never leaves the guardian stuck.
+// Some browsers, including HTTP previews on a phone, lack Web Locks.
+// IndexedDB serializes read/write transactions across tabs. Keep only a
+// deadline, never a photo, profile or device id. A crashed tab expires.
+async function claimLocalGeneration() {
+  const db=await new Promise((resolve,reject)=>{
+    const open=indexedDB.open('nyang-generation',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('locks');
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>resolve(open.result);
+  });
+  let deadline=0, timer;
+  const change=remove=>new Promise((resolve,reject)=>{
+    const tx=db.transaction('locks','readwrite');
+    const store=tx.objectStore('locks'), read=store.get('current');
+    let acquired=false;
+    read.onsuccess=()=>{
+      const now=Date.now(), prior=read.result;
+      if(deadline ? prior!==deadline : prior>now && prior<=now+60000)return;
+      if(remove)store.delete('current');
+      else {
+        deadline=now+60000;
+        store.put(deadline,'current');
+        acquired=true;
+      }
+    };
+    tx.oncomplete=()=>resolve(acquired);
+    tx.onabort=()=>reject(tx.error);
+  });
+  try {
+    if(!await change(false)){db.close();return null;}
+  } catch(error){db.close();throw error;}
+  const release=()=>{
+    if(!timer)return;
+    clearInterval(timer);
+    timer=null;
+    window.removeEventListener('pagehide',release);
+    change(true).catch(()=>{}).finally(()=>db.close());
+  };
+  timer=setInterval(()=>change(false).then(ok=>{if(!ok)release();},release),15000);
+  window.addEventListener('pagehide',release);
+  return release;
+}
+
+// One cat at a time (Q5), across tabs too.
 function claimGeneration() {
-  if(!navigator.locks)return Promise.resolve(()=>{});
+  if(!navigator.locks)return claimLocalGeneration();
   return new Promise(resolve=>{
     navigator.locks.request('nyang-generate',{ifAvailable:true},lock=>
       lock ? new Promise(release=>resolve(release)) : resolve(null)
-    ).catch(()=>resolve(()=>{}));
+    ).catch(()=>resolve(claimLocalGeneration()));
   });
 }
 
 export function bindArrival({onArrive, starDay, previewOnly}) {
+  const track=name=>{
+    if(!previewOnly)try{window.count?.(name);}catch{ /* Analytics must not block registration. */ }
+  };
   document.getElementById('bring').onclick = () => {
+    if(document.querySelector('#arrival[open]'))return;
+    track('adopt_click');
     const dialog = document.createElement('dialog');
     dialog.id = 'arrival';
     dialog.setAttribute('aria-labelledby', 'arrival-title');
@@ -55,7 +102,10 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     const find = selector => dialog.querySelector(selector);
     const portrait = look => '/meadow/' + look + '.webp';
     const coats=breeds.flatMap(b=>b.coats);
-    let chosen=null, draftDate='';
+    // One open dialog is one registration. Even after a lost response,
+    // returning to the form must not create another cat on the next submit.
+    const requestId=submissionId();
+    let chosen=null, draftDate='', confirmedLook=null;
     const tiles=items=>items.map(({look,label})=>
       `<button type="button" data-look="${look}" aria-pressed="${chosen?.look===look}"><img src="${portrait(look)}" alt="">${label}</button>`).join('');
     const choices=()=>`
@@ -63,9 +113,10 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
       <div class="looks">${tiles(breeds[0].coats)}</div>
       <h3>다른 품종</h3>
       <div class="looks breeds">${tiles(breeds.slice(1).flatMap(b=>b.coats))}</div>`;
-    let submitting=false;
+    let submitting=false, cancelPreview=null;
     dialog.oncancel = e => { if(submitting)e.preventDefault(); };
     dialog.onclose = () => {
+      cancelPreview?.();
       photos.forEach(url => URL.revokeObjectURL(url));
       dialog.remove();
     };
@@ -92,6 +143,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     function browse() {
       show('사진 없이 직접 고르기',choices(),introduce);
       for(const button of dialog.querySelectorAll('[data-look]'))button.onclick=()=>{
+        confirmedLook=null;
         chosen=coats.find(c=>c.look===button.dataset.look);
         photos.splice(0).forEach(url=>URL.revokeObjectURL(url));
         introduce();
@@ -99,6 +151,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     }
 
     function introduce() {
+      cancelPreview?.();
       const now = new Date();
       const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       show('우리 아이를 소개해 주세요', `
@@ -141,6 +194,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
           tile.innerHTML = `<img src="${url}" alt=""><span>×</span>`;
           tile.disabled = busy;
           tile.onclick = () => {
+            confirmedLook=null;
             URL.revokeObjectURL(photos.splice(index, 1)[0]);
             error.textContent = '';
             refresh();
@@ -178,6 +232,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
           try {
             const preview = await photoPreview(file);
             if (!dialog.open) return;
+            confirmedLook=null;
             chosen=null;
             photos.push(URL.createObjectURL(preview));
           } catch {
@@ -221,7 +276,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
       };
       const read = () => {
         draftDate=date.value;
-        Object.assign(profile,{name:name.value.trim(),age:age.value,date:isoDay(draftDate)||''});
+        Object.assign(profile,{name:name.value.trim().normalize('NFC'),age:age.value,date:isoDay(draftDate)||''});
       };
       find('.manual').onclick=()=>{read();browse();};
       const warn = (field, message) => {
@@ -233,18 +288,25 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
         event.preventDefault();
         if(next.disabled)return;
         read();
-        if (!profile.name || profile.name.length > 10 || /[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ\p{Cc}\p{Cf}<>]/u.test(profile.name)) {
+        if (/[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ]/u.test(profile.name))return warn(name,'이름을 완성된 글자로 적어 주세요.');
+        if (!profile.name || profile.name.length > 10 || /[\p{Cc}\p{Cf}<>]/u.test(profile.name)) {
           return warn(name, name.value.trim() ? '이름을 다시 확인해 주세요. 열 글자까지 적을 수 있어요.' : '아이 이름을 알려 주세요.');
         }
         if (date.value.trim() && !profile.date) return warn(date, '날짜를 다시 확인해 주세요. 오늘까지의 날짜를 2024.03.12처럼 적어 주세요.');
         if (!age.validity.valid) return warn(age, '나이는 0부터 30까지 숫자로 적어 주세요.');
-        if(!photos.length)return chooseLook(false);
+        if(!photos.length||confirmedLook)return chooseLook(photos.length>0);
         next.disabled=true;
+        const request=photos.slice();
         claimGeneration().then(release=>{
           if(!dialog.open || !next.isConnected)return release?.();
+          if(request.length!==photos.length || request.some((url,i)=>url!==photos[i]))return release?.();
           next.disabled=false;
           if(release)return chooseLook(true,release);
           find('.form-error').textContent='지금 다른 아이의 모습을 만들고 있어요. 완성되면 그때 진행할 수 있어요.';
+        },()=>{
+          if(!dialog.open || !next.isConnected)return;
+          next.disabled=false;
+          find('.form-error').textContent='다른 창에서 만들고 있는지 확인할 수 없어요. 잠시 뒤 다시 시도하거나 사진 없이 직접 골라 주세요.';
         });
       };
     }
@@ -252,8 +314,8 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     async function chooseLook(usePhotos,release) {
       const {name,date}=profile;
       const age=profile.age===''?null:Number(profile.age);
-      const requestId=submissionId();
       const started=performance.now();
+      delete dialog.dataset.previewMs;
       let pending=false, generation=0, selection=null;
       show('우리 아이와 닮았나요?', `
         <p class="progress" role="status"></p>
@@ -311,6 +373,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
           await Promise.all([large.decode(),small.decode()]);
           if(!current() || run!==generation)return;
           selection={look,appearance,picture};
+          confirmedLook={look,appearance};
           card.hidden=false;
           next.disabled=false;
           find('.details').hidden=!look.startsWith('coats/ksh-');
@@ -345,6 +408,9 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
         next.textContent='초원에 데려다 주고 있어요…';
         try {
           await onArrive({name,age,date,look,appearance},requestId,picture);
+          // The dialog closes on its first acknowledged arrival, including
+          // a successful retry after the original response was lost.
+          track('adopt_done');
           dialog.close();
         } catch(error) {
           if(!current())return;
@@ -361,15 +427,23 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
           if(['limit','conflict'].includes(error.message))next.disabled=true;
         }
       };
+      if(confirmedLook)return update(confirmedLook);
       if(usePhotos){
+        const job=new AbortController();
+        const cancel=()=>{
+          job.abort();
+          release();
+          if(cancelPreview===cancel)cancelPreview=null;
+        };
+        cancelPreview=cancel;
         progress.textContent='첫 사진의 얼굴과 털색을 살피고 있어요.';
         custom.hidden=true;
         try {
-          const candidate=await readCoat(photos).catch(()=>null);
+          const candidate=await readCoat(photos.slice(),job.signal).catch(()=>null);
           if(!current())return;
           custom.hidden=false;
           if(candidate)return await update(candidate);
-        } finally { release(); }
+        } finally { if(!job.signal.aborted)cancel(); }
         progress.textContent='얼굴을 찾기 어려워요. 이전 화면에서 정면 사진을 다시 고르거나 아래에서 무늬를 골라 주세요.';
       } else if(chosen)return update({look:chosen.look,appearance:originalAppearance()});
       custom.open=true;

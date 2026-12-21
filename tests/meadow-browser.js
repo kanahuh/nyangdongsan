@@ -46,7 +46,14 @@ async function exercise(){
   await Promise.all(cats.map(c=>c.art.pending));
   check(cats.every(c=>c.art.play&&c.art.walk&&c.art.daily),'그림 시트 누락');
 
-  const savePose=(c,n)=>{c.transition=[[n,.1]];drawCat(c,0);c.transition=[];};
+  // A cold sheet can retain the previous frame while it decodes. Only the
+  // comparison pose may wait. The house must still show #2 on entry.
+  const savePose=async(c,n)=>{
+    c.transition=[[n,.1]];
+    try{
+      await waitUntil(()=>drawCat(c,0)===n&&c.frame===n,'기준 자세 '+c.owner+' #'+n);
+    }finally{c.transition=[];}
+  };
   const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
   const rows=dirs.map(v=>walkingView(...v,right));
   const outsideCurl=new Map();
@@ -65,20 +72,24 @@ async function exercise(){
     Object.assign(c,{step,view,transition});
     check(drawn.size===48,'여섯 방향의 걷기 여덟 장');
     check(Math.abs(rightWidth/left-1)<.03,"좌우 평균 몸 길이");
-    savePose(c,2);
+    await savePose(c,2);
     outsideCurl.set(c,c.mesh.scale.clone());
     drawCat(c,0);
   }
   playback.renderFrame=false;
   let total=0,kicks=0,laps=0;
+  const giftCases=['bowl','bowl','peanut','house','mouse','churu','scratch'];
+  const hasPeanut=!!query('#gifts').querySelector('[data-kind=peanut]');
   for(const [index,c] of cats.entries()){
-    for(const kind of ['bowl','bowl','peanut','house','mouse','churu','scratch']){
+    for(const [cycle,kind] of giftCases.entries()){
+      // 땅콩을 잠시 빼도 다음 아이의 두 물컵은 항상 0번, 1번이다.
+      if(kind==='peanut'&&!hasPeanut)continue;
+      const kicksBefore=kicks;
       for(const other of cats)other.t=1e5;
-      const cycle=total%7;
       if(kind==='bowl')forcedCup=randomSeed=cycle;
       click('#find');query('#choices').children[index].click();
       check(query('#giftBtn').textContent==='선물하기','카드 버튼');
-      click('#giftBtn');query('#gifts').children[Object.keys(gifts).indexOf(kind)].click();
+      click('#giftBtn');query('#gifts').querySelector(`[data-kind=${kind}]`).click();
       const g=GIFTS.at(-1);
       check(g.busy===c&&g.k===kind,'선물 주인');
       await waitUntil(()=>g.m.userData.ready && !c.art.pending,kind);
@@ -126,6 +137,7 @@ async function exercise(){
         if(reached&&!c.act)break;
       }
       check(reached&&!c.act,kind+' 시작·종료 '+index);
+      if(kind==='peanut')check(kicks>kicksBefore,'땅콩 발차기 '+index);
       if(kind==='bowl'){
         check(tip>5&&g.m.visible&&g.m.material.map===map,'물 마시기');
         check(Math.hypot(c.x-g.x,c.z-g.z)>.9 && c.mesh.renderOrder<g.m.renderOrder,'일어날 때 물컵에 앞발이 겹침');
@@ -185,12 +197,27 @@ async function exercise(){
   for(let i=0;i<9;i++)files.items.add(new File([blob],i+'.webp',{type:'image/webp'}));
   query('#files').files=files.files;await query('#files').onchange();
   check(document.querySelectorAll('#photos img').length===8&&query('#upload').disabled,'사진 9장 중 8장');
+  query('#petname').value='보ㄹ';
+  query('#petname').dispatchEvent(new Event('input',{bubbles:true}));
+  check(!query('.form-error').textContent,'조합 중 이름에 오류가 뜸');
+  click('#arrival .next');
+  check(query('.form-error').textContent==='이름을 완성된 글자로 적어 주세요.','미완성 이름 확인');
   query('#petname').value='검증';
   click('#arrival .next');
   await waitUntil(()=>query('.public-card:not([hidden])') && !query('#arrival .next').disabled,'첫 모습');
   check(query('.who b').textContent==='검증'&&!query('.who span').textContent,'공개 전 이름과 날짜 공란');
   check(cats.length===4 && !query('.public-card img[src^="blob:"]'),'등록 전 비공개');
+  const eyes=query('#arrival [data-part="eyes"]');
+  eyes.value='blue';
+  eyes.dispatchEvent(new Event('change'));
+  await waitUntil(()=>!query('#arrival .next').disabled,'눈 색 변경');
   const preview=query('.public-card .large').src;
+  click('#arrival .back');
+  query('#petname').value='검증이';
+  click('#arrival .next');
+  await waitUntil(()=>!query('#arrival .next').disabled && query('.public-card:not([hidden])'),'이전에서 돌아옴');
+  check(query('.who b').textContent==='검증이' && query('#arrival [data-part="eyes"]').value==='blue'
+    && query('.public-card .large').src===preview,'이름만 고치면 고른 눈 색과 그림을 유지');
   click('#arrival .next');
   await waitUntil(()=>!query('#arrival') && cats.length===5,'미리보기 초원에 도착');
   check(cats.length===5&&cats.at(-1).def.date==='','날짜 미입력');
@@ -227,7 +254,7 @@ async function exercise(){
   check(licks===9&&purred&&!guest.purrOn&&!extended&&!motion.packet&&motion.accepts('churu'),'아홉 번 핥기와 골골 뒤 복귀');
   check(GIFTS.length===before&&guest.art.still.image.toDataURL()===original,'바닥 선물과 첫 모습 보존');
   showCat(resident);
-  check(query('#gifts').querySelectorAll('button:not([hidden])').length===Object.keys(gifts).length,'기존 아이의 선물 복원');
+  check(query('#gifts').querySelectorAll('button:not([hidden])').length===query('#gifts').querySelectorAll('button').length,'기존 아이의 선물 복원');
   click('#closeBtn');
   const ownCup=makeGift('bowl',0,0,0,0,resident.owner);
   check(guest.owner!==resident.owner&&!goGift(guest,ownCup),'같은 털색의 다른 아이가 선물 사용');

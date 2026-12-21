@@ -6,7 +6,10 @@ execFileSync(process.execPath,['scripts/preview.cjs',out])
 const test=fs.readFileSync('tests/meadow-browser.js','utf8')
 const source=fs.readFileSync(out,'utf8')
  .replace('const GKEY=',"const storage=new Map();const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};\nconst GKEY=")
- .replace("const RND=Math.random;", "let randomSeed=0;const RND=()=>((randomSeed++%2)?.98:.02);")
+ .replace("const RND=Math.random;", "let randomSeed=0,forcedCup=0;const RND=()=>((randomSeed++%2)?.98:.02);")
+ // Placement retries consume a variable number of draws. Exercise both
+ // cups independently of which candidate position was reachable.
+ .replace('Math.floor(RND()*variants)',"k==='bowl'?forcedCup:Math.floor(RND()*variants)")
  .replace('function nowHour(){','let hour=12; function nowHour(){return hour;} function deviceHour(){')
  .replace('const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);','const dt=1/30;')
  .replace('renderer.render(scene,camera);requestAnimationFrame(tick)','if(playback.renderFrame)renderer.render(scene,camera);')

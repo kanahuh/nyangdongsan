@@ -18,7 +18,6 @@ function curve(points,x,col=1) {
 // Seconds in a 22.8 s cycle. Each beat has a rise, a hold and a return.
 const breaths = [0,3.72,7.63,11.39,15.28,19.08,22.8];
 const depth = [1,.94,.89,1,.95,.92];
-const tailBeats = [[1.92,.87,.17,1.23,1],[10.24,1.02,.12,1.38,.78],[17.68,.83,.1,1.18,.91]];
 const earBeats = [[5.28,.105,.012,.187,1],[14.86,.095,.012,.19,.78],[20.92,.11,.012,.185,.61]];
 const blinkBeats = [[.82,.157,.108,.278,1],[6.77,.201,.2,.347,1],[12.98,.143,.086,.245,1],[18.47,.214,.216,.379,1]];
 function pulse(t,start,up,hold,down,peak) {
@@ -32,13 +31,17 @@ function track(beats,t) {
   }
   return 0;
 }
+// Two unhurried swishes, then a short rest. Four rounds fill the cycle.
+function swish(t) {
+  return t<3.9 ? Math.sin(t/1.95*Math.PI*2)*Math.min(1,ease(0,.5,t)+.35) : 0;
+}
 export function seatedMotion(seconds) {
   const t=((seconds%22.8)+22.8)%22.8;
   let k=0;
   while(k<5 && t>=breaths[k+1])k++;
   return {
     breath:pulse(t,breaths[k],1.48,.12,breaths[k+1]-breaths[k]-1.6,depth[k]),
-    tail:track(tailBeats,t),ear:track(earBeats,t),blink:track(blinkBeats,t)
+    tail:swish(t%5.7),ear:track(earBeats,t),blink:track(blinkBeats,t)
   };
 }
 
@@ -79,7 +82,7 @@ function bridgeGuide(m,src,index) {
 
 // Precompute each eyelid column. Pick the darkest local upper-rim pixel
 // once, then follow the grain of the brow and cheek as the eye closes.
-function eyelids({eyes,limits,bridge},src,index) {
+function eyelids({eyes,limits,bridge,density=1},src,index) {
   const guide=bridge && bridgeGuide(bridge,src,index);
   const cols=[];
   for(const [eye,{bounds,line,trace}] of eyes.entries()) {
@@ -87,15 +90,15 @@ function eyelids({eyes,limits,bridge},src,index) {
     for(let x=bounds[0]+1;x<bounds[3];x++) {
       const t=clamp((x-a)/(b-a));
       const shut=mix(left,right,t)+4*t*(1-t)*(bottom-(left+right)/2);
-      const sx=Math.round(mix(a+2,b-2,t));
+      const sx=Math.round(mix(a+2*density,b-2*density,t));
       const rim=Math.round(curve(trace,sx,3));
       let ink,lum=Infinity;
-      for(let y=rim-1;y<=rim+2;y++) {
+      for(let y=rim-Math.round(density);y<=rim+Math.round(2*density);y++) {
         const i=index(sx,y),value=src[i]*.38+src[i+1]+src[i+2]*.15;
         if(value<lum){lum=value;ink=i;}
       }
       const u=curve(trace,x),l=curve(trace,x,2);
-      const stop=Math.min(l+9,limits?curve(limits,x):Infinity);
+      const stop=Math.min(l+9*density,limits?curve(limits,x):Infinity);
       const col={x,t,shut,ink,bounds,dir:eye?1:-1,u,l,edge:curve(trace,x,3),stop};
       if(guide && eye===1) {
         col.fur=[];
@@ -111,6 +114,8 @@ export function seatedRig(src,w,h,pose) {
   const out=new Uint8ClampedArray(src.length);
   const index=(x,y)=>4*(y*w+x);
   const lids=eyelids(pose,src,index);
+  // Pose coordinates are native. Scale only the original screen-space distances.
+  const d=pose.density || 1;
   const ses=pose.id==='ses',jam=pose.tail==='jam',dy=h-303;
 
   // Bilinear sampling in premultiplied space keeps the fine silhouette
@@ -119,6 +124,16 @@ export function seatedRig(src,w,h,pose) {
     if(weight<=0||u<0||v<0||u>=w-1||v>=h-1)return;
     const l=Math.floor(u),t=Math.floor(v),a=u-l,b=v-t;
     const i=index(x,y),k=index(l,t),m=k+4*w;
+    // Most fur is opaque and most of the cell is empty. Skip the blending there.
+    if(weight===1){
+      const sum=plane[k+3]+plane[k+7]+plane[m+3]+plane[m+7];
+      if(sum===0){if(out[i+3])out.fill(0,i,i+4);return;}
+      if(sum===1020){
+        const p=(1-a)*(1-b),q=a*(1-b),r=(1-a)*b,z=a*b;
+        for(let c=0;c<3;c++)out[i+c]=plane[k+c]*p+plane[k+4+c]*q+plane[m+c]*r+plane[m+4+c]*z;
+        out[i+3]=255;return;
+      }
+    }
     const n=(1-a)*(1-b)*plane[k+3],e=a*(1-b)*plane[k+7],s=(1-a)*b*plane[m+3],z=a*b*plane[m+7];
     const o=out[i+3]*(1-weight),alpha=weight*(n+e+s+z)+o;
     if(alpha<.5){out.fill(0,i,i+4);return;}
@@ -129,7 +144,7 @@ export function seatedRig(src,w,h,pose) {
     const [ex,ey,side,outer,inner,top,fade,base,amp]=pose.ear;
     const angle=side*8.6*amp*t*Math.PI/180;
     for(let y=top;y<base;y++)for(let x=Math.min(outer,inner);x<=Math.max(outer,inner);x++){
-      const m=(1-ease(fade,base,y))*(1-ease(inner+15*side,inner,x));
+      const m=(1-ease(fade,base,y))*(1-ease(inner+15*d*side,inner,x));
       if(m<=0)continue;
       const c=Math.cos(angle*m),s=Math.sin(angle*m),dx=x-ex,dy=y-ey;
       sample(x,y,ex+c*dx+s*dy,ey-s*dx+c*dy);
@@ -140,14 +155,14 @@ export function seatedRig(src,w,h,pose) {
   const chestColumns=Array.from({length:w},(_,x)=>({
     patch:jam?ease(78,94,x)*(1-ease(138,149,x)):0,
     fixed:hold?ease(hold[0]-12,hold[0],x)*(1-ease(hold[1],hold[1]+12,x)):0,
-    flank:ease(spread,spread+14,Math.abs(x-center))
+    flank:ease(spread,spread+14*d,Math.abs(x-center))
   }));
   function breath(t){
     const [cx,y0,y1,y2,y3,y4,y5,,q]=pose.chest;
     t*=q;
     for(let y=y0+1;y<y5;y++){
       const chest=ease(y0,y1,y)*(1-ease(y2,y3,y));
-      const belly=ease(y2+7,y3,y)*(1-ease(y4,y5,y));
+      const belly=ease(y2+7*d,y3,y)*(1-ease(y4,y5,y));
       const protect=hold?ease(hold[2]-22,hold[2],y):0;
       const chestMask=jam?ease(130+dy,151+dy,y):0;
       for(let x=1;x<w-1;x++){
@@ -155,8 +170,8 @@ export function seatedRig(src,w,h,pose) {
         const col=chestColumns[x],patch=col.patch*chestMask,fixed=col.fixed*protect;
         const a=t*chest*(1-patch)*(1-fixed),b=t*belly*col.flank*(1-fixed);
         if(a+b<.00001)continue;
-        const u=cx+Math.max(-68,Math.min(68,dx))*(1/(1+.017*a)-1)+dx-Math.sign(dx)*.91*b;
-        sample(x,y,u,y+1.03*a+.21*b);
+        const u=cx+Math.max(-68*d,Math.min(68*d,dx))*(1/(1+.017*a)-1)+dx-Math.sign(dx)*.91*d*b;
+        sample(x,y,u,y+1.03*d*a+.21*d*b);
       }
     }
   }
@@ -195,16 +210,21 @@ export function seatedRig(src,w,h,pose) {
     }
   }
   function tail(t){
+    // The widest swing each drawing allows before the tip meets its cell or a paw.
+    t*=pose.id==='jam' ? (t>0?1.3:1) : 1.9;
     if(jam)return jamTail(t);
     const [root,end,cy,shift,deg,edge,r,stop,points]=pose.tail;
     const angle=deg*t*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+    // Gonji's tail rests against a white hind paw. Keep the contact edge fixed.
+    const fadeFrom=pose.id==='gon'?stop-20:stop-5*d;
+    const fadeTo=pose.id==='gon'?stop-6:stop;
     for(let x=Math.min(root,edge)+1;x<Math.max(root,edge);x++){
       const start=curve(points,x);
       const k=ease(root,end,x)*ease(edge,edge+Math.sign(root-edge)*r,x);
       for(let y=Math.ceil(start);y<stop;y++){
         const i=index(x,y);
         if(sideTip&&y<=294&&src[i+3]&&src[i+1]>107)continue;
-        const m=k*(sideTip?1:ease(start,start+6,y))*(1-ease(stop-5,stop,y));
+        const m=k*(sideTip?1:ease(start,start+6*d,y))*(1-ease(fadeFrom,fadeTo,y));
         if(m<=0)continue;
         const dx=x-root-shift*t,dy=y-cy;
         const u=mix(x,root+c*dx+s*dy,m),v=mix(y,cy-s*dx+c*dy,sideTip?m*(.2+.8*ease(290,297,y)):m);
@@ -220,28 +240,28 @@ export function seatedRig(src,w,h,pose) {
   function blink(amount) {
     for(const {x,t,shut,ink,bounds,dir,u,l,edge,stop,fur:guide} of lids){
       const [x0,x1,x2,x3]=bounds;
-      const high=mix(edge,shut,amount),low=mix(l-1.65,shut,amount);
-      const start=u-12,cheek=Math.min(l,stop-.35),center=4*t*(1-t);
+      const high=mix(edge,shut,amount),low=mix(l-1.65*d,shut,amount);
+      const start=u-12*d,cheek=Math.min(l,stop-.35*d),center=4*t*(1-t);
       for(let y=Math.floor(start)+1;y<stop;y++){
         const i=index(x,y),k=.11*(shut-y)*dir;
         const weight=ease(x0,x1,x+k)*ease(x3,x2,x+k);
         if(!weight)continue;
-        const upper=ease(high+.6,high-.6,y),lower=ease(low-.6,low+.6,y);
+        const upper=ease(high+.6*d,high-.6*d,y),lower=ease(low-.6*d,low+.6*d,y);
         const grow=clamp((y-start)/(high-start)),lift=clamp((stop-y)/(stop-low));
         const rise=grow*(1+(1-grow)*(-.18*grow-.48));
-        let sx=x-dir*((ses?1.95:1.3)*Math.sin(Math.PI*grow)*amount*center);
-        const sy=upper>=lower?y-(shut-u-(ses ? .42:.76))*amount*rise:y+(cheek-shut)*amount*lift;
+        let sx=x-dir*((ses?1.95:1.3)*d*Math.sin(Math.PI*grow)*amount*center);
+        const sy=upper>=lower?y-(shut-u-(ses ? .42:.76)*d)*amount*rise:y+(cheek-shut)*amount*lift;
         if(pose.limits) {
           if(src[i+3]<200)continue;
           // On the far side of a turning face, stay inside the brow.
-          if(upper>=lower)for(let n=0;n<8;n++){
+          if(upper>=lower)for(let n=0;n<8*d;n++){
             const at=index(Math.floor(sx),Math.floor(sy));
             if(Math.min(src[at+3],src[at+7],src[at+w*4+3],src[at+w*4+7])>=241)break;
             sx-=dir;
           }
         }
         const j=index(Math.floor(sx),Math.floor(sy)),f=sx-Math.floor(sx),g=sy-Math.floor(sy);
-        const line=ease(0,.14,amount)*ease(0,.14,t)*ease(1,.86,t)*(1-ease(.18,1.07,Math.abs(y-high)));
+        const line=ease(0,.14,amount)*ease(0,.14,t)*ease(1,.86,t)*(1-ease(.18,1.07,Math.abs(y-high)/d));
         for(let c=0;c<3;c++){
           const fur=mix(mix(src[j+c],src[j+4+c],f),mix(src[j+4*w+c],src[j+4*w+4+c],f),g);
           const skin=Math.min(1,upper+lower),lock=guide?.[y];
@@ -255,14 +275,20 @@ export function seatedRig(src,w,h,pose) {
       }
     }
   }
+  let resting=false;
   return {
     pixels:new Uint8Array(out.buffer),
+    // Returns false when nothing moved, so the caller can skip the upload.
     draw(state) {
+      const still=!state.tail&&!state.ear&&!state.breath&&!state.blink;
+      if(still&&resting)return false;
+      resting=still;
       out.set(src);
       if(state.tail)tail(state.tail);
       if(state.ear)ear(state.ear);
       if(state.breath)breath(state.breath);
       if(state.blink)blink(state.blink);
+      return true;
     }
   };
 }

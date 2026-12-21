@@ -5,7 +5,8 @@ Claude는 기능을 만들기 전에 이 폴더의 문서를 먼저 읽어요.
 
 | 파일 | 내용 |
 | --- | --- |
-| [배포 전 검증](verify.md) | 요청별 대조, 실제 초원 동작 검사, 미리보기와 운영 확인 |
+| [그림 통과 장부](art-ledger.json) | 아이와 컷마다 기준과 같다고 확인했는지. `node scripts/art-ledger.cjs`로 본다 |
+| [배포 전 검증](verify.md) | [반복해서 짚은 것 점검표](verify.md#repeated), 요청별 대조, 실제 초원 동작 검사, 미리보기와 운영 확인 |
 | `01_market.md` | 시장조사 |
 | `02_interview.md` | 인터뷰 |
 | `03_domain-story.md` | 도메인 스토리 |

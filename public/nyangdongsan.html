@@ -24,6 +24,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 .ntag .pl em{font-style:normal;font-size:11.5px;color:#ff8fae}
 .ntag .pl:before{content:'';position:absolute;left:50%;top:-9px;width:22px;height:6px;margin-left:-11px;border:2px solid #ffd76a;border-radius:50%;box-shadow:0 0 6px rgba(255,220,120,.8)}   /* 천사 고리 */
 .ntag .w{width:33px;height:24px;margin:0 -7px;position:relative;z-index:-1;animation:flapL 1s ease-in-out infinite;transform-origin:100% 60%}
+.ntag .w svg{transition:opacity .3s,transform .3s}
+.purr.quiet{visibility:hidden}
+.ntag.fold .w svg{opacity:0;transform:scale(.3)}
 .ntag .w.r{animation-name:flapR;transform-origin:0 60%}   /* 오른쪽 날개: 그림 자체를 좌우로 뒤집어 둠, 날개 뿌리(왼쪽)를 축으로 펄럭 */
 @keyframes flapL{0%,100%{transform:rotate(8deg)}50%{transform:rotate(-14deg)}}
 @keyframes flapR{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(14deg)}}
@@ -83,6 +86,8 @@ import {drawPortrait} from "/meadow/portrait.js";
 import {alive,bindSharedGifts} from "/meadow/shared-gifts.js";
 import {privateGuests,saveGuest,watchGuests,previewOnly} from "/meadow/guests.js";
 import {bindPark} from "/meadow/park.js";
+import {bindPetting} from "/meadow/petting.js";
+import {faceBox,placeTags} from "/meadow/tags.js";
 
 
 /* ---------- 기본 ---------- */
@@ -107,7 +112,9 @@ opening.lookAt(controls.target);opening.updateMatrixWorld(true);
 const homeDistance=opening.position.distanceTo(controls.target);
 const homePolar=Math.acos((opening.position.y-controls.target.y)/homeDistance);
 controls.minDistance=10;controls.maxDistance=15;
-controls.minPolarAngle=homePolar-.03;controls.maxPolarAngle=homePolar+.08;
+/* 위로 24도까지 올라가 내려다본다. 뒤에 있는 아이가 앞의 아이에게 가리지 않는다. 더 올리면 옆에서 본 그림인 아이들이 떠 보인다. */
+const highest=.42;
+controls.minPolarAngle=homePolar-highest;controls.maxPolarAngle=homePolar+.08;
 controls.minAzimuthAngle=-.157;controls.maxAzimuthAngle=.157;controls.rotateSpeed=.26;controls.zoomSpeed=.45;
 controls.autoRotate=false;
 
@@ -131,7 +138,9 @@ function updateView(){
     focusZ=-delta*(.57+.037*delta);
   }
   camera.position.sub(target);
-  target.set(panX+focusX,2.1,panZ+focusZ);
+  /* 올라갈수록 화면 가운데를 낮춰 앞줄 아이가 아래 버튼에 가리지 않게 한다. */
+  const lift=THREE.MathUtils.clamp((homePolar-controls.getPolarAngle())/highest,0,1);
+  target.set(panX+focusX,2.1-1.3*lift,panZ+focusZ);
   camera.position.add(target);
   camera.updateMatrixWorld();
 }
@@ -242,7 +251,7 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
     void main(){
       v=uv;
       vec2 lens=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
-      ray=vec3(position.xy/lens,-1.)*mat3(viewMatrix);
+      ray=vec3((position.xy+projectionMatrix[2].xy)/lens,-1.)*mat3(viewMatrix);
       gl_Position=vec4(position.xy,0.,1.);
     }`,
   fragmentShader:`
@@ -357,7 +366,7 @@ field.frustumCulled=false;field.renderOrder=-100;field.visible=false;   /* 그�
 scene.add(field);
 const paper=(map,order)=>{
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
-    map,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false
+    map,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,fog:false
   }));
   m.renderOrder=order;scene.add(m);return m;
 };
@@ -443,7 +452,7 @@ function updateCushions(){
 const BFLY=[];
 (()=>{
   const tex=painting('butterfly.svg');
-  const bg=new THREE.PlaneGeometry(.48,.42),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const bg=new THREE.PlaneGeometry(.48,.42),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
   /* 대부분은 저 뒤 평야와 언덕 앞에서 조그맣게 난다. 가까운 몇 마리만 초원 가장자리를 돈다 */
   const near=portraitLayout?2:4,away=portraitLayout?11:18,at=new THREE.Vector3();
   for(let i=0;i<near+away;i++){
@@ -614,11 +623,18 @@ const bedBlocks=(x,z,limit,c)=>{const me=seen(x,z,...BODY);
   return CUSH.some(k=>!k.off&&cover(me,bedBox(k))>limit&&(k.slots.some(o=>o&&o!==c)||z<k.z+.6||Math.hypot(x-k.x,(z-k.z)*1.4)<k.r+.7));};
 /* 앞의 아이가 뒤의 아이를 가리는 정도. 뒤의 아이가 웅크리거나 엎드려 낮아져도 보이는지 본다 */
 const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];return share(seen(fx,fz,...BODY),seen(bx,bz,.95,1.05))};
+/* 선물을 쓰러 가거나 쓰는 다른 아이를 이 자리의 아이가 앞에서 가리는 정도 */
+const blocksPlay=(x,z,c)=>{let most=0;
+  for(const o of cats){const g=o.act?.g||o.goal;if(o===c||!g||o.art.still)continue;
+    const [px,pz]=o.act?[o.x,o.z]:standingPoint(g);
+    if(z>pz+.05)most=Math.max(most,share(seen(x,z,...BODY),seen(px,pz,...BODY)));
+    if(g.k!=='bowl'&&g.k!=='churu'&&z>g.z+.05)most=Math.max(most,share(seen(x,z,...BODY),giftBox(g)));}
+  return most};
 /* 쉬어도 되는 자리: 화면 안이고, 아무도 가리지 않고, 방석이나 선물과 겹치지 않는 곳 */
 function freeSpot(x,z,c){
   if(!inView(x,z))return false;
   const me=seen(x,z,...BODY);
-  return !bedBlocks(x,z,.12,c)&&GIFTS.every(g=>Math.hypot(x-g.x,z-g.z)>1.3)&&hidden(x,z)<.08&&
+  return !bedBlocks(x,z,.12,c)&&blocksPlay(x,z,c)<.08&&GIFTS.every(g=>Math.hypot(x-g.x,z-g.z)>1.3)&&hidden(x,z)<.08&&
     cats.every(o=>{
       if(o===c||o.onCush!=null||o.cush!=null)return true;
       const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:o.state==='hunt'?[o.hunt.lx,o.hunt.lz]:[o.x,o.z];
@@ -627,7 +643,7 @@ function freeSpot(x,z,c){
 }
 /* 다른 아이와 겹쳐 있어 쉬기 어려운 자리인지 */
 const crowded=c=>{const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
-  return !inView(c.x,c.z,.7)||sleeping.some(b=>cover(me,b)>.12)||resting.some(b=>cover(me,b)>.22)||cats.some(o=>o!==c&&o.onCush==null&&o.state==='idle'&&buries(c.x,c.z,o.x,o.z)>.18)||bedBlocks(c.x,c.z,.3)||hidden(c.x,c.z,c.lastTray)>.12};
+  return !inView(c.x,c.z,.7)||blocksPlay(c.x,c.z,c)>.15||sleeping.some(b=>cover(me,b)>.12)||resting.some(b=>cover(me,b)>.22)||cats.some(o=>o!==c&&o.onCush==null&&o.state==='idle'&&buries(c.x,c.z,o.x,o.z)>.18)||bedBlocks(c.x,c.z,.3)||hidden(c.x,c.z,c.lastTray)>.12};
 function findSpot(c,tries=60){
   for(let i=0;i<tries;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(freeSpot(x,z,c))return [x,z]}
@@ -638,12 +654,15 @@ function leastCrowded(c){
   const {sleeping,resting}=others(c);let best=Infinity,spot=[0,1];
   for(let i=0;i<400;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(!inView(x,z))continue;
-    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2;
+    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6;
     if(n<best){best=n;spot=[x,z]}}
   return spot;
 }
 /* 뒤에 있는 것부터 차례로 그린다. 깊이 값으로 자르면 방석에 덮인 선물이 고양이를 도려낸다 */
 const ahead=new THREE.Vector3();
+let tagWait=0;
+/* 글꼴이 늦게 뜨면 이름표 너비가 달라지므로 다시 잰다 */
+document.fonts.addEventListener('loadingdone',()=>{for(const c of cats)c.tagW=null});
 function sortDrawings(){
   camera.getWorldDirection(ahead);
   const far=(x,z)=>(x-camera.position.x)*ahead.x+(z-camera.position.z)*ahead.z;
@@ -811,7 +830,7 @@ function pick(c,first){
         c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
   // Unassigned legacy objects stay visible. Do not guess who received them.
   if(!first&&GIFTS.length&&RND()<P.gift){
-    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy);
+    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&g.k!=='peanut');   /* 땅콩: 그림을 다시 그리는 동안 놓인 것도 쓰지 않는다 */
     if(own.length&&goGift(c,own[Math.floor(RND()*own.length)]))return;
   }
   if(full||!first&&RND()<Math.min(.95,P.walk*c.mood)){
@@ -842,16 +861,16 @@ function pick(c,first){
       if(path.cost<2){walkTo(c,...to,path);return}}}
   if(full){
     /* 비켜 갈 때도 자는 아이 앞을 지나지 않는 길을 고른다. 없으면 잠깐 기다렸다 다시 찾는다. 지금 가리고 있거나 화면 가장자리면 바로 비킨다 */
-    const me=seen(c.x,c.z,...BODY),now=!inView(c.x,c.z,.7)||others(c).sleeping.some(b=>cover(me,b)>.12);let best=null;
+    const me=seen(c.x,c.z,...BODY),now=!inView(c.x,c.z,.7)||blocksPlay(c.x,c.z,c)>.15||others(c).sleeping.some(b=>cover(me,b)>.12);let best=null;
     for(let i=0;i<8&&best?.path.cost!==0;i++){const to=findSpot(c,60)||(!best&&leastCrowded(c));if(!to)break;
-      if(!(hidden(...to)+.05<hidden(c.x,c.z,c.lastTray)||freeSpot(...to,c)))continue;
+      if(!(hidden(...to)+.05<hidden(c.x,c.z,c.lastTray)||blocksPlay(...to,c)+.1<blocksPlay(c.x,c.z,c)||freeSpot(...to,c)))continue;
       const path=route(c.x,c.z,...to,c);if(!best||path.cost<best.path.cost)best={to,path}}
     if(best&&(now||best.path.cost<6)){walkTo(c,...best.to,best.path);return}
   }
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
   c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
-  /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리) */
-  c.groomT=0;if(c.pose==='sit'&&RND()<P.groom){c.groomT=rr(4.5,7.5);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
+  /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리). 핥기부터 한 바퀴 2.1초, 도중에 시작하지 않는다 */
+  c.groomT=0;if(c.pose==='sit'&&RND()<P.groom){c.groomT=2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 // Each frame sheet has a separate texture transform for its cat.
 // 놓인 자리만 이 기기에 남긴다. 무엇을 누구에게 언제 줬는지는 서버가 기준이다.
 const GKEY='nyang-gifts-v2',GMAX=16;
@@ -916,7 +935,13 @@ function giftSpot(k,c,self){
     const covered=Math.max(hidden(tx,tz,self),hidden(x,z,self,half,high),
       ...cats.filter(o=>o!==c&&o.onCush==null&&o.z<z).map(o=>share(box,seen(o.x,o.z,...BODY))),
       ...GIFTS.filter(o=>o!==self&&o.z<z).map(o=>share(box,giftBox(o))));
-    const score=RND()*2+Math.max(0,r-bed.r-2.2)*.8+(covered>.05?20+covered*40:0)+
+    // 선물을 쓰는 아이가 앞에 있는 아이에게 가려지지 않는 곳. 걷는 아이는 멈출 자리로 본다.
+    const behind=Math.max(0,...cats.filter(o=>o!==c&&o.onCush==null).map(o=>{const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:[o.x,o.z];
+      return oz>tz-.05?share(seen(ox,oz,...BODY),me):0}));
+    // 다른 아이가 앉아 있거나 앉으러 가는 바닥에는 물건을 겹쳐 놓지 않는다.
+    const under=cats.some(o=>{if(o===c||o.onCush!=null)return false;const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:[o.x,o.z],dx=ox-x,dz=oz-z;
+      return Math.abs(dx*right.x+dz*right.z)<half+.7&&Math.abs(dz*right.x-dx*right.z)<(k==='house'?1.1:.8)});
+    const score=RND()*2+(under?30:0)+Math.max(0,r-bed.r-2.2)*.8+(covered>.05?20+covered*40:0)+(behind>.04?20+behind*60:0)+
       beds.reduce((n,q)=>n+cover(box,bedBox(q))*40+cover(me,bedBox(q))*25,0)+
       GIFTS.reduce((n,o)=>n+(o!==self&&Math.hypot(x-o.x,z-o.z)<(k==='house'||o.k==='house'?2.4:1.1)?6:0),0)+
       cats.reduce((n,o)=>n+(o!==c&&o.onCush==null?cover(box,seen(o.x,o.z,...BODY))*12+cover(me,seen(o.x,o.z,...BODY))*12:0),0);
@@ -941,6 +966,8 @@ function placeGift(k,c){
   if(c.want)c.want.busy=null;
   c.want=g;g.busy=c;
   clearBeds();
+  /* 새로 놓인 물건 뒤에 가려진 아이는 쉬는 시간을 다 채우지 않고 나온다 */
+  for(const o of cats)if(o!==c&&!o.art.still&&o.state==='idle'&&o.onCush==null&&!o.act&&hidden(o.x,o.z)>.3)Object.assign(o,{t:Math.min(o.t,.6),groomT:0});
   while(GIFTS.length>GMAX){
     const old=GIFTS.find(o=>!o.busy);
     if(!old)break;
@@ -972,6 +999,8 @@ function goGift(c,g){
   if(['scratch','peanut','churu','bowl','mouse','toy'].includes(g.k))preparePlay(c,g.k);
   walkTo(c,tx,tz,path);c.goal=g;
   g.busy=c;
+  /* 앞을 가리는 아이는 도착하기 전에 비켜 준다 */
+  for(const o of cats)if(o!==c&&!o.art.still&&o.state==='idle'&&o.onCush==null&&!o.act&&blocksPlay(o.x,o.z,o)>.15)Object.assign(o,{t:Math.min(o.t,.6),groomT:0});
   return true;
 }
 function startAct(c){
@@ -991,6 +1020,7 @@ function startAct(c){
   else if(k==='scratch'){setPose(c,'sit');a.dur=5;c.sayTxt='벅벅 벅벅'}
   else{setPose(c,'loaf');a.dur=drinkDuration;c.sayTxt='할짝할짝'}}
 function endAct(c){const a=c.act,g=a.g;
+  if(g.k==='bowl')c.lastCup={x:g.x,z:g.z};
   if(g.k==='house'){c.sh.visible=true;[c.x,c.z]=standingPoint(g);}
   if(g.k==='peanut'){
     g.x=g.tx=c.x+a.rx*.56;g.z=g.tz=c.z+a.rz*.56;saveGifts();
@@ -1095,8 +1125,8 @@ function meadowNote(message){
   noteTimer=setTimeout(()=>{note.textContent=''},4800);
 }
 
-async function addGuest({id,name,age,date,look,appearance},picture){
-  const existing=()=>cats.find(c=>c.owner==='guest-'+id);
+async function addGuest({id,name,age,date,look,appearance,mine},picture){
+  const existing=()=>{const c=cats.find(c=>c.owner==='guest-'+id);if(c&&mine)c.mine=true;return c};
   if(existing())return existing();
   const {src,canvas}=picture || await drawPortrait(look,appearance);
   // A refresh and the registration response can arrive in either order.
@@ -1106,7 +1136,7 @@ async function addGuest({id,name,age,date,look,appearance},picture){
   const art={id:look,still,motion:createGuestMotion(look,canvas)};
   const guest=makeCat({name,age,look,portrait:src,appearance,date:date?starDay(date):''},cats.length,art,id);
   const [x,z]=findSpot(guest,400)||leastCrowded(guest);
-  Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
+  Object.assign(guest,{x,z,mine:!!mine,pose:'sit',t:9,groomT:0});
   // 새로 온 아이와 겹치는 아이는 곧 비켜 간다.
   for(const c of cats)if(c!==guest&&c.state==='idle'&&c.onCush==null&&crowded(c))Object.assign(c,{t:.6,groomT:0});
   park.refresh();
@@ -1124,7 +1154,15 @@ const sharedGifts=bindSharedGifts({
   },
   offer:(c,gift)=>c.art.motion?.offer(c,gift.kind,giftArt)??false
 });
-const park=bindPark({cats,gifts,placeGift,count,today:sharedGifts.today});
+/* 쓰다듬는 동안 아이가 화면에서 차지하는 자리 */
+const petting=bindPetting({canvas:cv,camera,controls,setPose,
+  sit(c){if(c.cush!=null)releaseBed(c);c.via=null;c.groomT=0;c.state='idle';setPose(c,'sit');c.t=8},
+  project(c){
+    c.grp.updateMatrixWorld(true);
+    const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return [(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]};
+    const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);return [Math.min(x0,x1),y0,Math.max(x0,x1),y1];
+  }});
+const park=bindPark({cats,gifts,placeGift,count,today:sharedGifts.today,startPetting:petting.begin});
 const showCat=park.showCat;
 Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   CATS.forEach((def,i)=>makeCat(def,i,art[i]));
@@ -1132,7 +1170,15 @@ Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   composeOpening();
   const saved=privateGuests();
   for(const entry of saved)addGuest(entry).catch(()=>meadowNote('이 기기에 있던 아이 그림을 열지 못했어요.'));
-  watchGuests(entry=>addGuest(entry),meadowNote);
+  // /cats/아이번호로 열면 그 아이의 카드부터 보여 준다. 주소는 바로 초원 주소로 돌려 둔다.
+  const asked=/^\/cats\/([0-9a-f-]{36})$/.exec(location.pathname)?.[1];
+  watchGuests(entry=>addGuest(entry),meadowNote,()=>{
+    if(!asked)return;
+    const cat=cats.find(c=>c.owner==='guest-'+asked);
+    history.replaceState(null,'','/');
+    if(!cat)return meadowNote('찾는 아이가 지금 초원에 없어요.');
+    if(!document.querySelector('dialog[open]')){focusOn(cat);showCat(cat)}
+  });
   sharedGifts.refresh();
   bindArrival({
     starDay, previewOnly,
@@ -1145,7 +1191,7 @@ Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   });
   document.getElementById('bring').disabled=false;
   document.getElementById('load').remove();window.__ok=true;
-  bindWelcome({skip:saved.length>0});
+  bindWelcome({skip:saved.length>0||!!asked});
 }).catch(error=>{
   console.error(error);
   document.getElementById('load').textContent='그림을 불러오지 못했어요. 새로고침해 주세요.';
@@ -1172,7 +1218,7 @@ function catAt(px,py){
   }
   return null;
 }
-cv.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
+cv.addEventListener('pointerdown',e=>{downAt=petting.down(e)?null:[e.clientX,e.clientY]});
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
   const hit=catAt(e.clientX,e.clientY);if(hit)showCat(hit)});
 
@@ -1250,11 +1296,13 @@ addEventListener('resize',resize);resize();
 const right=new THREE.Vector3(),tmpV=new THREE.Vector3();
 function tick(){
   const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);uTime.value+=dt;
+  if(camera.view)camera.clearViewOffset(),camera.view=null;
   updateView();
   updateSky(uTime.value);updateBflies(uTime.value,dt);
   right.set(1,0,0).applyQuaternion(camera.quaternion);
   for(const c of cats){
     const previous=c.lastState??c.state,pose=c.lastPose??c.pose;
+    petting.settle(c,dt);
     if(c.want&&(c.state==='idle'||c.state==='walk'))approachGift(c);
     if(previous!==c.state){
       transition(c,previous,pose);
@@ -1334,7 +1382,7 @@ function tick(){
     /* 자세마다 그려 둔 그림으로 전환 */
     const g=c.act?.g;
     const anchored=!c.transition?.length&&(g?.k==='house'||g?.k==='bowl'||g?.k==='scratch');
-    const {x,z}=anchored?g:c;
+    let {x,z}=anchored?g:c;
     c.cd=Math.max(.5,Math.hypot(camera.position.x-x,camera.position.z-z));
     c.grp.position.set(x,c.y,z);
     c.grp.quaternion.copy(camera.quaternion);
@@ -1348,6 +1396,13 @@ function tick(){
     }
     c.art.motion?.watch(c,BFLY,right,dt);
     drawCat(c,uTime.value);
+    // 앉기 그림을 불러오는 동안 기존 물 마시기 그림과 그 그림자를 함께 컵 옆에 둔다.
+    if(c.lastCup){
+      if(c.frame===12&&c.bowlPage&&c.mesh.material.uniforms.page.value===c.bowlPage.texture){
+        ({x,z}=c.lastCup);
+        c.grp.position.set(x,c.y,z);
+      }else c.lastCup=null;
+    }
     c.mesh.visible=true;
     c.sh.visible=c.mesh.visible&&lift<.12&&!(g?.k==='house'&&anchored);
     const gy=c.y-(c.jy||0);
@@ -1357,12 +1412,14 @@ function tick(){
     c.sh.scale.set(THREE.MathUtils.clamp(c.mesh.scale.x*.96,.92,2.4),.56,1);
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
+  if(petting.look(dt))field.material.uniforms.home.value=false;
   /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
   for(const c of cats){const on=!c.transition?.length&&((c.state==='hunt'&&c.hunt&&c.hunt.t<1.6)||(c.state==='act'&&!!c.act.wig));if(on!==c.wigOn){c.wigOn=on;c.wig.classList.toggle('on',on)}
     if(on){const sc=c.grp.scale.x,b=c.pose==='crouchB';tmpV.set(c.grp.position.x-right.x*c.dir*CW*.2*sc,c.grp.position.y+(b?.86:.8)*sc,c.grp.position.z-right.z*c.dir*CW*.2*sc).project(camera);
       const w=Math.max(28,Math.min(90,1150/c.cd));c.wig.style.width=w+'px';c.wig.style.height=(w*50/70)+'px';
       c.wig.style.transform=`translate(${((tmpV.x+1)/2*innerWidth).toFixed(1)}px,${((1-tmpV.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-50%) scaleX(${c.dir}) rotate(${b?-4:0}deg)`}}
   /* 이름표 + 골골골골: 그림 속 머리 꼭대기(자세마다 다름)를 화면 좌표로 */
+  const tags=[],settle=(tagWait-=dt)<=0;if(settle)tagWait=.25;
   for(const c of cats){
     c.grp.updateMatrixWorld(true);
     /* 숨숨집 안에서는 이름표가 입구를 가리지 않게 테두리 위로 */
@@ -1370,14 +1427,28 @@ function tick(){
     tmpV.set(0,home?(.56*home-c.mesh.position.y)/c.mesh.scale.y:1,0);c.mesh.localToWorld(tmpV).project(camera);
     const vis=tmpV.z<1,sx=(tmpV.x+1)/2*innerWidth,sy=(1-tmpV.y)/2*innerHeight,k=Math.max(.75,Math.min(1.3,13/c.cd));
     c.tag.style.visibility=vis?'':'hidden';
-    c.tag.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;c.tag.style.transformOrigin='50% 100%';
+    if(settle&&vis&&!home&&sx>-300&&sx<innerWidth+300){
+      /* 다른 아이의 이름표가 피할 얼굴 자리 */
+      const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return [(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]};
+      const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);
+      if(!c.tagW&&document.fonts.status==="loaded")c.tagW=[c.tag.offsetWidth,c.tag.querySelector('.pl').offsetWidth,c.tag.offsetHeight];
+      const face=faceBox(c.art.id,c.frame,!!c.art.still,Math.min(x0,x1),y0,Math.abs(x1-x0),y1-y0);
+      c.tagHome=(face[0]+face[2])/2-sx;
+      /* 세운 꼬리가 머리보다 훨씬 높으면 이름표는 꼬리 끝이 아니라 머리 위에 단다 */
+      const drop=face[1]-y0;c.tagDrop=c.frame>=100&&drop>(y1-y0)*.15?drop:0;
+      if(c.tagW)tags.push({c,x:sx+c.tagHome,y:sy-4+c.tagDrop,k,full:c.tagW[0],slim:c.tagW[1],h:c.tagW[2],face,was:c.tagTo,
+        word:c.sayOn||c.purrOn?Math.max(11,Math.min(19,190/c.cd)):0});
+    }else if(settle&&c.tagTo){c.tagTo=null;c.tagHome=c.tagDrop=0;c.tag.classList.remove('fold');c.purr.classList.remove('quiet');c.say.classList.remove('quiet')}
+    c.tagX=(c.tagX??0)+((c.tagHome??0)+(c.tagTo?.dx??0)-(c.tagX??0))*Math.min(1,dt*5);c.tagY=(c.tagY??0)+((c.tagDrop??0)+(c.tagTo?.dy??0)-(c.tagY??0))*Math.min(1,dt*5);
+    c.tag.style.transform=`translate(${(sx+c.tagX).toFixed(1)}px,${(sy-4+c.tagY).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;c.tag.style.transformOrigin='50% 100%';
     const sayOn=!!c.sayTxt;if(sayOn!==c.sayOn){c.sayOn=sayOn;c.say.classList.toggle('on',sayOn)}
     if(sayOn){if(c.say.dataset.t!==c.sayTxt){c.say.dataset.t=c.sayTxt;c.say.innerHTML=c.sayTxt.split(' ').map(w=>`<i>${w}</i>`).join(' ')}
-      if(vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.say.style.fontSize=fs+'px';c.say.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4-38*k).toFixed(1)}px) translate(-50%,-100%)`}}
-    const on=!sayOn&&(c.art.motion?.purr||(c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr));
+      if(vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.say.style.fontSize=fs+'px';c.say.style.transform=`translate(${(sx+c.tagX).toFixed(1)}px,${(sy-4-38*k+c.tagY).toFixed(1)}px) translate(-50%,-100%)`}}
+    const on=!sayOn&&(c.petted>0||c.art.motion?.purr||(c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr));
     if(on!==c.purrOn){c.purrOn=on;c.purr.classList.toggle('on',on)}
     if(on&&vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.purr.style.fontSize=fs+'px';
-      c.purr.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4-38*k).toFixed(1)}px) translate(-50%,-100%)`}}
+      c.purr.style.transform=`translate(${(sx+c.tagX).toFixed(1)}px,${(sy-4-38*k+c.tagY).toFixed(1)}px) translate(-50%,-100%)`}}
+  if(settle)placeTags(tags).forEach((to,i)=>{const c=tags[i].c;c.tagTo=to;c.tag.classList.toggle('fold',to.fold);c.purr.classList.toggle('quiet',to.quiet);c.say.classList.toggle('quiet',to.quiet)});
   /* 발자국: 천천히 사라짐 */
   for(let i=paws.length-1;i>=0;i--){const p=paws[i];p.life-=dt;p.m.material.opacity=Math.min(.7,p.life/10*.7);if(p.life<=0){scene.remove(p.m);p.m.geometry.dispose();p.m.material.dispose();paws.splice(i,1)}}
   updateGifts(dt);

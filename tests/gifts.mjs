@@ -44,21 +44,29 @@ test('shared gifts on an empty, isolated server', {skip:!url}, async () => {
     {owner:'resident-jam',kind:'peanut',variant:2},{owner:'guest-'+idB,kind:'churu',variant:0},{owner:'resident-jam',kind:'churu',variant:0}]);
   assert(!all.some(g=>g.owner==='guest-'+idA));
   assert.deepEqual(Object.keys(all[0]).sort(),['age','id','kind','owner','variant']);
-  // Petting: anyone may, once a minute is enough, and nothing says how often.
+  // Petting: anyone may. Every stroke counts, and nothing says who.
   const pets=async () => (await (await fetch(url+'/api/pets')).json()).pets;
   assert.deepEqual(await pets(),[]);
   for (const owner of [null,'jam','resident-none','guest-1','guest-private-1']) {
-    assert.equal((await post('/api/pets',{owner})).status,400);
+    assert.equal((await post('/api/pets',{owner,times:1})).status,400);
   }
-  assert.equal((await post('/api/pets',{owner:'resident-ral'},'','https://example.org')).status,403);
-  assert.equal((await post('/api/pets',{owner:'guest-'+randomUUID()})).status,404);
-  const touches=await Promise.all([1,2,3].map(()=>post('/api/pets',{owner:'guest-'+idA})));
-  assert.deepEqual(touches.map(r=>r.status).sort(),[200,200,201]);
+  for (const times of [undefined,null,0,-1,1.5,31,'1']) {
+    assert.equal((await post('/api/pets',{owner:'resident-ral',times})).status,400);
+  }
+  assert.equal((await post('/api/pets',{owner:'resident-ral',times:1},'','https://example.org')).status,403);
+  assert.equal((await post('/api/pets',{owner:'guest-'+randomUUID(),times:1})).status,404);
+  const touches=await Promise.all([1,2,3].map(times=>post('/api/pets',{owner:'guest-'+idA,times})));
+  assert.deepEqual(touches.map(r=>r.status),[201,201,201]);
   assert.equal(touches[0].headers.get('set-cookie'),null);
-  assert.equal((await post('/api/pets',{owner:'resident-ral'})).status,201);
+  assert.equal((await post('/api/pets',{owner:'resident-ral',times:30})).status,201);
+  // One cat keeps at most 240 strokes a minute.
+  const flood=await Promise.all(Array.from({length:9},()=>post('/api/pets',{owner:'resident-ral',times:30})));
+  assert.deepEqual(flood.map(r=>r.status).sort(),[200,200,...Array(7).fill(201)]);
   const petted=await pets();
   assert.deepEqual(petted.map(p=>p.owner).sort(),['guest-'+idA,'resident-ral'].sort());
-  assert.deepEqual(Object.keys(petted[0]).sort(),['age','owner']);
+  assert.deepEqual(Object.keys(petted[0]).sort(),['age','count','owner']);
+  assert.equal(petted.find(p=>p.owner==='guest-'+idA).count,6);
+  assert.equal(petted.find(p=>p.owner==='resident-ral').count,240);
 });
 
 test('today, in the cat\'s own words', () => {

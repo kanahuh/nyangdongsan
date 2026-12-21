@@ -18,12 +18,13 @@ export async function POST(request) {
   if (!size || size > 256) return reply({error:'size'},413);
   const input = await request.json().catch(() => null);
   const cat = recipient(input?.owner);
-  if (!cat) return reply({error:'invalid'},400);
+  const times = input?.times;
+  if (!cat || !Number.isInteger(times) || times < 1 || times > 30) return reply({error:'invalid'},400);
   try {
     if (!shared()) throw new Error('No shared store');
-    const {status} = await supabase('rpc/pet_cat', cat);
+    const {status} = await supabase('rpc/pet_cat', {...cat, p_times:times});
     if (status === 'missing') return reply({error:'missing'},404);
-    if (status !== 'created' && status !== 'existing') throw new Error('Unexpected result');
+    if (status !== 'created' && status !== 'limited') throw new Error('Unexpected result');
     return reply({created:status === 'created'}, status === 'created' ? 201 : 200);
   } catch {
     return reply({error:'unavailable'},503);

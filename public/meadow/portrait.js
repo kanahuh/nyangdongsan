@@ -45,7 +45,11 @@ function samples(ctx) {
     const contrast = ring.map(p=>light(p)-dark);
     if(contrast.filter(v=>v>26).length<5)return null;
     const score = contrast.reduce((s,v)=>s+between(v,0,125),0)/8;
-    return {score,color:average(ring)};
+    // A dark stripe between two bright forehead patches can beat a pupil
+    // on contrast alone. A pupil has a consistently dark core.
+    const rim=offsets.map(([u,v])=>at(x+u*d*.09,y+v*d*.09)).filter(Boolean);
+    const bright=rim.filter(p=>light(p)>dark+42).length;
+    return {score:score-.8*Math.max(0,dark-54)-4*Math.max(0,bright-3),color:average(ring)};
   }
   function face() {
     const matches=[];
@@ -69,70 +73,161 @@ function samples(ctx) {
       }
     }
     const best=matches.sort((a,b)=>b.score-a.score)[0];
-    if(!best)return null;
-    // Reject a second distinct pair of eyes instead of blending two faces.
-    const other=matches.some(m=>m.score>=best.score*.90 &&
-      Math.hypot(m.x-best.x,m.y-best.y)>1.25*(m.d+best.d) &&
-      [-.7,0,.7].every(dx=>at(m.x+dx*m.d,m.y+.88*m.d)));
+    if(!best||!plausible(best))return null;
+    // Adjacent samples of one pupil pair are common. A distinct, plausible
+    // pair might belong to another cat, so do not pick one by score.
+    const other=matches.some(m=>Math.hypot(m.x-best.x,m.y-best.y)>.75*Math.max(m.d,best.d)
+      &&plausible(m));
     return other ? null : best;
+  }
+  function plausible({x,y,d,slope,score}) {
+    // A pair of dark patches alone can score highly on a paw or a blanket.
+    // Require room for both cheeks and a muzzle, then look for a dark core,
+    // a brighter iris and an outer edge on BOTH eyes. These are rejection
+    // heuristics for a frontal picture, not probabilities of a match.
+    if(score<60||d<16||x-d<0||x+d>=w||y+.85*d>=h)return false;
+    for(const side of [-.5,.5]){
+      let arcs=0,cores=0;
+      for(let i=0;i<16;i++){
+        const angle=i*Math.PI/8,dx=Math.cos(angle),dy=Math.sin(angle);
+        const sample=r=>{
+          const u=side+r*dx,v=r*dy;
+          const p=at(x+d*(u-slope*v),y+d*(v+slope*u));
+          return p&&light(p);
+        };
+        const core=sample(.055);
+        if(core==null)continue;
+        if(core<68)cores++;
+        const ring=[.125,.155,.18,.205].map(sample);
+        const outside=[.215,.245,.27,.295,.32].map(sample);
+        if(ring.includes(null)||outside.includes(null))continue;
+        const peak=Math.max(...ring);
+        if(peak-core>=32&&peak-Math.min(...outside)>=24)arcs++;
+      }
+      if(cores<10||arcs<4)return false;
+    }
+    return true;
   }
   return {at,face,w,h};
 }
 
-export async function readCoat(urls) {
-  const first=samples(await raster(urls[0],240));
-  const f=first.face();
+// Measure one face in its own eye-distance coordinate system. Positive x is
+// picture-right, not anatomical right. Never infer the hidden side or legs.
+// The measurements live only while choosing the first illustration.
+export function measureFace(ctx) {
+  const {at,face}=samples(ctx);
+  const f=face();
   if(!f)return null;
-  const sample=(u,v)=>first.at(f.x+f.d*(u-v*f.slope),f.y+f.d*(v+u*f.slope));
-  const grid=(pick,x0,y0,x1,y1,n)=>Array.from({length:n*n},(_,i)=>
-    pick(x0+(i%n+.5)*(x1-x0)/n,y0+(Math.floor(i/n)+.5)*(y1-y0)/n)).filter(Boolean);
-  const cheeks=[-1,1].flatMap(sign=>grid((x,y)=>sample(sign*x,y),.48,-.72,.96,-.28,6)
-    .concat(grid((x,y)=>sample(sign*x,y),.69,.15,1.04,.47,5)));
-  if(cheeks.length<45)return null;
-  const body=[];
-  for(const url of urls.slice(1)){
-    const {at,w,h}=samples(await raster(url,128));
-    body.push(...grid(at,.25*w,.22*h,.75*w,.8*h,9));
+  const sample=(u,v)=>at(f.x+f.d*(u-v*f.slope),f.y+f.d*(v+u*f.slope));
+  function grid(x0,y0,x1,y1,n,side=1){
+    return Array.from({length:n*n},(_,i)=>sample(
+      side*(x0+(i%n+.5)*(x1-x0)/n),y0+(Math.floor(i/n)+.5)*(y1-y0)/n
+    )).filter(Boolean);
   }
-  const forehead=grid(sample,-.36,-.68,.36,-.18,7);
-  const fur=cheeks.concat(body);
-  const fraction=(items,fn)=>items.filter(fn).length/items.length;
-  const white=p=>light(p)>180 && Math.max(...p)-Math.min(...p)<51;
-  const ginger=([r,g,b])=>r-b>54 && r-g>20 && g-b>16;
-  const pale=fraction(fur,white), warm=fraction(fur,ginger), black=fraction(fur,p=>light(p)<85);
-  const muzzle=grid(sample,-.30,.29,.30,.86,8);
-  if(muzzle.length<28)return null;
-  const bib=fraction(muzzle,white)>.36 || pale>.18;
-  const patches=fur.map(light).sort((a,b)=>a-b);
-  const span=patches[Math.floor(patches.length*.85)]-patches[Math.floor(patches.length*.15)];
-  let code;
-  if((warm>.07 || fraction(forehead,ginger)>.2) && black>.18 && pale<.45){
-    // Small white bibs also occur on a mostly dark tortoiseshell coat.
-    const chest=grid(sample,-.9,1.25,.9,3.7,12);
-    code=bib && (!chest.length || fraction(chest,white)>.45 || pale>.12)?11:12;
+  const cheek=side=>grid(.48,-.72,.96,-.28,6,side).concat(grid(.69,.15,1.04,.47,5,side));
+  const left=cheek(-1),right=cheek(1),forehead=grid(-.36,-.68,.36,-.18,7);
+  const muzzle=grid(-.30,.29,.30,.86,8),nose=grid(-.105,.39,.105,.55,5);
+  if(left.length+right.length<45||Math.min(left.length,right.length)<14||muzzle.length<28||forehead.length<24)return null;
+  const white=p=>light(p)>180&&Math.max(...p)-Math.min(...p)<51;
+  const ginger=([r,g,b])=>r-b>54&&r-g>20&&g-b>16;
+  function region(points){
+    const fraction=fn=>points.filter(fn).length/points.length;
+    return {white:fraction(white),ginger:fraction(ginger),dark:fraction(p=>light(p)<85)};
   }
-  else if(warm>.18)code=light(average(fur))>182 && span<36?4:bib?8:7;
-  else if(black>.13 && !bib && black<.6 && span>55)code=5;
-  else if(black>.13)code=bib?(pale>.43?10:9):1;
-  else if(pale>.7)code=2;
-  else code=bib?6:span>46?5:3;
-  const appearance=originalAppearance();
-  const [r,g,b]=f.iris;
-  appearance.eyes=b>r+5?'blue':r>g+12?'gold':'green';
-  const nose=grid(sample,-.105,.39,.105,.55,5);
-  if(nose.length>10)appearance.nose=light(average(nose))<99?'dark':'pink';
-  const base=[0,56,229,130,212,135,136,163,170,60,62,92,77][code];
+  const marks={
+    left:left.length>=30?region(left):null,
+    right:right.length>=30?region(right):null,
+    forehead:region(forehead),muzzle:region(muzzle)
+  };
+  const fur=left.concat(right),levels=fur.map(light).sort((a,b)=>a-b);
   const pigment=fur.filter(p=>!white(p));
-  appearance.tone=between(Math.round((light(average(pigment.length>fur.length*.35?pigment:fur))-base)*.42),-20,20);
-  if(code===9){
-    const bridge=Array.from({length:21},(_,i)=>i/25-.4).filter(x=>{
-      const p=sample(x,-.39);
-      return p && white(p);
-    });
-    const offset=bridge.reduce((s,x)=>s+x,0)/Math.max(1,bridge.length);
-    appearance.blaze=Math.abs(offset)>.06?(offset<0?'left':'right'):bridge.length>=7?'wide':'fine';
+  // Check the chest beneath the chin, not the white muzzle itself.
+  // A rectangle centred on the whole image also samples walls and bedding.
+  const bib=grid(-.5,1.5,.5,2.5,8);
+  const bridge=[];
+  for(const y of [-.39,-.23,-.07]){
+    const line=[];
+    for(let i=-10;i<=10;i++){
+      const p=sample(i/25,y);
+      if(p&&white(p))line.push(i/25);
+    }
+    if(line.length)bridge.push({width:line.length/25,center:line.reduce((s,x)=>s+x,0)/line.length});
+  }
+  return {
+    center:[f.x,f.y],eyeDistance:f.d*Math.hypot(1,f.slope),tilt:Math.atan(f.slope),
+    marks,bridge,iris:f.iris,nose:nose.length>10?light(average(nose)):null,
+    bib:bib.length>=40?region(bib).white:null,
+    coat:region(fur),tone:light(average(pigment.length>fur.length*.35?pigment:fur)),
+    span:levels[Math.floor(levels.length*.85)]-levels[Math.floor(levels.length*.15)]
+  };
+}
+
+function templateOf(face){
+  const {white:pale,ginger:warm,dark:black}=face.coat;
+  const bib=face.marks.muzzle.white>.36||pale>.18;
+  if((warm>.07||face.marks.forehead.ginger>.2)&&black>.18&&pale<.45){
+    // Small white bibs also occur on a mostly dark tortoiseshell coat.
+    return bib&&(face.bib>.45||pale>.12)?11:12;
+  }
+  if(warm>.18)return face.tone>182&&face.span<36?4:bib?8:7;
+  if(black>.13&&!bib&&black<.6&&face.span>55)return 5;
+  if(black>.13)return bib?(pale>.43?10:9):1;
+  if(pale>.7)return 2;
+  return bib?6:face.span>46?5:3;
+}
+
+function agrees(first,other){
+  if(templateOf(other)!==templateOf(first)||Math.abs(first.tone-other.tone)>38)return false;
+  return Object.keys(first.marks).every(part=>{
+    const a=first.marks[part],b=other.marks[part];
+    if(!a||!b)return false;
+    return Object.keys(a).every(k=>Math.abs(a[k]-b[k])<=.30);
+  });
+}
+
+// The public record contains only the existing drawing options. Extra
+// pictures can refine its tone, never replace the first face or swap sides.
+export function choosePortrait(first,others=[]) {
+  if(!first)return null;
+  const code=templateOf(first),appearance=originalAppearance();
+  const [r,g,b]=first.iris;
+  appearance.eyes=b>r+5?'blue':r>g+12?'gold':'green';
+  if(first.nose!=null)appearance.nose=first.nose<99?'dark':'pink';
+  const base=[0,56,229,130,212,135,136,163,170,60,62,92,77][code];
+  const tones=others.filter(other=>other&&agrees(first,other)).map(face=>face.tone).sort((a,b)=>a-b);
+  let tone=first.tone;
+  if(tones.length){
+    const m=Math.floor(tones.length/2);
+    const median=tones.length%2?tones[m]:(tones[m-1]+tones[m])/2;
+    tone=(first.tone+median)/2;
+  }
+  appearance.tone=between(Math.round((tone-base)*.42),-20,20);
+  if(code===9&&first.bridge.length){
+    const [top,...lower]=first.bridge;
+    // A slightly off-centre eye pair can shift every row after a photo is
+    // compressed. Read the tip relative to the lower rows as well.
+    const baseCenter=lower.length ? lower.reduce((s,row)=>s+row.center,0)/lower.length : 0;
+    const offset=top.center-baseCenter;
+    const lean=Math.abs(offset)>.08 ? offset : top.center;
+    appearance.blaze=Math.abs(lean)>.06?(lean<0?'left':'right'):top.width>=.28?'wide':'fine';
   }
   return {look:'coats/ksh-'+String(code).padStart(2,'0'),appearance};
+}
+
+export async function readCoat(urls,signal) {
+  if(!urls.length||signal?.aborted)return null;
+  const input=await raster(urls[0],240);
+  if(signal?.aborted)return null;
+  const first=measureFace(input);
+  if(!first)return null;
+  const others=[];
+  for(const url of urls.slice(1,8)){
+    const next=await raster(url,240);
+    if(signal?.aborted)return null;
+    const current=measureFace(next);
+    if(current)others.push(current);
+  }
+  return choosePortrait(first,others);
 }
 
 const irisTints={green:[-10,7,-7],blue:[-35,1,40],gold:[22,-2,-19]};
@@ -145,15 +240,28 @@ export async function drawPortrait(look,a) {
   if(!a || (a.eyes==='original' && a.nose==='original' && !a.tone && a.blaze==='original')) {
     return {src,canvas:ctx.canvas};
   }
-  const code=Number(look.slice(-2)), cy=eyeY[code];
-  const img=ctx.getImageData(0,0,280,436), data=img.data;
+  const code=Number(look.slice(-2));
+  applyAppearance(ctx,a,{left:154,right:206,eye:eyeY[code],nose:184,bridge:code===9?182:null});
+  return {src:ctx.canvas.toDataURL(),canvas:ctx.canvas};
+}
+
+// One registered appearance, one set of landmarks per original pose.
+// Sample straight from the native drawing. Never rescale the page to the
+// seated cell or transpose a left/right marking when the body moves.
+export function applyAppearance(ctx,a,{left,right,eye:cy,nose:nx,bridge}) {
+  const {width:w,height:h}=ctx.canvas, scale=(right-left)/52;
+  if(![left,right,cy,nx].every(Number.isFinite)||scale<=0||left<0||right>=w||
+    nx<0||nx>=w||cy<0||cy>=h||
+    (bridge!=null&&(!Number.isFinite(bridge)||bridge<0||bridge>=w)))throw new Error('잘못된 얼굴 기준점');
+  const img=ctx.getImageData(0,0,w,h), data=img.data;
   const original=data.slice();
-  for(let y=0;y<436;y++)for(let x=0;x<280;x++){
-    const i=(y*280+x)*4;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
     if(!data[i+3])continue;
-    const eye=Math.hypot((x-(x<180?154:206))/13,(y-cy)/11);
-    const ny=y-cy-24;
-    const nose=Math.max(Math.abs(ny)/4,Math.abs(x-184)/(6.8-.86*between(ny,-2,4)));
+    const dy=(y-cy)/scale;
+    const eye=Math.hypot((x-(x<(left+right)/2?left:right))/(13*scale),dy/11);
+    const ny=dy-24;
+    const nose=Math.max(Math.abs(ny)/4,Math.abs(x-nx)/scale/(6.8-.86*between(ny,-2,4)));
     const l=(data[i]+2*data[i+1]+data[i+2])/4;
     if(eye<1.14) {
       if(irisTints[a.eyes]) {
@@ -165,11 +273,12 @@ export async function drawPortrait(look,a) {
         const target=a.nose==='dark'?[83,63,62]:[218,151,137];
         target.forEach((v,k)=>data[i+k]+=between((1.05-nose)*3,0,1)*.9*(v+.60*(l-159)-data[i+k]));
       }
-    } else if(code===9 && a.blaze!=='original' && y>75 && y<134 && Math.abs(x-182)<14){
-      const shape=between((y-75)/15,0,1)*between((134-y)/20,0,1)*between((14-Math.abs(x-182))/5,0,1);
+    } else if(bridge!=null && a.blaze!=='original' && dy>-39 && dy<20 && Math.abs(x-bridge)<14*scale){
+      const shape=between((dy+39)/15,0,1)*between((20-dy)/20,0,1)*between((14-Math.abs(x-bridge)/scale)/5,0,1);
       const shift={left:5,right:-5,fine:0,wide:0}[a.blaze];
       const factor=a.blaze==='fine'?1.55:a.blaze==='wide'?.68:1;
-      const j=i+4*Math.round(shape*(shift+(x-182)*(factor-1)));
+      const offset=Math.round(shape*(shift*scale+(x-bridge)*(factor-1)));
+      const j=i+4*between(offset,-x,w-1-x);
       for(let k=0;k<3;k++)data[i+k]=original[j+k];
     } else {
       const delta=a.tone*between((l-23)/38,0,1)*between((241-l)/60,0,1);
@@ -177,5 +286,5 @@ export async function drawPortrait(look,a) {
     }
   }
   ctx.putImageData(img,0,0);
-  return {src:ctx.canvas.toDataURL(),canvas:ctx.canvas};
 }
+

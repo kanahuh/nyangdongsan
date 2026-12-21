@@ -215,7 +215,7 @@ export function createGuestMotion(look,canvas){
       u.chest.value.set(a,b,d,e);
       u.belly.value.set(f,g);
       idle.breath=0;
-      idle.blink=Math.max(idle.blink*weight,beat(meal,1.45,1.72,2.06,2.45),beat(meal,3.94,4.26,4.92,5.42));
+      idle.blink=Math.max(idle.blink*weight,c.petLid||0,beat(meal,1.45,1.72,2.06,2.45),beat(meal,3.94,4.26,4.92,5.42));
       if(time-lastUpdate>=1/30-1e-6||lastUpdate<0){
         if(rig.draw(idle)){
           if(idle.blink)blink(rig.pixels,idle.blink);

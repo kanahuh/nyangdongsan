@@ -44,6 +44,12 @@ test('public registration on an empty, isolated server', {skip:!url}, async () =
   assert.equal(other.headers.get('set-cookie'),null);
   const state=await other.json();
   assert.deepEqual(state.cats,[a.cat]);
+  // Only the browser that brought a cat learns that it is theirs.
+  assert.deepEqual(state.mine,[]);
+  const list=as=>fetch(url+'/api/cats',{headers:{cookie:as}}).then(r=>r.json());
+  assert.deepEqual((await list(owner)).mine,[a.cat.id]);
+  assert.deepEqual((await list('nyang-guardian='+'0'.repeat(64))).mine,[]);
+  assert.doesNotMatch(JSON.stringify(await list(owner)),/guardian|submission/);
   for (let i=0;i<18;i++) assert.equal((await submit(cat(),owner)).status,201);
   const race=await Promise.all([submit(cat(),owner),submit(cat(),owner)]);
   assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);

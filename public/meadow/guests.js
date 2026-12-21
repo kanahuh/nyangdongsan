@@ -22,14 +22,13 @@ export async function saveGuest(profile,requestId) {
     });
     const result=await res.json();
     if(!res.ok)throw new Error(result.error);
-    if(result.created)window.count?.('adopt_done');
-    return result.cat;
+    return {...result.cat,mine:true};
   };
   // A second tab must see the first registration's HttpOnly cookie.
   return navigator.locks ? navigator.locks.request('nyang-register',send) : send();
 }
 
-export function watchGuests(add,report) {
+export function watchGuests(add,report,ready) {
   let cursor=0, pending=false, failed=false;
   async function refresh(){
     if(pending || previewOnly || document.hidden)return;
@@ -41,13 +40,14 @@ export function watchGuests(add,report) {
         const page=await response.json();
         // If a drawing fails, keep the cursor and retry the page. The scene
         // de-duplicates by public id even when a local POST finishes first.
-        const results=await Promise.allSettled(page.cats.map(add));
+        const results=await Promise.allSettled(page.cats.map(c=>add({...c,mine:!!page.mine?.includes(c.id)})));
         if(results.some(r=>r.status==='rejected'))throw new Error('drawing');
         cursor=page.cursor;
         if(!page.more)break;
       }
       if(failed)report('초원을 다시 불러왔어요.');
       failed=false;
+      ready?.();ready=null;
     } catch {
       if(!failed)report('다른 아이들을 불러오지 못했어요. 잠시 후 다시 시도할게요.');
       failed=true;
