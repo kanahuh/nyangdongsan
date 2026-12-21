@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 
-// One lying drawing per cat holds the treat. Only the mouth is redrawn, so the
-// coat, body and wrapper cannot change between licks. The strip of 48 mouths
-// sits below the body in the same image.
-const w=412, h=228, baseline=206, unit=155.4578516885812;
-const lip={x:260,y:125,w:36,h:30,row:11}, lipTop={gon:96,ral:88,jam:112};   // 곤지는 고개를 더 들고 먹는다
-const licks=[[.23,.34],[.68,.36],[1.5,.33],[1.93,.34],[2.38,.36],[3.28,.36],[3.76,.34],[4.5,.33],[4.93,.35],[5.39,.36]];
+const unit=155.4578516885812;
 
 function show(c,texture,w,h) {
   const u=c.mesh.material.uniforms;
@@ -16,45 +11,6 @@ function show(c,texture,w,h) {
   for(const name of ['dark','ginger','cream'])u[name].value.set(0,0,0);
   u.blink.value=0;u.turn.value=0;u.lap.value=-1;u.sway.value.x=0;
   c.mesh.scale.set(w/unit,h/unit,1);
-}
-
-function mouth(t) {
-  const soft=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v);};
-  for(const [start,length] of licks){
-    if(t<start)break;
-    const z=(t-start)/length;
-    if(z>=1)continue;
-    return z<.43 ? Math.round(24*soft(z/.43)) : Math.round(24*(1+soft((z-.54)/.46)))%48;
-  }
-  return 0;
-}
-
-export function drawChuru(c) {
-  const a=c.act, image=c.art.churu?.image;
-  if(!image || a?.g.k!=='churu' || a.t>=6 || c.transition?.length)return false;
-  const d=image.width/w;   // 저장 배율. 좌표는 모두 1배 기준이다.
-  let page=c.churuPage;
-  if(page?.image!==image){
-    page?.texture.dispose();
-    const canvas=document.createElement('canvas');
-    canvas.width=w*d;canvas.height=h*d;
-    page=c.churuPage={image,pen:canvas.getContext('2d',{willReadFrequently:true}),texture:new THREE.CanvasTexture(canvas),mouth:-1};
-    page.pen.scale(d,d);
-    page.pen.drawImage(image,0,0,w*d,h*d,0,0,w,h);
-  }
-  const f=mouth(a.t);
-  if(f!==page.mouth){
-    const {x,row}=lip, y=lipTop[c.art.id] ?? lip.y;
-    page.pen.clearRect(x,y,lip.w,lip.h);
-    page.pen.drawImage(image,x*d,y*d,lip.w*d,lip.h*d,x,y,lip.w,lip.h);
-    if(f)page.pen.drawImage(image,f%row*lip.w*d,(h+Math.floor(f/row)*lip.h)*d,lip.w*d,lip.h*d,x,y,lip.w,lip.h);
-    page.texture.needsUpdate=true;
-    page.mouth=f;
-  }
-  show(c,page.texture,w,h);
-  c.frame=13;c.composite=true;
-  c.mesh.position.set(-.085,-(h-baseline)/unit,0);
-  return true;
 }
 
 // The cat stands on the tray that was placed, so the tray never changes shape.

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { bite,drawSnack,snacking,straighten } from './snack.js';
 import { sheets } from './frames.js';
 import { seatPoses, seatedMotion, seatedRig } from './seated.js';
-import { drawChuru, drawScratch, drawLaps, drawNut, drawHunt } from './gift-acts.js';
+import { drawScratch, drawLaps, drawNut, drawHunt } from './gift-acts.js';
 
 const loader = new THREE.TextureLoader();
 const unit = 0.0131; // Original pose-board units to world units, including Gonji's larger build.
@@ -90,7 +91,7 @@ function sheetFor(art,frame) {
     : ['seat','loaf','rest'].find(has) ?? 'daily');
 }
 // Unpack what the cat is about to do while it is still on its way.
-const giftFrames = {house:[2],mouse:[36],toy:[36],churu:[1,80],scratch:[49],bowl:[12]};
+const giftFrames = {house:[2],mouse:[36],toy:[36],scratch:[49],bowl:[12]};
 function lookAhead(c,time) {
   const {art} = c, gift = c.goal ?? c.want;
   const next = (c.transition ?? []).slice(1).map(([frame]) => frame);
@@ -98,7 +99,7 @@ function lookAhead(c,time) {
   if (c.pose === 'loaf') next.push(1,80);
   if (c.state === 'idle' && c.t < 1.5) next.push(105);
   if (next.includes(105) || c.state === 'walk') next.push(113,120);   // a turn may need the other walking sheet
-  if (gift) next.push(...giftFrames[gift.k] ?? []);
+  if (gift) next.push(...gift.k === 'churu' ? [113,frontSeat(art.id)] : giftFrames[gift.k] ?? []);
   for (const name of new Set(next.map(frame => sheetFor(art,frame)))) if (art[name]) resident(art[name],time);
   // The meadow starts a gift only when nothing is pending, so a cat never
   // stands inside the house in its walking pose.
@@ -178,10 +179,17 @@ export async function coat(id) {
 
 // Load the larger set only for a cat that is about to use a gift.
 export function preparePlay(c, kind) {
+  if (kind === 'churu') {   // Eaten in the front seat: no drawing of its own.
+    const map = c.art[sheetFor(c.art,frontSeat(c.art.id))];
+    if (!map || c.art.pending || !large.has(map) || large.get(map).page) return;
+    const pending = warm(map).catch(() => {}).finally(() => { if (c.art.pending === pending) c.art.pending = null; });
+    c.art.pending = pending;
+    return;
+  }
   const play = sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
     : kind === 'mouse' || kind === 'toy' ? ['hunt']
-    : kind === 'churu' || kind === 'scratch' || kind === 'bowl' ? [...play, kind] : play;
+    : kind === 'scratch' || kind === 'bowl' ? [...play, kind] : play;
   // Four cats share the toy sheet, and it may have been freed since the last game.
   const own = sheets[c.art.id + '-hunt'];   // a redrawn hunt has its own sheet
   const missing = needed.filter(name => !c.art[name] || name === 'hunt' && !own && c.art.hunt !== large.get(toyMap)?.page);
@@ -231,6 +239,27 @@ const seats={
   ses:{105:[70,73],113:[71,83],109:[0,45]},
   ral:{105:[70,73],113:[0,83],109:[72,45]}
 };
+const frontSeat=id=>seats[id][frontStep][0];
+// The drawings between whatever a cat is doing and its front seat: uncurl, rise
+// on the side it lies or sits on, then turn. A cat already facing us stays down.
+export function sitFront(c) {
+  const id=c.art.id, f=c.frame, cuts=[];
+  let side=null;
+  if([1,2,80,82].includes(f)){
+    if(f===2||f===82)cuts.push([f===2?1:80,.25]);
+    side=(f>=80)===(id==='jam')?rightStep:leftStep;
+  }else if(f===11||f===27)side=rightStep;
+  else if(f===leftStep||f===rightStep)side=f;
+  else if(f>=100||f>=40&&f<=43){
+    side=sideFor(c.view);
+    if(!side)return [[frontStep,.13]];
+  }else side=[leftStep,rightStep].find(s=>{
+    const [sit,wash]=seats[id][s];
+    return f===sit||sit===0&&f===16||f>=wash&&f<wash+4;
+  });
+  if(side)cuts.push(...c.art.walk?[[side,.14],[frontStep,.14]]:[[39,.2]]);
+  return cuts;
+}
 function sideFor(view) {
   if(view===100||view===104)return leftStep;
   if(view===40||view===108)return rightStep;
@@ -257,7 +286,8 @@ function restingPose(c) {
   else if((moving&&!cuts?.length)||state==='idle')c.restSide=lateral??c.restSide;
   const side=c.restSide??(c.dir<0?leftStep:rightStep);
   const originalSeat=art.id==='gon'||art.id==='ses'?rightStep:frontStep;
-  const face=low||c.onCush!=null||c.view===116 ? side :
+  if(low||moving)c.facing=false;
+  const face=c.facing ? frontStep : low||c.onCush!=null||c.view===116 ? side :
     c.view==null ? originalSeat : lateral??frontStep;
   // Jamjam's original loaf faces left. The other three originals face right.
   const alternate=art.id==='jam' ? side===rightStep : side===leftStep;
@@ -309,9 +339,9 @@ export function frameFor(c, time) {
   if (c.transition?.length) return c.transition[0][0];
   const a = c.act;
   const kind = a?.g.k;
+  if (kind === 'churu') return frontSeat(c.art.id);
   if (a && c.art.play) {
     const t = a.t;
-    if (kind === 'churu' && t < 6) return 13;   // Only until the licking drawing has loaded.
     if (kind === 'bowl') return 12;
     if (kind === 'scratch') return [49,50,65,52][Math.floor(t / .15) % 4];
   }
@@ -532,7 +562,7 @@ export function catMaterial(id,tint) {
       uniform vec4 swishX,swishY;         // the line above the tail, in four points
       varying vec2 local;
       vec4 paint(vec2 p){
-        return texture2D(page,vec2(p.x,1.-p.y));
+        return texture2D(page,vec2(p.x,1.-p.y),-.8);   // see gx below
       }
       // Nothing outside the piece, but keep its soft edge so that two pieces add up to one drawing.
       vec4 piece(vec4 r,vec2 at,vec2 p,vec2 gx,vec2 gy){
@@ -568,7 +598,9 @@ export function catMaterial(id,tint) {
         if(swish!=0.)p=swing(p);
         if(mirrored)p.x=rect.z-p.x;
         // Taken here, before any branch. Inside one, a small screen picks a wrong mip level at the edge of the lid.
-        vec2 gx=dFdx(p)/pixels*vec2(1.,-1.),gy=dFdy(p)/pixels*vec2(1.,-1.);
+        // Shrinking blends in the next smaller copy and loses a third of the fur and
+        // eye detail. .574 is .8 of a level sharper, the closest to a clean resize.
+        vec2 gx=dFdx(p)/pixels*vec2(.574,-.574),gy=dFdy(p)/pixels*vec2(.574,-.574);
         vec4 s=pieces ? piece(pieceA,pieceAt.xy,p,gx,gy)+piece(pieceB,pieceAt.zw,p,gx,gy)
           : paint((rect.xy+p)/pixels);
         if(s.a<.08)discard;
@@ -677,8 +709,8 @@ function seatedPage(c, time, frame, atlas, cell) {
   const u=c.mesh.material.uniforms;
   const key=c.art.id+frame;
   const pose=c.art.still ? stillPose : seatPoses[key];
-  if(!pose || c.state!=='idle' || c.pose!=='sit' || c.transition?.length ||
-     c.act || c.hunt || c.goal || c.want || c.groomT>0) {
+  if(!pose || c.pose!=='sit' || c.transition?.length || c.hunt || !snacking(c) &&
+     (c.state!=='idle' || c.act || c.goal || c.want || c.groomT>0)) {
     c.seatedStart=null;
     return null;
   }
@@ -720,7 +752,7 @@ function seatedPage(c, time, frame, atlas, cell) {
   // other tracks in once, without restarting on a #0 / #16 change.
   if(!motion.blink)c.skipBlink=false;
   if(c.skipBlink)motion.blink=0;
-  motion.blink=Math.max(motion.blink,c.petLid||0);   // A slow blink while petted.
+  motion.blink=Math.max(motion.blink,c.petLid||0,snacking(c)?bite(c.act.t).lids:0);   // A slow blink while petted.
   const weight=THREE.MathUtils.smoothstep(time-c.seatedStart,0,.2);
   motion.tail*=weight;
   motion.ear*=weight;
@@ -772,6 +804,7 @@ export function drawCat(c, time) {
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
   if(c.art.still)return drawStill(c,time);
+  if(!snacking(c))straighten(c);
   if(toyMap && ['mouse','toy'].includes(c.goal?.k))resident(toyMap,time);
   // Step off the scratch pose into the right-facing seat. Prepare both head angles if it alternates.
   if(c.act?.g.k==='scratch' && c.act.t>=c.act.dur-1 && !c.act.seatQueued){
@@ -782,7 +815,7 @@ export function drawCat(c, time) {
       if(map && cell && !c.seats?.some(p=>p.key===c.art.id+n && p.atlas===map))cutOut(map,cell,true);
     }
   }
-  if(drawChuru(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets) || drawHunt(c))return c.frame;
+  if(drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets) || drawHunt(c))return c.frame;
   const {mesh,art}=c, id=art.id;
   let requested=frameFor(c,time);
   // Never fall back to an old hunt buried in a loaf sheet. Keep an available
@@ -885,6 +918,7 @@ export function drawCat(c, time) {
   swayTail(c,time,frame,mesh.scale.x,w,h);
   mesh.position.set(dx,dy,house?.025:0);
   c.composite=!!play && frame!==12;
+  if(snacking(c) && seated)drawSnack(c,id+frame,seatPoses[id+frame].mouth,w,h,giftArt);
   return frame;
 }
 

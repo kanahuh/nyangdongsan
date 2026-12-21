@@ -1,37 +1,6 @@
 import * as THREE from 'three';
 import { guestPose } from './guest-poses.js';
-
-const scale=1.93/410;
-const rise=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
-const beat=(t,a,b,c,d)=>rise(t,a,b)*(1-rise(t,c,d));
-
-// The head turns as one piece around the neck. Keep the same native texels,
-// ease into the shoulders and leave every vertex below the chest untouched.
-// Use the actual mesh so clicks and the mouth follow the drawing together.
-function neck(mesh,w,h,{mx,my}){
-  const p=mesh.geometry.attributes.position, joints=[];
-  const px=mx-12,py=my+30;
-  for(let i=0;i<p.count;i++){
-    const x=(p.getX(i)+.5)*w,y=(1-p.getY(i))*h;
-    const weight=1-rise(y,my+32,my+116);
-    if(weight)joints.push({i,x,y,weight});
-  }
-  p.setUsage(THREE.DynamicDrawUsage);
-  let lastRoll,lastDip;
-  return (roll,dip)=>{
-    const cos=Math.cos(roll),sin=Math.sin(roll);
-    if(lastRoll!==roll||lastDip!==dip){
-      for(const {i,x,y,weight} of joints){
-        const dx=(x-px)*(cos-1)-(y-py)*sin;
-        const dy=(x-px)*sin+(y-py)*(cos-1)+dip;
-        p.setXY(i,(x+weight*dx)/w-.5,1-(y+weight*dy)/h);
-      }
-      p.needsUpdate=true;
-      lastRoll=roll;lastDip=dip;
-    }
-    return [px+(mx-px)*cos-(my-py)*sin,py+(mx-px)*sin+(my-py)*cos+dip];
-  };
-}
+import { beat,bite,feed,lick,neck,rise,scale } from './snack.js';
 
 // The lids meet along a curve. The closed lid has a fine reflected edge
 // above a dark lash, particularly important against black fur.
@@ -102,20 +71,6 @@ function eyelids(pixels,w,{id,l,r,y,rx,ry}){
       }
     }
   };
-}
-
-// Give a seated cat a treat at its mouth. This is a short, hand-fed snack,
-// never a floor item that could attract a different cat or survive a reload.
-function feed(packet,x,y,t){
-  const near=beat(t,0,.85,4.95,5.75);
-  packet.visible=near>0;
-  const a=-.99-(1-near)*.27;
-  packet.rotation.z=a;
-  // Exposed tip of gifts/churu.webp in the packet's bottom-centred plane.
-  const dx=(15/256-.5)*packet.scale.x,dy=(1-56/85)*packet.scale.y;
-  packet.position.set(x+.22*(1-near)-dx*Math.cos(a)+dy*Math.sin(a),
-    y-.078-.26*(1-near)-dx*Math.sin(a)-dy*Math.cos(a),.03);
-  packet.material.opacity=near;
 }
 
 export function createGuestMotion(look,canvas){
@@ -192,26 +147,18 @@ export function createGuestMotion(look,canvas){
 
       const elapsed=time-start,phase=elapsed+c.index*2.37;
       const idle=seatedMotion(phase),t=phase%18;
+      const eating=bite(meal);
       const attention=beat(t,1,1.75,3.1,3.9)-beat(t,9,9.55,10.4,11.15);
       const sniff=beat(t,5,5.4,6.1,6.6);
       const weight=rise(elapsed,0,.5)*(1-beat(meal,0,.65,5.15,6));
       const follow=beat(t,12.2,12.9,15.8,16.5)*gaze;
-      const roll=(.135*attention+.15*follow)*weight+.045*beat(meal,.22,.8,4.88,5.48);
-      const dipping=beat(meal,.18,.92,4.88,5.65);
-      const lick=meal-1;
-      const cycle=lick%.42;
-      const reach=lick>=0&&lick<3.78?beat(cycle,.01,.145,.215,.38):0;
-      const dip=weight*sniff*(9+2*Math.sin(17*t))+dipping*(12+2*reach);
+      const roll=(.135*attention+.15*follow)*weight+eating.roll;
+      const dip=weight*sniff*(9+2*Math.sin(17*t))+eating.dip;
       const [mx,my]=move(roll,dip);
       const x=(mx-w/2)*scale,y=(base-my)*scale;
       if(motion.packet&&meal>=0)feed(packet,x,y,meal);
-      motion.purr=meal>3.95&&meal<5.86;
-      tongue.visible=reach>.04;
-      if(tongue.visible){
-        tongue.position.set(x,y,.045);
-        tongue.scale.set(.083*rise(reach,0,.4),.091*reach,1);
-        tongue.material.uniforms.curl.value=rise(cycle,.17,.37);
-      }
+      motion.purr=eating.purr;
+      lick(tongue,eating,x,y);
 
       // Share the residents' breathing, ear and tail tracks. Breath and tail move
       // in the shader: redrawing every guest's tail here took a third of a phone's
@@ -223,7 +170,7 @@ export function createGuestMotion(look,canvas){
       idle.breath=0;
       u.swish.value=idle.tail*1.9;   // the reach tail() gives in seated.js
       idle.tail=0;
-      idle.blink=Math.max(idle.blink*weight,c.petLid||0,beat(meal,1.45,1.72,2.06,2.45),beat(meal,3.94,4.26,4.92,5.42));
+      idle.blink=Math.max(idle.blink*weight,c.petLid||0,eating.lids);
       if(time-lastUpdate>=1/30-1e-6||lastUpdate<0){
         if(rig.draw(idle)){
           if(idle.blink)blink(rig.pixels,idle.blink);
