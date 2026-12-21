@@ -23,9 +23,9 @@ export function todayLines(name,gifts,now=Date.now()) {
     .sort((a,b) => b.at - a.at)
     .filter(g => !seen.has(g.kind) && seen.add(g.kind))
     .map(g => {
-      const thing = josa(names[g.kind],'을','를'), from = g.from ? g.from + '에게 ' : '';
-      return g.kind === 'churu' ? `${who} ${from || '선물로 '}받은 ${thing} 먹었어요`
-        : `${who} ${from}${thing} 선물로 받았어요`;
+      const thing = josa(names[g.kind],'을','를');
+      return g.kind === 'churu' ? `${who} 선물로 받은 ${thing} 먹었어요`
+        : `${who} ${thing} 선물로 받았어요`;
     });
 }
 
@@ -66,7 +66,7 @@ export function bindSharedGifts({cats,placed,max,place,remove,visit,offer,note,c
   }
   // g is the gift on the ground. A new cat that eats sitting down has none.
   async function give(kind,cat,variant=0,g=null) {
-    const gift = {id:newId(),owner:cat.owner,kind,variant,from:null,at:Date.now()};
+    const gift = {id:newId(),owner:cat.owner,kind,variant,at:Date.now()};
     if (g) Object.assign(g,{id:gift.id,at:gift.at,saving:true});
     else finished.add(gift.id);
     if (previewOnly) { gifts.unshift(gift); if (g) g.saving = false; return; }
@@ -82,7 +82,7 @@ export function bindSharedGifts({cats,placed,max,place,remove,visit,offer,note,c
       // Tapped twice within ten seconds: the server kept the first one only.
       if (g && !done && !placed.some(o => o !== g && o.id === saved.id)) g.id = saved.id;
       if (saved.created) {
-        gifts.unshift({...gift,id:saved.id,from:saved.from});
+        gifts.unshift({...gift,id:saved.id});
         count('gift_place',{gift:kind});
       }
       if (g) g.saving = false;

@@ -32,3 +32,12 @@ export async function supabase(route, body) {
   if (!response.ok) throw new Error('Supabase ' + response.status);
   return response.json();
 }
+
+// 'resident-jam' is one of the first four. 'guest-<id>' is a cat brought here.
+const residents = new Set(['jam','gon','ses','ral']);
+export function recipient(owner) {
+  const [, type, target] = /^(guest|resident)-(.+)$/.exec(typeof owner === 'string' ? owner : '') || [];
+  if (type === 'guest' && uuid.test(target)) return {p_cat:target, p_resident:null};
+  if (type === 'resident' && residents.has(target)) return {p_cat:null, p_resident:target};
+  return null;
+}
