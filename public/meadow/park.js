@@ -1,12 +1,13 @@
-export function bindPark({cats,gifts,placeGift,count}) {
+export function bindPark({cats,gifts,placeGift,count,today}) {
   const byId = id => document.getElementById(id);
   const panel = byId('card'), face = byId('face'), title = byId('cn'), date = byId('cd');
-  const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn');
+  const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn'), record = byId('today');
+  const seek = byId('seek'), seekName = byId('seekName'), seekNone = byId('seekNone');
   let active = null;
-  function item(label,src,choose) {
+  function item(label,src,choose,portrait) {
     const button = document.createElement('button'), image = new Image();
     image.alt = '';
-    image.src = '/meadow/' + src + '.webp';
+    image.src = portrait || '/meadow/' + src + '.webp';
     button.append(image,document.createTextNode(label));
     button.onclick = choose;
     return button;
@@ -20,12 +21,18 @@ export function bindPark({cats,gifts,placeGift,count}) {
     active = cat;
     count('card_open');
     const {name,look,age} = cat.def;
-    choices.hidden = true;
+    choices.hidden = seek.hidden = true;
     face.hidden = false;
-    face.src = '/meadow/' + look + '.webp';
+    face.src = cat.def.portrait || '/meadow/' + look + '.webp';
     title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
-    give.hidden = false;
+    record.replaceChildren(...today(cat).map(line=>Object.assign(document.createElement('li'),{textContent:line})));
+    record.hidden = !record.childElementCount;
+    for(const button of list.querySelectorAll('button')){
+      button.hidden=!!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
+    }
+    list.querySelector('p').hidden=!!cat.art.still;
+    give.hidden = !list.querySelector('button:not([hidden])');
     list.hidden = true;
     open();
   }
@@ -33,30 +40,48 @@ export function bindPark({cats,gifts,placeGift,count}) {
     active = null;
     title.textContent = '아이 찾기';
     date.textContent = '';
-    choices.hidden = false;
-    face.hidden = list.hidden = give.hidden = true;
-    choices.replaceChildren(...cats.map(c=>item(c.def.name, c.def.look, ()=>showCat(c))));
+    choices.hidden = seek.hidden = false;
+    face.hidden = list.hidden = give.hidden = record.hidden = true;
+    seekName.value = '';
+    listCats();
     open();
   }
-  for(const [kind,[label,,src]] of Object.entries(gifts)) {
-    list.append(item(label,'gifts/' + src,()=>{
-      if (!active) return;
-      placeGift(kind,active);
-      count('gift_place',{gift:kind});
-      panel.close();
-    }));
+  // Spaces and the way a phone composes Hangul must not matter.
+  const plain = text => text.normalize('NFC').replace(/\s/g,'').toLowerCase();
+  const matching = () => cats.filter(c=>plain(c.def.name).includes(plain(seekName.value)));
+  function listCats() {
+    const found = matching();
+    choices.replaceChildren(...found.map(c=>item(c.def.name, c.def.look, ()=>showCat(c), c.def.portrait)));
+    seekNone.textContent = found.length ? '' : '그 이름의 아이는 아직 없어요. 이름을 다시 확인해 주세요.';
   }
+  seekName.oninput = listCats;
+  seekName.onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const found = matching();
+    if (found.length === 1) showCat(found[0]);
+  };
+  for(const [kind,[label,,src]] of Object.entries(gifts)) {
+    const button=item(label,'gifts/' + src,()=>{
+      if (!active) return;
+      if(placeGift(kind,active)===false)return;
+      panel.close();
+    });
+    button.dataset.kind=kind;
+    list.append(button);
+  }
+  list.append(Object.assign(document.createElement('p'),{textContent:'선물은 7일 동안 곁에 놓여 있어요. 츄르는 먹으면 사라져요.'}));
   byId('find').onclick=chooseCat;
   byId('closeBtn').onclick=()=>panel.close();
   give.onclick=()=>{
     give.hidden=true;
     list.hidden=false;
-    list.firstElementChild.focus();
+    list.querySelector('button:not([hidden])')?.focus();
   };
   panel.onclose=()=>{active=null;};
   panel.onclick=e=>{
     const b=panel.getBoundingClientRect();
     if(e.target===panel&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))panel.close();
   };
-  return showCat;
+  return {showCat,refresh(){ if(panel.open && !seek.hidden)listCats(); }};
 }

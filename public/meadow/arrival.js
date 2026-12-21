@@ -1,6 +1,15 @@
+import {breeds} from './breeds.js';
+import {originalAppearance,readCoat,drawPortrait} from './portrait.js';
+
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const photoLimit = 8;
-const examples = {ses:'치즈태비', ral:'카오스', gon:'둥근 무늬 턱시도', jam:'가르마 턱시도'};
+function submissionId() {
+  if(crypto.randomUUID)return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;
+  bytes[8]=(bytes[8]&63)|128;
+  return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
+}
 
 // Decode one at a time. Only the resized, metadata-free preview stays in this dialog.
 async function photoPreview(file) {
@@ -23,7 +32,18 @@ async function photoPreview(file) {
   }
 }
 
-export function bindArrival({onArrive}) {
+// One cat at a time (Q5), across tabs too. The browser frees the lock when a
+// tab closes, so a crash never leaves the guardian stuck.
+function claimGeneration() {
+  if(!navigator.locks)return Promise.resolve(()=>{});
+  return new Promise(resolve=>{
+    navigator.locks.request('nyang-generate',{ifAvailable:true},lock=>
+      lock ? new Promise(release=>resolve(release)) : resolve(null)
+    ).catch(()=>resolve(()=>{}));
+  });
+}
+
+export function bindArrival({onArrive, starDay, previewOnly}) {
   document.getElementById('bring').onclick = () => {
     const dialog = document.createElement('dialog');
     dialog.id = 'arrival';
@@ -31,15 +51,26 @@ export function bindArrival({onArrive}) {
     document.body.append(dialog);
 
     const photos = [];
-    const profile = {name:'', age:'', date:'', look:''};
+    const profile = {name:'', age:'', date:''};
     const find = selector => dialog.querySelector(selector);
     const portrait = look => '/meadow/' + look + '.webp';
+    const coats=breeds.flatMap(b=>b.coats);
+    let chosen=null, draftDate='';
+    const tiles=items=>items.map(({look,label})=>
+      `<button type="button" data-look="${look}" aria-pressed="${chosen?.look===look}"><img src="${portrait(look)}" alt="">${label}</button>`).join('');
+    const choices=()=>`
+      <h3>${breeds[0].name} · 코숏</h3>
+      <div class="looks">${tiles(breeds[0].coats)}</div>
+      <h3>다른 품종</h3>
+      <div class="looks breeds">${tiles(breeds.slice(1).flatMap(b=>b.coats))}</div>`;
+    let submitting=false;
+    dialog.oncancel = e => { if(submitting)e.preventDefault(); };
     dialog.onclose = () => {
       photos.forEach(url => URL.revokeObjectURL(url));
       dialog.remove();
     };
     dialog.onclick = event => {
-      if (event.target !== dialog) return;
+      if (submitting || event.target !== dialog) return;
       const {left, top, right, bottom} = dialog.getBoundingClientRect();
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
     };
@@ -58,26 +89,54 @@ export function bindArrival({onArrive}) {
       find('h2').focus({preventScroll:true});
     }
 
-    function choosePhotos() {
-      show('생김새를 알려주세요', `
-        <p>얼굴이 잘 보이는 한 장이면 시작할 수 있어요.<br>같은 아이의 사진을 최대 8장까지 골라 주세요.</p>
-        <div id="photos"></div>
-        <button id="upload" aria-describedby="photo-types">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-4 3 2 5-6 6 6"/></svg>
-          <span aria-live="polite"></span>
-        </button>
-        <input hidden type="file" id="files" accept="${photoTypes.join(',')}" multiple>
-        <p role="alert"></p>
-        <p class="hint" id="photo-types">한 장에 20MB 이하의 JPG, PNG, WebP</p>
-        <p class="guide">얼굴 정면 · 옆얼굴 · 등 · 왼쪽 몸통 · 오른쪽 몸통 · 꼬리 · 발과 가슴 · 전신</p>
-        <p class="note">사진은 이 창에서만 보여요. 전송하거나 저장하지 않아요. 지금은 사진을 보면서 미리 그려 둔 그림을 직접 고를 수 있어요.</p>
-        <button class="next">미리 그린 예시 보기</button>
-        <button class="link">사진 없이 직접 고르기</button>`);
+    function browse() {
+      show('사진 없이 직접 고르기',choices(),introduce);
+      for(const button of dialog.querySelectorAll('[data-look]'))button.onclick=()=>{
+        chosen=coats.find(c=>c.look===button.dataset.look);
+        photos.splice(0).forEach(url=>URL.revokeObjectURL(url));
+        introduce();
+      };
+    }
+
+    function introduce() {
+      const now = new Date();
+      const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      show('우리 아이를 소개해 주세요', `
+        <form novalidate autocomplete="off">
+          <p class="label" id="photo-label">아이의 모습</p>
+          <div id="photos"></div>
+          <div class="picked"></div>
+          <div class="appearance-options">
+          <button type="button" id="upload" aria-describedby="photo-label photo-note">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-4 3 2 5-6 6 6"/></svg>
+            <span aria-live="polite"></span>
+          </button>
+          <button type="button" class="manual">사진 없이 직접 고르기</button>
+          </div>
+          <input hidden type="file" id="files" accept="${photoTypes.join(',')}" multiple>
+          <p class="hint" id="photo-note">첫 사진은 한 아이의 두 눈이 잘 보이는 정면으로 골라 주세요. 이 기기에서 눈과 코, 털색을 살펴 코숏 그림에 반영해요. 사진은 저장하거나 보내지 않아요.</p>
+          <p class="photo-error" role="alert"></p>
+          <div class="pair">
+            <div><label for="petname">이름</label>
+              <input id="petname" required maxlength="10" placeholder="예: 나비"></div>
+            <div><label for="years">나이 <small>선택</small></label>
+              <input id="years" type="number" min="0" max="30" inputmode="numeric" placeholder="예: 15"></div>
+          </div>
+          <label for="arrived">고양이별로 떠난 날짜 <small>선택</small></label>
+          <div class="day">
+            <input id="arrived" inputmode="numeric" maxlength="10" placeholder="예: 2024.03.12">
+            <button type="button" class="pick" aria-label="달력에서 고르기"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button>
+            <input class="calendar" type="date" max="${today}" tabindex="-1" aria-hidden="true">
+          </div>
+          <p class="form-error" role="alert"></p>
+          <button class="next" type="submit" hidden></button>
+        </form>`);
       const picker = find('#files'), upload = find('#upload'), grid = find('#photos');
-      const next = find('.next'), skip = find('.link'), error = find('[role=alert]');
+      const next = find('.next'), error = find('.photo-error');
       function refresh(busy = false) {
         grid.replaceChildren(...photos.map((url, index) => {
           const tile = document.createElement('button');
+          tile.type = 'button';
           tile.setAttribute('aria-label', `${index + 1}번째 사진 빼기`);
           tile.innerHTML = `<img src="${url}" alt=""><span>×</span>`;
           tile.disabled = busy;
@@ -90,10 +149,15 @@ export function bindArrival({onArrive}) {
           return tile;
         }));
         const full = photos.length === photoLimit;
-        find('#upload span').textContent = `${busy ? '사진 확인 중' : full ? '사진 선택 완료' : photos.length ? '사진 더 고르기' : '사진 고르기'}　${photos.length} / ${photoLimit}`;
+        find('#upload span').textContent = `${busy ? '사진을 여는 중' : full ? '여덟 장을 모두 골랐어요' : photos.length ? `사진 더 고르기　${photos.length} / ${photoLimit}` : '사진 고르기'}`;
         upload.disabled = busy || full;
-        next.disabled = busy || !photos.length;
-        skip.hidden = busy || photos.length > 0;
+        find('.picked').innerHTML=chosen?`<img src="${portrait(chosen.look)}" alt="${chosen.label}"><strong>${chosen.label}</strong>`:'';
+        find('.manual').disabled=busy;
+        find('.manual').textContent=chosen?'다시 고르기':'사진 없이 직접 고르기';
+        find('#photo-note').hidden=!!chosen;
+        next.hidden=!photos.length&&!chosen;
+        next.disabled=busy||next.hidden;
+        next.textContent=photos.length?'생성하기':'등록 전 확인하기';
       }
       upload.onclick = () => picker.click();
       picker.onchange = async () => {
@@ -108,12 +172,13 @@ export function bindArrival({onArrive}) {
             break;
           }
           if (!photoTypes.includes(file.type) || file.size > 20 * 1024 * 1024) {
-            errors.add('한 장에 20MB 이하인 JPG, PNG, WebP 사진만 담을 수 있어요.');
+            errors.add('JPG, PNG, WebP 사진을 한 장에 20MB까지 담을 수 있어요.');
             continue;
           }
           try {
             const preview = await photoPreview(file);
             if (!dialog.open) return;
+            chosen=null;
             photos.push(URL.createObjectURL(preview));
           } catch {
             if (!dialog.open) return;
@@ -122,63 +187,17 @@ export function bindArrival({onArrive}) {
         }
         refresh();
         error.textContent = [...errors].join(' ');
-        (upload.disabled ? next : upload).focus({preventScroll:true});
+        (upload.disabled ? find('#petname') : upload).focus({preventScroll:true});
       };
-      skip.onclick = next.onclick = chooseLook;
       refresh();
-    }
-
-    function chooseLook() {
-      show('어떤 모습이 닮았나요?', `
-        <p>미리 그린 예시 중 아이와 닮은 그림을 골라 주세요.</p>
-        ${photos.length ? `<div class="references">${photos.map((url, i) =>
-          `<img src="${url}" alt="선택한 사진 ${i+1}">`).join('')}</div>` : ''}
-        <div class="looks">${Object.entries(examples).map(([look,label]) =>
-          `<button data-look="${look}" aria-pressed="${profile.look === look}"><img src="${portrait(look)}" alt="">${label}</button>`).join('')}
-        </div>`, choosePhotos);
-      dialog.querySelectorAll('[data-look]').forEach(button => {
-        button.onclick = () => {
-          profile.look = button.dataset.look;
-          previewLook();
-        };
-      });
-    }
-
-    function previewLook() {
-      show('초원에서 이렇게 보여요', `
-        <img class="portrait" src="${portrait(profile.look)}" alt="${examples[profile.look]}">
-        <p>초원에는 이 그림으로 나타나요.</p>
-        <button class="next">이 모습으로 계속</button>
-        <button class="link">사진 다시 고르기</button>`, chooseLook);
-      find('.next').onclick = editProfile;
-      find('.link').onclick = choosePhotos;
-    }
-
-    function editProfile() {
-      const now = new Date();
-      const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-      show('아이를 소개해 주세요', `
-        <form novalidate autocomplete="off">
-          <label for="petname">이름</label>
-          <input id="petname" required maxlength="10" placeholder="열 글자 이내">
-          <label for="arrived">무지개다리로 간 날짜 (선택)</label>
-          <div class="day">
-            <input id="arrived" inputmode="numeric" maxlength="10" placeholder="예: 2024.03.12">
-            <button type="button" class="pick" aria-label="달력에서 고르기"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button>
-            <input class="calendar" type="date" max="${today}" tabindex="-1" aria-hidden="true">
-          </div>
-          <label for="years">나이 (선택)</label>
-          <input id="years" type="number" min="0" max="30" inputmode="numeric" placeholder="0~30살">
-          <p role="alert"></p>
-          <button class="next" type="submit">아이 카드 확인하기</button>
-        </form>`, previewLook);
       const name = find('#petname'), date = find('#arrived'), age = find('#years'), form = find('form');
       const calendar = find('.calendar');
       name.value = profile.name;
-      date.value = profile.date.replaceAll('-', '.');
+      date.value = draftDate;
       age.value = profile.age;
       // 키보드로 숫자만 적어도 2024.03.12 꼴로 맞춘다.
       date.oninput = () => {
+        if (/^\d{4}[.\-/]\d{1,2}[.\-/]\d{0,2}$/.test(date.value))return;
         const d = date.value.replace(/\D/g, '').slice(0, 8);
         date.value = [d.slice(0, 4), d.slice(4, 6), d.slice(6)].filter(Boolean).join('.');
       };
@@ -200,39 +219,161 @@ export function bindArrival({onArrive}) {
         if (day.toISOString().slice(0, 10) !== iso) return null;
         return iso <= today && iso >= '1980-01-01' ? iso : null;
       };
-      const read = () => Object.assign(profile, {name:name.value.trim(), age:age.value, date:isoDay(date.value) || ''});
+      const read = () => {
+        draftDate=date.value;
+        Object.assign(profile,{name:name.value.trim(),age:age.value,date:isoDay(draftDate)||''});
+      };
+      find('.manual').onclick=()=>{read();browse();};
       const warn = (field, message) => {
-        find('[role=alert]').textContent = message;
+        find('.form-error').textContent = message;
         field.focus();
       };
-      form.oninput = read;
+      form.oninput = () => { read(); find('.form-error').textContent = ''; };
       form.onsubmit = event => {
         event.preventDefault();
+        if(next.disabled)return;
         read();
-        if (!profile.name || profile.name.length > 10 || /[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ]/.test(profile.name)) {
-          return warn(name, '이름을 완성된 글자로 열 글자 이내로 적어 주세요.');
+        if (!profile.name || profile.name.length > 10 || /[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ\p{Cc}\p{Cf}<>]/u.test(profile.name)) {
+          return warn(name, name.value.trim() ? '이름을 다시 확인해 주세요. 열 글자까지 적을 수 있어요.' : '아이 이름을 알려 주세요.');
         }
-        if (date.value.trim() && !profile.date) return warn(date, '2024.03.12처럼 오늘이나 지난 날짜를 적어 주세요.');
-        if (!age.validity.valid) return warn(age, '나이는 0~30 사이의 정수로 적어 주세요.');
-        confirmProfile();
+        if (date.value.trim() && !profile.date) return warn(date, '날짜를 다시 확인해 주세요. 오늘까지의 날짜를 2024.03.12처럼 적어 주세요.');
+        if (!age.validity.valid) return warn(age, '나이는 0부터 30까지 숫자로 적어 주세요.');
+        if(!photos.length)return chooseLook(false);
+        next.disabled=true;
+        claimGeneration().then(release=>{
+          if(!dialog.open || !next.isConnected)return release?.();
+          next.disabled=false;
+          if(release)return chooseLook(true,release);
+          find('.form-error').textContent='지금 다른 아이의 모습을 만들고 있어요. 완성되면 그때 진행할 수 있어요.';
+        });
       };
     }
 
-    function confirmProfile() {
-      const {name, date, look} = profile;
-      const age = profile.age === '' ? null : Number(profile.age);
-      show('이 모습으로 데려다 줄까요?', `
-        <img class="portrait" src="${portrait(look)}" alt="${examples[look]}">
-        <h3></h3>
-        ${date ? `<p>무지개다리로 간 날짜　${date.replaceAll('-', '. ')}</p>` : ''}
-        <p class="note">이번에 연 초원에서만 만날 수 있어요. 새로고침하면 아이의 정보가 사라져요.</p>
-        <button class="next">우리 아이 데려다 주기</button>`, editProfile);
-      find('h3').textContent = name + (age === null ? '' : age === 0 ? ' · 아기' : ` · ${age}살`);
-      find('.next').onclick = () => {
-        onArrive({name, age, date, look});
-        dialog.close();
+    async function chooseLook(usePhotos,release) {
+      const {name,date}=profile;
+      const age=profile.age===''?null:Number(profile.age);
+      const requestId=submissionId();
+      const started=performance.now();
+      let pending=false, generation=0, selection=null;
+      show('우리 아이와 닮았나요?', `
+        <p class="progress" role="status"></p>
+        <figure class="public-card" hidden>
+          <div class="portraits">
+            <img class="large" alt="앉은 모습">
+            <div><img class="small" alt="작게 본 모습"></div>
+          </div>
+          <figcaption class="who"><b></b><span></span></figcaption>
+        </figure>
+        <details class="custom">
+          <summary>모습 다시 고르기</summary>
+          ${choices()}
+          <div class="details" hidden>
+            <label>눈<select data-part="eyes"><option value="original">기본</option><option value="green">연두</option><option value="gold">노랑</option><option value="blue">파랑</option></select></label>
+            <label>코<select data-part="nose"><option value="original">기본</option><option value="pink">분홍</option><option value="dark">검정</option></select></label>
+            <label>콧등<select data-part="blaze"><option value="original">기본</option><option value="fine">가늘게</option><option value="wide">넓게</option><option value="left">왼쪽으로</option><option value="right">오른쪽으로</option></select></label>
+          </div>
+        </details>
+        <div class="arrive">
+          <p class="hint">${previewOnly?'미리보기에서는 이 창에서만 만날 수 있어요.':'이 그림과 적어 주신 정보는 모두에게 보여요.<br>등록한 뒤에는 직접 고치거나 지울 수 없어요.'}</p>
+          <p class="save-error" role="alert"></p>
+          <button class="next" disabled>${previewOnly?'초원에서 미리 보기':'우리 아이 데려다 주기'}</button>
+        </div>`, introduce);
+      const next=find('.next'), progress=find('.progress'), custom=find('.custom');
+      const large=find('.large'), small=find('.small'), card=find('.public-card');
+      const current=()=>dialog.open && next.isConnected;
+      find('.who b').textContent=name+(age===null?'':age===0?' · 아기':` · ${age}살`);
+      find('.who span').textContent=date?starDay(date):'';
+      const options=Array.from(dialog.querySelectorAll('[data-look]'));
+      const parts=Array.from(dialog.querySelectorAll('[data-part]'));
+      const controls=[...options,...parts,find('.back'),find('.close')];
+      function lock(locked){
+        pending=submitting=locked;
+        controls.forEach(e=>e.disabled=locked);
+        next.disabled=locked || !selection;
+      }
+      const update=async candidate=>{
+        const run=++generation;
+        next.disabled=true;
+        selection=null;
+        card.hidden=true;
+        progress.textContent='앉은 모습을 그리고 있어요.';
+        find('.save-error').textContent='';
+        const {look,appearance}=candidate;
+        options.forEach(b=>b.setAttribute('aria-pressed',b.dataset.look===look));
+        parts.forEach(e=>{
+          e.value=appearance[e.dataset.part];
+          e.parentElement.hidden=e.dataset.part==='blaze' && look!=='coats/ksh-09';
+        });
+        try {
+          const picture=await drawPortrait(look,appearance);
+          if(!current() || run!==generation)return;
+          large.src=small.src=picture.src;
+          await Promise.all([large.decode(),small.decode()]);
+          if(!current() || run!==generation)return;
+          selection={look,appearance,picture};
+          card.hidden=false;
+          next.disabled=false;
+          find('.details').hidden=!look.startsWith('coats/ksh-');
+          progress.textContent='초원에서 이렇게 보여요';
+          if(usePhotos && !dialog.dataset.previewMs)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(current() && run===generation)dialog.dataset.previewMs=Math.round(performance.now()-started);
+          }));
+        } catch {
+          if(!current() || run!==generation)return;
+          progress.textContent='그림을 열지 못했어요. 연결을 확인하고 무늬를 다시 골라 주세요.';
+          custom.open=true;
+        }
       };
+      for(const option of options)option.onclick=()=>{
+        const look=option.dataset.look;
+        if(!usePhotos)chosen=coats.find(c=>c.look===look);
+        const appearance=(look.startsWith('coats/ksh-')&&selection?.appearance) || originalAppearance();
+        update({look,appearance:{...appearance,blaze:'original',tone:0}});
+        custom.open=false;
+        dialog.scrollTop=0;
+      };
+      for(const e of parts)e.onchange=()=>{
+        if(!selection)return;
+        const {look,appearance}=selection;
+        update({look,appearance:{...appearance,[e.dataset.part]:e.value}});
+      };
+      next.onclick=async ()=>{
+        if(pending || !selection)return;
+        const {look,appearance,picture}=selection;
+        const label=next.textContent;
+        lock(true);
+        next.textContent='초원에 데려다 주고 있어요…';
+        try {
+          await onArrive({name,age,date,look,appearance},requestId,picture);
+          dialog.close();
+        } catch(error) {
+          if(!current())return;
+          lock(false);
+          next.textContent=label;
+          const warnings={
+            limit:'이 브라우저에서 스무 아이를 데려다 주셨어요. 지금은 더 등록할 수 없어요.',
+            invalid:'이름과 날짜를 다시 확인해 주세요.',
+            conflict:'등록된 정보와 달라요. 창을 닫고 아이 찾기에서 먼저 확인해 주세요.',
+            unavailable:'지금은 공용 초원에 연결할 수 없어요. 잠시 뒤 다시 눌러 주세요.',
+            drawing:'저장은 됐지만 그림을 열지 못했어요. 다시 눌러 불러와 주세요.'
+          };
+          find('.save-error').textContent=warnings[error.message] || '저장 여부를 확인하지 못했어요. 같은 정보로 다시 눌러 주세요.';
+          if(['limit','conflict'].includes(error.message))next.disabled=true;
+        }
+      };
+      if(usePhotos){
+        progress.textContent='첫 사진의 얼굴과 털색을 살피고 있어요.';
+        custom.hidden=true;
+        try {
+          const candidate=await readCoat(photos).catch(()=>null);
+          if(!current())return;
+          custom.hidden=false;
+          if(candidate)return await update(candidate);
+        } finally { release(); }
+        progress.textContent='얼굴을 찾기 어려워요. 이전 화면에서 정면 사진을 다시 고르거나 아래에서 무늬를 골라 주세요.';
+      } else if(chosen)return update({look:chosen.look,appearance:originalAppearance()});
+      custom.open=true;
     }
-    choosePhotos();
+    introduce();
   };
 }

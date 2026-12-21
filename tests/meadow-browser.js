@@ -8,10 +8,34 @@ const waitUntil=async(fn,label)=>{
 };
 const query=s=>document.querySelector(s);
 const click=s=>query(s).click();
+// The current tongue is painted into the bowl canvas. Read the final
+// pixels at full extension and project the tip into the cup's coordinates.
+function checkSip(c,g){
+  const page=c.bowlPage,mesh=c.mesh;
+  check(page && page.variant===g.e && page.mouth===24 &&
+    page.texture===mesh.material.uniforms.page.value && !c.tongue.visible,'물그릇과 혀 그림');
+  const {width,height}=page.pen.canvas;
+  const scale=page.image.width/412,left=233*scale,w=36*scale,top=(g.e===1?131:119)*scale;
+  check(width===page.image.width && height===228*scale &&
+    mesh.material.uniforms.rect.value.z===width && mesh.material.uniforms.rect.value.w===height,
+    '물 마시는 전신이 합성·표시 중에 축소됨');
+  const data=page.pen.getImageData(left,top,w,30*scale).data;
+  let last=-1;
+  for(let i=0;i<data.length;i+=4){
+    if(data[i+3]>160 && data[i]-data[i+1]>45 && data[i]-data[i+2]>35)last=i/4;
+  }
+  check(last>=0,'혀가 보이지 않음');
+  const tip=mesh.position.y+mesh.scale.y*(1-(top+Math.floor(last/w)+.5)/height);
+  const surface=g.m.scale.y*(g.m.userData.wave.position.y-g.m.userData.base);
+  const x=width*(.5+(g.m.scale.x*g.m.userData.wave.position.x-mesh.position.x)/mesh.scale.x);
+  check(Math.abs(tip-surface)<.013 && x>=left && x<=left+w,'혀와 물 사이 거리');
+}
 async function exercise(){
   await waitUntil(()=>window.__ok,'초원 시작');
+  if(query('#welcome')?.open)click('#welcome .visit');
   await document.fonts.ready;
-  await waitUntil(()=>paired.image&&cushion.image&&field.material.uniforms.picture.value.image,'초원 그림');
+  await waitUntil(()=>cushion.image&&field.material.uniforms.picture.value.image,'초원 그림');
+  check(cats.every(c=>c.state==='walk'&&c.onCush==null&&c.cush==null)&&CUSH.every(k=>k.slots.length===1&&!k.slots[0]),'첫 장면 각자 걷기');
   tick();
   check(!query('#clock')&&!query('#give')&&document.querySelectorAll('#dock button').length===2,'하단 버튼');
   for(const t of [0,6.2,12,18.3,22,12]){
@@ -25,16 +49,24 @@ async function exercise(){
   const savePose=(c,n)=>{c.transition=[[n,.1]];drawCat(c,0);c.transition=[];};
   const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
   const rows=dirs.map(v=>walkingView(...v,right));
+  const outsideCurl=new Map();
   check(rows.join(',')==='112,104,108,100,40,116','6방향 선택');
   for(const c of cats){
     let left=0,rightWidth=0;
-    for(const n of rows)for(let i=0;i<4;i++){
-      savePose(c,n+i);
+    const drawn=new Set(),{step,view,transition}=c;
+    for(const n of rows)for(let i=0;i<8;i++){
+      c.transition=[];c.view=n;c.step=(i+.5)*.07467;
+      drawCat(c,0);
+      drawn.add(c.frame);
       if(n===100)left+=c.mesh.scale.x;
       if(n===40)rightWidth+=c.mesh.scale.x;
       check(c.mesh.scale.x>0&&Math.abs(c.mesh.position.y)<.04,'발 위치와 좌우 방향');
     }
+    Object.assign(c,{step,view,transition});
+    check(drawn.size===48,'여섯 방향의 걷기 여덟 장');
     check(Math.abs(rightWidth/left-1)<.03,"좌우 평균 몸 길이");
+    savePose(c,2);
+    outsideCurl.set(c,c.mesh.scale.clone());
     drawCat(c,0);
   }
   playback.renderFrame=false;
@@ -43,35 +75,42 @@ async function exercise(){
     for(const kind of ['bowl','bowl','peanut','house','mouse','churu','scratch']){
       for(const other of cats)other.t=1e5;
       const cycle=total%7;
-      if(kind==='bowl')randomSeed=cycle;
+      if(kind==='bowl')forcedCup=randomSeed=cycle;
       click('#find');query('#choices').children[index].click();
       check(query('#giftBtn').textContent==='선물하기','카드 버튼');
       click('#giftBtn');query('#gifts').children[Object.keys(gifts).indexOf(kind)].click();
       const g=GIFTS.at(-1);
       check(g.busy===c&&g.k===kind,'선물 주인');
-      await waitUntil(()=>g.m.userData.ready,kind);
+      await waitUntil(()=>g.m.userData.ready && !c.art.pending,kind);
       const map=g.m.material.map,variant=g.e;
       if(kind==='bowl')check(variant===cycle,'컵 무늬 둘 다 시험');
       const saved=JSON.parse(localStorage.getItem(GKEY)).at(-1);
       check(saved.owner===c.owner&&saved.e===variant&&saved.k===kind,'저장된 선물 주인과 모양');
       let reached=false,anchor,tip=0;
       for(let frame=0;frame<1800;frame++){
+        // A bed exit can start the request after the first animation frame.
+        if(c.art.pending)await c.art.pending;
         tick();
-        if(c.state==='walk'&&c.onCush==null)check(c.y===0,'발이 땅에서 떨어짐');
+        if(c.state==='walk'&&c.onCush==null){
+          // Walking across an empty cushion raises the contact surface.
+          const surface=CUSH.reduce((y,k)=>{
+            if(k.off)return y;
+            const distance=Math.hypot(c.x-k.x,1.4*(c.z-k.z));
+            return y+k.top*THREE.MathUtils.clamp((k.r+.2-distance)/.6,0,1);
+          },groundH(c.x,c.z));
+          check(Math.abs(c.y-surface)<.001,'발 높이 '+c.owner+' '+kind+' 실제 '+c.y+' 지면 '+surface);
+        }
         if(c.act?.g===g&&!c.transition?.length){
           if(!reached)renderer.render(scene,camera);
           reached=true;
           if(kind==='bowl'){
             check(g.m.visible&&g.e===variant&&g.m.material.map===map&&c.frame===12,'물그릇 변경');
             if(c.mesh.material.uniforms.lap.value>.98){
-              check(c.tongue.visible&&c.tongue.scale.y>.10,'혀가 보이지 않음');
-              const surface=g.m.position.y+g.m.scale.y*g.m.userData.wave.position.y;
-              const end=c.tongue.position.y-c.tongue.scale.y;
-              check(Math.abs(end-g.m.scale.y*(g.m.userData.wave.position.y-g.m.userData.base))<.013&&Number.isFinite(surface),'혀와 물 사이 거리');
+              checkSip(c,g);
               tip++;
             }
             if(c.act.t<.34||c.act.t>drinkDuration-.34){
-              check(!c.tongue.visible&&!g.m.userData.wave.visible,'고개를 들 때 남은 혀나 물결');
+              check(!c.tongue.visible&&!c.bowlPage.mouth&&!g.m.userData.wave.visible,'고개를 들 때 남은 혀나 물결');
             }
             if(g.m.userData.wave.visible)laps++;
           }
@@ -81,13 +120,22 @@ async function exercise(){
             kicks++;
           }
           if(kind==='house'){
-            check(c.mesh.visible&&c.frame===2&&c.mesh.scale.x<.37*g.m.scale.x&&c.mesh.scale.x>.28*g.m.scale.x,'집 크기');
+            check(c.mesh.visible&&c.frame===2&&c.mesh.scale.equals(outsideCurl.get(c)),'숨숨집 안팎 체구');
           }
         }
         if(reached&&!c.act)break;
       }
       check(reached&&!c.act,kind+' 시작·종료 '+index);
-      if(kind==='bowl')check(tip>5&&g.m.visible&&g.m.material.map===map,'물 마시기');
+      if(kind==='bowl'){
+        check(tip>5&&g.m.visible&&g.m.material.map===map,'물 마시기');
+        check(Math.hypot(c.x-g.x,c.z-g.z)>.9 && c.mesh.renderOrder<g.m.renderOrder,'일어날 때 물컵에 앞발이 겹침');
+        // Keep the cup even if the crowded meadow makes the cat wait.
+        for(let i=0;i<30;i++){
+          tick();
+          check(g.m.visible&&g.m.material.map===map&&!g.m.userData.wave.visible,'마신 뒤 물컵이 달라짐');
+          check(Math.hypot(c.x-g.x,c.z-g.z)>.78,'컵 곁에서 다른 아이에게 밀림');
+        }
+      }
       if(GIFTS.includes(g)){
         check(!g.busy&&g.owner===c.owner,'동작 종료 후 선물 주인');
         for(const other of cats)if(c!==other)check(!goGift(other,g),'다른 아이가 선물 사용');
@@ -97,20 +145,93 @@ async function exercise(){
       await next();
     }
   }
+  // A fixed, unobstructed walk across the cup is a separate reproduction.
+  // A forced destination among stationary neighbours may itself be occupied.
+  const positions=cats.map(c=>[c.x,c.z]);
+  for(const c of cats)for(const variant of [0,1]){
+    for(const [i,other] of cats.entries()){
+      releaseBed(other);
+      Object.assign(other,{x:50+i*4,z:0,t:1e5,state:'idle',lastState:'idle',pose:'sit',transition:[],groomT:0,act:null,goal:null,want:null,via:null,lastTray:null});
+    }
+    const z=portraitLayout?-2:2.8;
+    c.x=-1.35;c.z=z;
+    const g=makeGift('bowl',0,z,0,variant,c.owner);
+    g.busy=c;
+    await waitUntil(()=>g.m.userData.ready,'마신 뒤 보행용 컵');
+    check(goGift(c,g),'물컵 접근');
+    let drank=false,departed=false,arrived=false;
+    for(let i=0;i<630;i++){
+      tick();
+      if(c.act?.g===g&&!c.transition?.length)drank=true;
+      if(!drank||c.act)continue;
+      if(!departed){walkTo(c,1.25,z);departed=true;}
+      check(g.m.visible&&!g.m.userData.wave.visible,'물컵을 남기고 떠나기');
+      check(Math.hypot(c.x-g.x,c.z-g.z)>.78,'물컵 관통 '+c.owner);
+      if(Math.hypot(c.x-1.25,c.z-z)<.16){arrived=true;break;}
+    }
+    check(arrived,'컵을 돌아 반대편까지 가기 '+c.owner);
+    removeGift(g);
+  }
+  for(const [i,c] of cats.entries()){
+    [c.x,c.z]=positions[i];c.state='idle';c.pose='sit';c.t=1e5;
+  }
   click('#bring');
+  check(query('#arrival .next').hidden,'사진 없이 만들기 버튼이 보임');
+  click('#arrival .manual');
+  check(document.querySelectorAll('#arrival [data-look]').length===23,'직접 고르기 목록');
+  click('[data-look="coats/russian-blue"]');
+  check(!query('#petname').value&&query('#arrival .picked img').getAttribute('alt')==='러시안 블루','이름 없이 품종 선택');
   const blob=await (await fetch(assets['jam.webp'])).blob(),files=new DataTransfer();
   for(let i=0;i<9;i++)files.items.add(new File([blob],i+'.webp',{type:'image/webp'}));
   query('#files').files=files.files;await query('#files').onchange();
   check(document.querySelectorAll('#photos img').length===8&&query('#upload').disabled,'사진 9장 중 8장');
-  click('#arrival .next');click('[data-look=jam]');click('#arrival .next');
   query('#petname').value='검증';
-  click('#arrival .next');click('#arrival .next');
+  click('#arrival .next');
+  await waitUntil(()=>query('.public-card:not([hidden])') && !query('#arrival .next').disabled,'첫 모습');
+  check(query('.who b').textContent==='검증'&&!query('.who span').textContent,'공개 전 이름과 날짜 공란');
+  check(cats.length===4 && !query('.public-card img[src^="blob:"]'),'등록 전 비공개');
+  const preview=query('.public-card .large').src;
+  click('#arrival .next');
+  await waitUntil(()=>!query('#arrival') && cats.length===5,'미리보기 초원에 도착');
   check(cats.length===5&&cats.at(-1).def.date==='','날짜 미입력');
   click('#find');query('#choices').lastElementChild.click();
-  check(!query('#cd').textContent,'빈 날짜 카드');click('#closeBtn');
+  check(query('#face').src===preview,'확인한 그림과 카드');
+  check(!query('#cd').textContent,'빈 날짜 카드');
   const resident=cats[0],guest=cats.at(-1);
+  const original=guest.art.still.image.toDataURL(),motion=guest.art.motion;
+  check(motion&&!query('#giftBtn').hidden,'새 아이 츄르 받기');
+  click('#giftBtn');
+  const enabled=query('#gifts').querySelectorAll('button:not([hidden])');
+  check(enabled.length===1&&enabled[0].dataset.kind==='churu','준비한 동작만 제공');
+  const before=GIFTS.length;
+  enabled[0].click();
+  await waitUntil(()=>motion.packet?.userData.ready,'새 아이 츄르');
+  check(!motion.accepts('churu')&&placeGift('bowl',guest)===false,'중복과 준비 전 선물 차단');
+  const {x,z}=guest;
+  let licks=0,extended=false,purred=false;
+  for(let i=0;i<195;i++){
+    tick();
+    const {tongue,mesh}=guest,packet=motion.packet;
+    if(tongue.visible&&!extended)licks++;
+    extended=tongue.visible;
+    purred||=guest.purrOn;
+    if(extended){
+      check(packet.visible&&mesh.renderOrder<packet.renderOrder&&packet.renderOrder<tongue.renderOrder,'새 아이 츄르 앞뒤');
+      if(tongue.scale.y>.09){
+        const tip=new THREE.Vector3(15/256-.5,1-56/85,0).multiply(packet.scale).applyQuaternion(packet.quaternion).add(packet.position);
+        check(Math.abs(tip.x-tongue.position.x)<.001&&tip.y<=tongue.position.y&&tip.y>=tongue.position.y-tongue.scale.y,'혀와 츄르 접점');
+      }
+    }
+    check(guest.x===x&&guest.z===z&&guest.frame===0&&guest.pose==='sit','앉은 몸과 발 위치');
+  }
+  check(licks===9&&purred&&!guest.purrOn&&!extended&&!motion.packet&&motion.accepts('churu'),'아홉 번 핥기와 골골 뒤 복귀');
+  check(GIFTS.length===before&&guest.art.still.image.toDataURL()===original,'바닥 선물과 첫 모습 보존');
+  showCat(resident);
+  check(query('#gifts').querySelectorAll('button:not([hidden])').length===Object.keys(gifts).length,'기존 아이의 선물 복원');
+  click('#closeBtn');
   const ownCup=makeGift('bowl',0,0,0,0,resident.owner);
   check(guest.owner!==resident.owner&&!goGift(guest,ownCup),'같은 털색의 다른 아이가 선물 사용');
+  Object.assign(ownCup,{id:'stored-resident',at:Date.now()});
   const privateCup=makeGift('bowl',0,0,0,1,guest.owner);
   saveGifts();
   const stored=JSON.parse(localStorage.getItem(GKEY));
@@ -118,7 +239,7 @@ async function exercise(){
   removeGift(ownCup);removeGift(privateCup);
   check(!renderer.info.programs.some(p=>p.diagnostics?.runnable===false),'셰이더 오류');
   check(!report.textContent.includes('FAIL'),report.textContent);
-  report.textContent='PASS  6방향 × 4걸음 × 4아이  ·  선물 '+total+'회  ·  물결 '+laps+'프레임  ·  누워 발차기 '+kicks+'프레임  ·  사진 8장과 날짜 공란';
+  report.textContent='PASS  6방향 × 8컷 × 4아이  ·  선물 '+total+'회  ·  물결 '+laps+'프레임  ·  누워 발차기 '+kicks+'프레임  ·  사진 8장과 날짜 공란  ·  새 아이 츄르 9회와 골골';
   await contactSheet(rows);
 }
 async function contactSheet(rows){

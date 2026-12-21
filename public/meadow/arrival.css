@@ -18,32 +18,33 @@
 #arrival .arrival-heading {display:grid;grid-template-columns:40px 1fr 40px;align-items:center;margin-bottom:15px}
 #arrival h2 {grid-column:2;margin:0;font:700 clamp(21px,5.8vw,27px)/1.2 var(--hand);letter-spacing:-.04em;outline:none}
 #arrival .arrival-heading button {height:40px;border-radius:50%;background:#f3eedf;font:26px/1 sans-serif}
-#arrival h3 {margin:14px 0 0;font-size:20px}
 #arrival p {margin:10px 0 0;color:#705d49;line-height:1.55}
-#arrival .guide {font-size:14px;text-wrap:balance}
-#arrival .hint {font-size:13px}
-#arrival .note {text-align:left;background:#f5edda;border-radius:14px;padding:11px 14px;margin:14px 0 0;font-size:14px}
+#arrival .hint {margin-top:7px;font-size:13px}
 #arrival [role=alert] {font-size:14px;color:#963622}
 #arrival [role=alert]:empty {display:none}
 #arrival .next {width:100%;margin-top:17px;padding:13px 8px;min-height:48px;background:var(--sun);border-radius:32px;font-size:17px;font-weight:700}
 #arrival button:disabled {cursor:default}
-#arrival .link {margin-top:4px;min-height:42px;text-decoration:underline;text-underline-offset:4px;color:#7e5026;font-weight:700}
-#arrival #upload {display:flex;align-items:center;justify-content:center;gap:9px;margin-top:15px;width:100%;min-height:64px;border:2px dashed #d5bf98;border-radius:16px;background:#f9f2df;font-weight:700;font-size:16px}
+#arrival .next:disabled {background:#efe6d2;color:#7b6750}
+#arrival #upload {display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:64px;border:2px dashed #d5bf98;border-radius:16px;background:#f9f2df;font-weight:700;font-size:16px}
 #arrival #upload svg {width:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #arrival #upload:disabled {opacity:1;min-height:46px;color:var(--leaf)}
-#arrival #photos:not(:empty) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:15px}
+#arrival #photos:not(:empty) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
 #arrival #photos button {position:relative;overflow:hidden;aspect-ratio:1;border-radius:13px}
 #arrival #photos img {width:100%;height:100%;display:block;object-fit:cover}
 #arrival #photos span {position:absolute;top:3px;right:3px;background:#433227dd;border-radius:50%;width:25px;color:#fff;font:20px/25px sans-serif}
 #arrival .references {display:flex;gap:7px;overflow-x:auto;padding:12px 0 3px}
 #arrival .references img {width:72px;height:72px;object-fit:contain;background:#f3eedf;border-radius:9px}
-#arrival .looks {margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-#arrival .looks button {display:grid;gap:5px;justify-items:center;background:#f6f1e5;border-radius:18px;padding:10px 3px 12px;font-weight:700}
-#arrival .looks img {width:95%;height:94px;object-fit:contain}
+#arrival .looks {margin-top:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#arrival .looks button {display:grid;gap:5px;justify-items:center;background:#f6f1e5;border-radius:15px;padding:8px 2px 9px;font-size:13px;line-height:1.25;font-weight:700;align-content:start}
+#arrival .looks img {width:95%;height:104px;object-fit:contain}
 #arrival .looks [aria-pressed=true] {box-shadow:inset 0 0 0 2px #dd8b31;background:#fff1cd}
-#arrival .portrait {display:block;margin:0 auto;width:95%;height:clamp(105px,26dvh,180px);object-fit:contain}
 #arrival form {text-align:left}
-#arrival label {display:block;margin:13px 0 6px;font-weight:700}
+#arrival label,#arrival .label {display:block;margin:15px 0 6px;color:var(--ink);font-weight:700}
+#arrival .label {margin-top:0}
+#arrival small {margin-left:3px;color:#7b6750;font-size:13px;font-weight:400}
+#arrival .pair {display:grid;grid-template-columns:1.7fr 1fr;gap:10px}
+#arrival .who {margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px}
+#arrival .who b {color:var(--ink);font-size:17px}
 #arrival input {font:inherit;font-size:16px;color:inherit;width:100%;min-width:0;height:46px;padding:8px 12px;border:1px solid #beac8d;border-radius:12px;background:white}
 #arrival input:focus-visible {outline:3px solid #266a96;outline-offset:2px}
 @media (hover:hover) {
@@ -53,13 +54,50 @@
 @media (max-width:420px),(max-height:650px) {
   #arrival {padding:15px 16px 17px;font-size:14px}
   #arrival .arrival-heading {margin-bottom:10px}
-  #arrival .looks img {height:75px}
-  #arrival .looks button {font-size:14px}
+  #arrival .looks img {height:88px}
   #arrival .next {margin-top:13px;font-size:16px}
-  #arrival .note {padding:9px 12px}
-}
+  }
 #arrival .day {position:relative;display:flex;gap:8px}
 #arrival .day .pick {flex:none;width:46px;height:46px;border:1px solid #beac8d;border-radius:12px;background:white;color:inherit;display:grid;place-items:center;cursor:pointer}
 #arrival .day .pick svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 #arrival .day .pick:focus-visible {outline:3px solid #266a96;outline-offset:2px}
 #arrival .day .calendar {position:absolute;right:0;bottom:0;width:46px;height:46px;opacity:0;pointer-events:none}
+#arrival h3 {margin:12px 0 0;text-align:left;font-size:16px}
+#arrival .looks {margin-top:8px}
+#arrival .arrive {position:sticky;bottom:calc(-1*max(22px,env(safe-area-inset-bottom)));margin:0 -4px;padding:1px 4px 10px;background:var(--paper)}
+#arrival .arrive .next {margin-top:8px}
+#arrival .who {margin-top:10px}
+
+#arrival .appearance-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#arrival .manual {background:#e6eedc;border:1px solid #c6d6b9;color:#3e5b35;min-height:64px;border-radius:16px;font-size:15px;font-weight:700;padding:8px;line-height:1.4}
+#arrival .appearance-options #upload {font-size:15px;padding:6px;gap:5px}
+#arrival .appearance-options #upload svg {flex:none;width:20px}
+#arrival .picked:not(:empty) {display:flex;gap:13px;align-items:center;justify-content:center;border-radius:16px;background:#f6f1e5;padding:8px;margin-bottom:8px}
+#arrival .picked img {height:88px}
+#arrival .looks.breeds {grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:8px}
+#arrival .looks button {min-width:0;word-break:keep-all}
+#arrival .looks img {min-width:0}
+#arrival .next[hidden] {display:none}
+@media(max-width:350px){#arrival .looks {grid-template-columns:repeat(3,minmax(0,1fr))}}
+#arrival [hidden] {display:none}
+#arrival .progress {font-weight:700;color:var(--leaf)}
+#arrival .public-card {margin:10px 0 14px;padding:12px 8px;background:#f7f1e3;border-radius:22px}
+#arrival .portraits {display:flex;justify-content:center;align-items:end;gap:16px}
+#arrival .large {height:clamp(140px,26dvh,224px)}
+#arrival .portraits div {width:88px;display:grid;justify-content:center;align-content:end;aspect-ratio:1;border-radius:50%;background:linear-gradient(#e3f4fb,#fcf8e6 64%,#d6e9a6 65%,#bbda82);padding-bottom:12px}
+#arrival .small {height:64px}
+#arrival .who {display:grid;gap:4px;color:#705d49;font-size:13px}
+#arrival .who span:empty {display:none}
+#arrival .custom summary {cursor:pointer;color:var(--leaf);padding:12px;font-weight:bold}
+#arrival .details {display:flex;justify-content:center;gap:12px;padding:0 0 5px}
+#arrival .details label {font-size:14px;flex:1;min-width:0}
+#arrival select {margin-top:6px;display:block;width:100%;background:white;color:inherit;border:1px solid #beac8d;border-radius:12px;min-height:42px;font:inherit;text-align:center}
+#arrival .arrive {bottom:0;padding:5px 4px 4px}
+#arrival .save-error {margin:4px 0}
+#arrival .who[hidden], #arrival .manual[hidden], #arrival .details[hidden] {display:none}
+#meadow-note {position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:18px;max-width:90vw;width:max-content;word-break:keep-all;padding:12px 18px;background:var(--paper);color:var(--ink);font-size:15px;box-shadow:0 3px 14px #42372929;text-align:center;pointer-events:none;z-index:9}
+#meadow-note:empty {display:none}
+@media(max-height:510px){#arrival .arrive {position:static}}
+
+#arrival #photos img {object-fit:contain;background:#f1ebde}
+#arrival .who span {text-wrap:balance}

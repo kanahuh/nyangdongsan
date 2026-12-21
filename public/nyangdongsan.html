@@ -53,11 +53,21 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
   <button id="find" disabled><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>아이 찾기</button>
   <button id="bring" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>우리 아이 데려다 주기</button>
 </nav>
+<div id="meadow-note" role="status"></div>
+<dialog id="welcome" aria-labelledby="greeting" aria-describedby="why">
+  <h2 id="greeting" tabindex="-1">여기는 냥동산이에요</h2>
+  <p id="why">고양이별로 떠난 아이들이<br>친구들과 뛰놀고 낮잠도 자는 곳이에요.</p>
+  <button class="visit">초원 둘러보기</button>
+  <button class="join">우리 아이 데려다 주기</button>
+  <button class="dismiss" aria-label="닫기">×</button>
+</dialog>
 <dialog id="card" aria-labelledby="cn">
   <button id="closeBtn" aria-label="닫기">×</button>
   <img id="face" alt="" hidden>
   <h2 id="cn"></h2>
   <p id="cd"></p>
+  <ul id="today" aria-label="오늘의 기록" hidden></ul>
+  <div id="seek" hidden><input id="seekName" type="search" placeholder="이름으로 찾기" aria-label="아이 이름으로 찾기" autocomplete="off" enterkeyhint="search" maxlength="20"><p id="seekNone" role="status"></p></div>
   <div id="choices"></div>
   <button id="giftBtn">선물하기</button>
   <div id="gifts" hidden></div>
@@ -65,14 +75,20 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createGuestMotion} from "/meadow/guest-motion.js";
 import {catMaterial,coat,drawCat,gifts,giftArt,preparePlay,walkingView,waterRipple,makeTongue,drinkDuration} from "/meadow/art.js";
 import {bindArrival} from "/meadow/arrival.js";
+import {bindWelcome} from "/meadow/welcome.js";
+import {drawPortrait} from "/meadow/portrait.js";
+import {alive,bindSharedGifts} from "/meadow/shared-gifts.js";
+import {privateGuests,saveGuest,watchGuests,previewOnly} from "/meadow/guests.js";
 import {bindPark} from "/meadow/park.js";
 
 
 /* ---------- 기본 ---------- */
 const cv=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setClearColor('#FFFDF5');   /* 배경 그림이 없을 때 보이는 종이색 (docs/design.md) */
 /* 레티나에서 느려지는 장면도 털과 수염을 저해상도로 내리지 않는다. */
 const resolution=()=>Math.min(3, devicePixelRatio || 1, Math.sqrt(8000000 / (innerWidth * innerHeight)));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -87,7 +103,7 @@ const controls=new OrbitControls(camera,cv);
 controls.target.set(0,2.1,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.enablePan=true;controls.screenSpacePanning=false;controls.panSpeed=.9;controls.listenToKeyEvents(window);
 /* 처음 시점은 창 크기가 바뀌어도 사용자가 옮긴 카메라와 분리해 둔다. */
 const opening=camera.clone();
-opening.lookAt(controls.target);
+opening.lookAt(controls.target);opening.updateMatrixWorld(true);
 const homeDistance=opening.position.distanceTo(controls.target);
 const homePolar=Math.acos((opening.position.y-controls.target.y)/homeDistance);
 controls.minDistance=10;controls.maxDistance=15;
@@ -212,10 +228,12 @@ function painting(url) {
 }
 /* 초원은 y=0, 먼 언덕부터는 수직 배경판이다. 두 면에 같은 카메라로
    원화를 투영한다. 화면마다 두 면과 시선의 교점을 구해 한 번에 그린다. */
+const FLOWERS=[];
+let bloomHills=null;
 const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
   depthTest:false,depthWrite:false,
   extensions:{derivatives:true,shaderTextureLOD:true},
-  uniforms:{picture:{value:scenery.load('/meadow/field.webp')},change:{value:0},home:{value:true},
+  uniforms:{picture:{value:scenery.load('/meadow/field.webp',()=>{field.visible=true;bloomHills?.(field.material.uniforms.picture.value.image);FLOWERS.forEach(m=>{m.visible=true});CUSH.forEach(k=>{k.shade.visible=true})})},change:{value:0},home:{value:true},
     projector:{value:new THREE.Matrix4()},backZ:{value:0},
     gradient:{value:skyRT.texture},crop:{value:1}},
   vertexShader:`
@@ -335,22 +353,40 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
       gl_FragColor=vec4(mix(art,shade,skyMask*change),1.);
     }`
 }));
-field.frustumCulled=false;field.renderOrder=-100;scene.add(field);
+field.frustumCulled=false;field.renderOrder=-100;field.visible=false;   /* 그림을 받기 전에는 검게 칠해지므로 숨긴다 */
+scene.add(field);
 const paper=(map,order)=>{
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
     map,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false
   }));
   m.renderOrder=order;scene.add(m);return m;
 };
-const clouds=['left','right'].map(side=>paper(painting('cloud-'+side+'.webp'),-6));
-const BIRDS=['bird-leaf-','bird-'].map((prefix,i)=>{
-  const frames=[1,2,3,4].map(n=>painting(prefix+n+'.svg'));
-  return {m:paper(frames[0],-5),frames,dir:i?-1:1};
-});
+/* 하늘 구름: 초원에 붙어 있어 화면을 돌리면 함께 움직인다. 큰 구름과 잔잔한 먼 구름이
+   두 겹으로, 겹마다 같은 간격과 빠르기로 이어져 하늘이 비는 때가 없다. */
+const cloudArt=['left','right'].map(side=>painting('cloud-'+side+'.webp'));
+const clouds=[];
+const skyTurn=.16/(2*opening.aspect*Math.tan(opening.fov*Math.PI/360));
+const skyWidth=Math.min(.42,opening.aspect*.46);
+// [사이 간격, 빠르기, 그리는 순서, [높이, 크기] 돌려쓰기]
+for(const [gap,speed,order,looks] of [
+  [.36,.0045,-7,[[.2,.3],[.045,.24],[.235,.26],[.15,.2]]],
+  [.62,.0075,-6,[[.105,1],[.06,.6],[.125,.86]]]
+]){
+  const pad=skyTurn+skyWidth/opening.aspect/2+.04,span=1+2*pad,n=Math.ceil(span/gap);
+  for(let i=0;i<n;i++){
+    const [v,size]=looks[i%looks.length],m=paper(cloudArt[i%2],order);
+    if(order===-7)m.material.opacity=.72;
+    clouds.push({m,at:i/n*span,v,size,speed:speed/Math.max(1,opening.aspect),pad,span,i});
+  }
+}
+/* 새 네 마리: [그림, 방향, 처음 자리, 높이, 크기, 건너는 시간(초)] */
+const birdArt=['bird-leaf-','bird-'].map(prefix=>[1,2,3,4].map(n=>painting(prefix+n+'.svg')));
+const BIRDS=[[0,1,.16,.105,.1,27],[1,-1,.30,.175,.075,31],[1,1,.62,.215,.06,38],[0,-1,.80,.14,.07,34]]
+  .map(([art,dir,start,v,size,time])=>({m:paper(birdArt[art][0],-5),frames:birdArt[art],dir,start,v,size,time}));
 function skyPlane(m,u,v,width,ratio,dir=1){
-  const h=120*Math.tan(camera.fov*Math.PI/360);
-  m.quaternion.copy(camera.quaternion);
-  m.position.set((u-.5)*h*camera.aspect,(.5-v)*h,-60).applyQuaternion(camera.quaternion).add(camera.position);
+  const h=120*Math.tan(opening.fov*Math.PI/360);
+  m.quaternion.copy(opening.quaternion);
+  m.position.set((u-.5)*h*opening.aspect,(.5-v)*h,-60).applyQuaternion(opening.quaternion).add(opening.position);
   m.scale.set(dir*width*h,width*h*ratio,1);
 }
 function updateSky(t){
@@ -358,38 +394,48 @@ function updateSky(t){
   uniforms.home.value=camera.position.distanceToSquared(opening.position)<1e-12 &&
     camera.quaternion.angleTo(opening.quaternion)<1e-6;
   uniforms.change.value=Math.min(1,Math.max(1-TOD.day,1-TOD.t.b)*4);
-  const width=Math.min(.47,camera.aspect*.42);
-  clouds.forEach((m,i)=>skyPlane(m,(i?.915:.085)+.024*Math.sin(t*.077+i*3),i?.16:.126,width,.455));
-  BIRDS.forEach(({m,frames,dir},i)=>{
-    const u=((t/(i?28:23)+(i?.30:.38))%1)*1.22-.11;
+  // 화면을 끝까지 돌려도 구름이 보이는 곳에서 생기거나 사라지지 않게 여유(pad)를 둔다.
+  const turn=skyTurn;
+  for(const {m,at,v,size,speed,pad,span,i} of clouds)
+    skyPlane(m,(at+t*speed)%span-pad,v+.005*Math.sin(t*.3+i*2.1),skyWidth*size,.455);
+  BIRDS.forEach(({m,frames,dir,start,v,size,time},i)=>{
+    const u=((t/time+start)%1)*(1.22+2*turn)-.11-turn;
     // The source beak points right. Reversing flight changes only the horizontal axis.
-    skyPlane(m,dir>0?u:1-u,(i?.169:.105)+.017*Math.sin(t*.86+i),i?.078:.104,.8,dir);
+    skyPlane(m,dir>0?u:1-u,v+.017*Math.sin(t*.86+i*1.7),size,.8,dir);
     m.material.map=frames[Math.floor(t*7+i*2)%4];
   });
 }
-const cushion=painting('cushion.webp'),paired=painting('pair.webp');
+const cushion=painting('cushion.webp');
 const portraitLayout=innerWidth<innerHeight;
-const CUSHP=[portraitLayout?[0,-3]:[2.05,1.1],[-12,0],[12,0],[-10,6],[10,6]];
+const CUSHP=portraitLayout?[[.95,-1.4],[-1.75,-5.2],[2.3,-7.6]]:[[2.3,1.1],[-7,-3.2],[7,-3.4],[-.7,-6.2]],BED=.66;   /* 가까운 것부터. 크기는 같고 멀수록 작게 보인다. BED는 원래 그림에 대한 크기 */
 const CUSH=CUSHP.map(([x,z])=>{
   const m=paper(cushion,2);
-  m.scale.set(4.6,2.23,1);
+  m.scale.set(4.6*BED,2.23*BED,1);
   m.material.alphaTest=.08;
   const shade=paper(shadowTexForBed(),0);
-  shade.position.set(x,.012,z);shade.rotation.x=-Math.PI/2;shade.scale.set(5.1,2.1,1);
-  return {x,z,r:2,top:.75,slots:[null,null],m};
+  shade.position.set(x,.012,z);shade.rotation.x=-Math.PI/2;shade.scale.set(5.1*BED,2.1*BED,1);
+  shade.visible=false;   /* 땅 그림과 함께 나타난다 */
+  return {x,z,r:2*BED,top:.75*BED,flat:1,slots:[null],m,shade};
 });
 function shadowTexForBed(){
   return radialTex([[0,'rgba(46,59,34,.72)'],[.63,'rgba(46,59,34,.44)'],[1,'rgba(46,59,34,0)']],128);
 }
+/* 그림의 아랫선은 물건의 앞쪽 끝이다. 그림자를 그 뒤로 넣어 앞으로는 조금만 비치게 한다 */
+const back=new THREE.Vector3();
+function under(shade,x,z,depth){
+  camera.getWorldDirection(back);back.y=0;back.normalize();
+  shade.position.x=x+back.x*depth*.4;shade.position.z=z+back.z*depth*.4;
+}
+/* 방석은 비스듬히 내려다본 그림 한 장이다. 멀수록 더 낮게 내려다보이므로 그만큼 납작해야 뒤쪽이 들려 보이지 않는다 */
+const lowness=k=>{const e=Math.atan2(opening.position.y,opening.position.z-k.z);return Math.sin(e)+.15*Math.cos(e)};
 function updateCushions(){
   for(const k of CUSH){
-    const [a,b]=k.slots;
-    k.pair=!!(paired.image&&a?.def.look==='gon'&&b?.def.look==='jam'&&
-      [a,b].every(c=>CUSH[c.onCush]===k&&c.state==='idle'&&c.pose==='curl'&&!c.transition?.length));
-    k.m.material.map=k.pair?paired:cushion;
+    k.flat=Math.min(1,lowness(k)/lowness(CUSH[0]));k.top=.75*BED*k.flat;
     k.m.material.color.setRGB(1,1,1).lerp(TOD.t,.45);
     k.m.quaternion.copy(camera.quaternion);
-    k.m.position.set(k.x,0,k.z);k.m.translateY(1.04);
+    k.m.position.set(k.x,0,k.z);k.m.scale.y=2.23*BED*k.flat;k.m.translateY(1.04*BED*k.flat);
+    k.shade.scale.set(5.3*BED,2.5*BED,1);under(k.shade,k.x,k.z,1.7*BED);
+    k.m.visible=!k.off;k.shade.visible=field.visible&&!k.off;
   }
 }
 
@@ -397,23 +443,38 @@ function updateCushions(){
 const BFLY=[];
 (()=>{
   const tex=painting('butterfly.svg');
-  const bg=new THREE.PlaneGeometry(.48,.42),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,side:THREE.DoubleSide,toneMapped:false});
-  const N=3;for(let i=0;i<N;i++){const m=new THREE.Mesh(bg,bm),a=i*2.399,r=2.5+((i*37)%11)*1.15,k=.75+((i*53)%7)*.07;m.scale.y=k;   /* 황금각으로 동산 곳곳에 흩어 놓기 */
-    scene.add(m);BFLY.push({m,k,cx:Math.cos(a)*r,cz:Math.sin(a)*r*.8-1.5,ph:i*1.37+.7,sp:.7+((i*29)%9)*.07,flee:0,x:0,y:1,z:0})}})();
-function updateBflies(t,dt){for(const b of BFLY){b.flee=Math.max(0,b.flee-dt*.35);
-  /* 정해진 자리 없이 초원을 천천히 떠돌아다님 */
-  b.x=b.cx+Math.sin(t*.045*b.sp+b.ph)*7+Math.sin(t*.29*b.sp+b.ph)*2.4+Math.sin(t*.83+b.ph*2)*.9;b.z=b.cz+Math.cos(t*.037*b.sp+b.ph*1.3)*5+Math.cos(t*.21*b.sp+b.ph)*1.8+Math.sin(t*.67+b.ph)*.6;
-  if(b===BFLY[0]){
-    b.x=(portraitLayout?-.22:-2.72)+Math.sin(t*.55)*.44;
-    b.z=portraitLayout?4:1.5;
+  const bg=new THREE.PlaneGeometry(.48,.42),bm=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.2,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  /* 대부분은 저 뒤 평야와 언덕 앞에서 조그맣게 난다. 가까운 몇 마리만 초원 가장자리를 돈다 */
+  const near=portraitLayout?2:4,away=portraitLayout?11:18,at=new THREE.Vector3();
+  for(let i=0;i<near+away;i++){
+    const m=new THREE.Mesh(bg,bm),k=.62+((i*53)%7)*.06,close=i<near;m.scale.y=k;scene.add(m);
+    const n=i-near,u=close?(i%2?1:-1)*(.72+.2*((i*.618)%1)):(((n*.5698+.15)%1)*2-1)*.98,v=close?-.3-.3*((i*.7549+.3)%1):-.02+.3*((n*.7549+.4)%1);
+    /* 화면의 그 자리를 지나는 선 위에서, 정한 거리만큼 떨어진 곳 */
+    at.set(u,v,.5).unproject(opening).sub(opening.position);
+    const d=close?-opening.position.y/at.y:-(opening.position.z+11+15*((n*.3819+.2)%1))/at.z;
+    BFLY.push({m,k,close,cx:opening.position.x+at.x*d,cy:close?null:opening.position.y+at.y*d,cz:opening.position.z+at.z*d,
+      roam:close?.32:.55,ph:i*1.37+.7,sp:.7+((i*29)%9)*.07,flee:0,off:0,x:0,y:1,z:0});
   }
-  {const rr2=Math.hypot(b.x,b.z/.8);if(rr2>14){b.x*=14/rr2;b.z*=14/rr2}}
-  b.y=groundH(b.x,b.z)+(b===BFLY[0]?1.33:.95)+Math.sin(t*1.6+b.ph)*.35+Math.sin(t*3.3+b.ph)*.12+b.flee*2.2;   /* 놀라면 높이 날아오름 */
+})();
+function updateBflies(t,dt){
+  /* 고양이 앞뒤로 날 수 있게 화면 색조보다 나중에 그리므로 시간대 색을 직접 입힌다 */
+  BFLY[0].m.material.color.setRGB(1,1,1).lerp(TOD.t,.75);
+  for(const b of BFLY){b.flee=Math.max(0,b.flee-dt*.35);
+  /* 정해진 자리 없이 초원을 천천히 떠돌아다님 */
+  const wide=b.roam*(portraitLayout?.6:1);
+  b.x=b.cx+(Math.sin(t*.09*b.sp+b.ph)*3+Math.sin(t*.29*b.sp+b.ph)*2.4+Math.sin(t*.83+b.ph*2)*.9)*wide;b.z=b.cz+(Math.cos(t*.07*b.sp+b.ph*1.3)*2.4+Math.cos(t*.21*b.sp+b.ph)*1.8+Math.sin(t*.67+b.ph)*.6)*wide;
+  if(b.close){   /* 아이 얼굴 앞에서는 옆으로 비켜 난다. 쫓기는 중이면 그대로 둔다 */
+    let to=0;for(const c of cats){if(c.hunt?.b===b)continue;const dx=b.x-c.x,dz=b.z-c.z;if(Math.abs(dx)<1.9&&dz>-1.5&&dz<5)to+=(b.cx<c.x?-1:1)*(1.9-Math.abs(dx))}
+    b.off+=(THREE.MathUtils.clamp(to,-3,3)-b.off)*Math.min(1,dt*.8);b.x+=b.off;
+  }
+  b.y=(b.close?groundH(b.x,b.z)+.95:b.cy)+Math.sin(t*1.6+b.ph)*.35+Math.sin(t*3.3+b.ph)*.12+b.flee*2.2;   /* 놀라면 높이 날아오름 */
   b.m.position.set(b.x,b.y,b.z);b.m.rotation.set(0,Math.atan2(camera.position.x-b.x,camera.position.z-b.z),0);   /* 똑바로 선 채 카메라 쪽을 봄 */
   b.m.scale.x=b.k*(.4+.6*Math.abs(Math.sin(t*(11+b.sp*3)+b.ph)))}}   /* 날갯짓 */
 
 /* ---------- 고양이 ---------- */
 
+/* 발과 배가 땅에 닿는 곳이 가장 짙다 */
+const catShadow=shadowTexForBed();
 const shadowTex=radialTex([[0,'rgba(30,50,20,.55)'],[.6,'rgba(30,50,20,.25)'],[1,'rgba(30,50,20,0)']],128);
 const pawTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(60,95,40,.55)';
   x.beginPath();x.ellipse(32,40,11,9,0,0,7);x.fill();[[18,24],[28,17],[38,17],[47,24]].forEach(([a,b])=>{x.beginPath();x.ellipse(a,b,4.2,5.2,0,0,7);x.fill()});
@@ -423,13 +484,13 @@ const starDay=d=>{const t=new Date(d+'T00:00:00'),n=Math.max(1,Math.floor((Date.
 const CATS=[{look:'jam',name:'잼잼',age:15,date:starDay('2026-05-25')},{look:'gon',name:'곤지',age:15,date:starDay('2026-04-25')},{look:'ses',name:'쎄쎄',age:7,date:starDay('2017-08-13')},{look:'ral',name:'랄',age:13,date:starDay('2022-05-10')}];
 const cats=[],paws=[],GIFTS=[];
 const CW=2.8;
-function makeCat(def,i,art){
+function makeCat(def,i,art,id=''){
   // Visitors can choose the same coat as a resident. A coat is not an owner id.
-  const owner=i<CATS.length?'resident-'+def.look:'guest-'+crypto.randomUUID();
-  const mat=catMaterial(def.look,TOD.t);
+  const owner=i<CATS.length?'resident-'+def.look:'guest-'+id;
+  const mat=catMaterial(def.look,TOD.t);mat.depthTest=mat.depthWrite=false;   /* 앞뒤는 sortDrawings가 정한다 */
   const geo=new THREE.PlaneGeometry(1,1,54,36).translate(0,.5,0);
   const mesh=new THREE.Mesh(geo,mat);mesh.renderOrder=10000;
-  const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:catShadow,transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;
   const tongue=makeTongue();
   const grp=new THREE.Group();grp.add(mesh,tongue);scene.add(grp);scene.add(sh);
   const a=i*1.57+.9,cat={def,owner,index:i,art,mesh,grp,sh,tongue,lastState:'idle',x:Math.cos(a)*4,z:Math.sin(a)*3,y:0,tx:0,tz:0,state:'idle',pose:'sit',t:rr(1,4),dir:1,step:0,pawT:0,pawSide:0,walkT:0,lift:0,cd:10};
@@ -451,22 +512,185 @@ const WINGR=WING.replace('<path','<g transform="translate(44 0) scale(-1 1)"><pa
 /* 씰룩 선 (자세 시안과 같은 모양, 오른쪽을 보는 냥이 기준) */
 const WIGSVG=(()=>{const arc=(cx,cy,r,a0,a1)=>{const p=a=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1)).join(' ');return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`};
   return `<svg viewBox="30 60 70 50" width="100%" height="100%" style="overflow:visible"><g fill="none" stroke="#3a3550" stroke-width="2.4" stroke-linecap="round"><path d="${arc(62,100,17,205,250)}"/><path d="${arc(62,100,23,210,245)}"/><path d="${arc(70,106,28,295,328)}"/><path d="${arc(70,106,34,300,323)}"/></g></svg>`})();
-/* 구름 방석을 가로지르지 않는 길인지 */
-function clearPath(x0,z0,x1,z1,skip){return CUSH.every((k,i)=>{if(i===skip)return true;const dx=x1-x0,dz=z1-z0,l2=dx*dx+dz*dz||1;
-  let u=((k.x-x0)*dx+(k.z-z0)*dz)/l2;u=Math.max(0,Math.min(1,u));return Math.hypot(x0+dx*u-k.x,z0+dz*u-k.z)>k.r+.45})}
-/* 방석 자리: 0=왼쪽(오른쪽을 봄), 1=오른쪽(왼쪽을 봄). 자리는 고정이라 자는 동안 미끄러지지 않음. 둘이면 머리 맞대기 */
-const SLOT_X=.81;
-const slotPos=(k,slot)=>[k.x+(slot?SLOT_X:-SLOT_X),k.z];
-/* 방석 가장자리(바깥): 여기서부터 방석 위 자리까지 천천히 걸어 올라감 */
-function edgePos(k,fx,fz){const dx=fx-k.x,dz=fz-k.z,l=Math.hypot(dx,dz)||1;return [k.x+dx/l*(k.r+.5),k.z+dz/l*(k.r+.5)]}
-/* 걸어갈 자리: 방석과 다른 냥이(지금 자리·가는 자리)에서 떨어진 곳 */
-function freeSpot(x,z,c){return CUSH.every(q=>Math.hypot(x-q.x,z-q.z)>q.r+.6)&&GIFTS.every(g=>Math.hypot(x-g.x,z-g.z)>1.3)&&cats.every(o=>o===c||(Math.hypot(x-o.x,z-o.z)>2.4&&(o.state!=='walk'||Math.hypot(x-o.tx,z-o.tz)>2.4)))}
+/* 처음 시점에서 (x,z)에 선 그림이 차지하는 화면 상자 [왼,아래,오른,위] */
+const seenAt=new THREE.Vector3();
+function seen(x,z,half,high,y=0,view=opening){
+  const a=seenAt.set(x-half,y,z).project(view),l=a.x,b=a.y;
+  const c=seenAt.set(x+half,y+high,z).project(view);
+  return [l,b,c.x,c.y];
+}
+const cover=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]))/
+  Math.min((a[2]-a[0])*(a[3]-a[1]),(b[2]-b[0])*(b[3]-b[1]));
+const BODY=[.82,1.95],WALK=[.88,2.5];   /* 쉴 때, 꼬리를 세우고 걸을 때의 반폭과 키 */
+/* 몸 전체가 화면 안, 아래 버튼보다 위에 보이는 자리인지 */
+function inView(x,z,half=BODY[0],high=BODY[1]){
+  if(z<(portraitLayout?-6:-4.5)||z>6)return false;
+  const [l,b,r]=seen(x,z,half,high);
+  return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
+}
+const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.flat||1),0,view);
+const giftSize=k=>{const width=(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
+/* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
+const homeTarget=controls.target.clone();
+const angles=[-Math.PI/20,0,Math.PI/20].flatMap(turn=>[controls.minDistance,0,controls.maxDistance].map(far=>({turn,far,view:opening.clone()})));
+function aimAngles(){
+  for(const {turn,far,view} of angles){
+    view.copy(opening);view.position.sub(homeTarget).applyAxisAngle(view.up,turn);
+    if(far)view.position.setLength(far);
+    view.position.add(homeTarget);view.lookAt(homeTarget);view.updateMatrixWorld();view.updateProjectionMatrix();
+  }
+}
+/* 휴대폰에서는 자리가 좁다. 숨숨집이 놓이면 뒤에 가려질 빈 방석은 치워 두므로 맨 앞 방석과 누가 쓰는 방석만 피한다 */
+const fixed=(k,q)=>!portraitLayout||k!=='house'||q===CUSH[0]||q.slots.some(Boolean);
+const hides=(k,x,z,q)=>{const [half,high]=giftSize(k);return Math.max(...angles.map(({view})=>cover(seen(x,z,half,high,0,view),bedBox(q,view))))};
+const onBed=(k,x,z)=>Math.max(...CUSH.filter(q=>fixed(k,q)).map(q=>hides(k,x,z,q)));
+function clearBeds(){
+  for(const q of CUSH)q.off=portraitLayout&&q!==CUSH[0]&&!q.slots.some(Boolean)&&GIFTS.some(g=>g.k==='house'&&hides('house',g.x,g.z,q)>.02);
+}
+const sleepBox=k=>seen(k.x,k.z,1.04,1.5,.3);
+/* c가 가리거나 밟으면 안 되는 상자: 방석 위에서 자는 아이와 쉬는 아이 */
+function others(c){
+  const sleeping=CUSH.filter(k=>k.slots[0]&&k.slots[0]!==c).map(sleepBox);
+  const resting=cats.filter(o=>o!==c&&o.onCush==null).map(o=>seen(o.x,o.z,...BODY));
+  /* 사냥을 마친 아이가 앉을 자리도 미리 비워 둔다. 도약 중에는 출발 쪽도 계속 피한다. */
+  for(const o of cats)if(o!==c&&o.state==='hunt'&&o.hunt.t<2.3)resting.push(seen(o.hunt.lx,o.hunt.lz,...BODY));
+  return {sleeping,resting};
+}
+/* 이 길로 걸을 때 다른 아이를 가리는 정도. 0이면 아무도 가리지 않는다 */
+function pathCost(x0,z0,x1,z1,{sleeping,resting}){
+  const len=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(len/.4));let cost=0;
+  // 컵은 마시고 난 뒤에도 그대로 남는다. 시작점에서 벗어나는 첫 반 걸음도 검사한다.
+  for(const g of GIFTS)if(g.k==='bowl'&&len>0){
+    const dx=x1-x0,dz=z1-z0;
+    const t=THREE.MathUtils.clamp(((g.x-x0)*dx+(g.z-z0)*dz)/(len*len),0,1);
+    if(t>0&&Math.hypot(x0+t*dx-g.x,z0+t*dz-g.z)<.88)cost+=6;
+  }
+  for(let i=1;i<=n;i++){
+    if(len*i/n<.5&&i<n)continue;                 /* 지금 선 자리는 바꿀 수 없다 */
+    const x=x0+(x1-x0)*i/n,z=z0+(z1-z0)*i/n,me=seen(x,z,...WALK);
+    if(!inView(x,z,.7))cost+=3;
+    for(const b of sleeping)if(cover(me,b)>.12)cost+=6;
+    for(const b of resting)if(cover(me,b)>.25)cost+=1;
+  }
+  return cost;
+}
+/* 곧게 갈 수 없으면 한 번 돌아가는 길을 찾는다 */
+function route(x0,z0,x1,z1,c){
+  const near=others(c);let best={cost:pathCost(x0,z0,x1,z1,near),via:null};
+  if(!best.cost)return best;
+  const direct=Math.hypot(x1-x0,z1-z0);let score=best.cost;
+  for(let i=0;i<24&&score>.6;i++){
+    const x=((i%6)-2.5)*(portraitLayout?.95:1.9),z=[4.2,2.2,-.6,-4.2][i/6|0];
+    if(!inView(x,z,.7))continue;
+    const cost=pathCost(x0,z0,x,z,near)+pathCost(x,z,x1,z1,near);
+    const s=cost+.15*(Math.hypot(x-x0,z-z0)+Math.hypot(x1-x,z1-z)-direct);
+    if(s<score){score=s;best={cost,via:[x,z]}}
+  }
+  return best;
+}
+/* 선물에 다 와서 자리를 맞추는 마지막 걸음. 이때만 비켜 가기와 밀려나기를 멈춘다 */
+const arriving=c=>!!c.goal&&(c.late||!c.via&&Math.hypot(c.tx-c.x,c.tz-c.z)<1);
+function walkTo(c,x,z,path=route(c.x,c.z,x,z,c)){
+  Object.assign(c,{state:'walk',walkT:0,tx:x,tz:z,via:path.via,prD:null,prT:0});
+}
+/* 한 방석은 예약부터 내려올 때까지 한 아이만 쓴다. slot은 오르내리는 방향이다. */
+function releaseBed(c){
+  const k=CUSH[c.onCush??c.cush];
+  if(k?.slots[0]===c)k.slots[0]=null;
+  c.onCush=c.cush=c.slot=null;
+}
+const sidePos=(k,slot)=>[k.x+(slot?1:-1)*(k.r+.5),k.z];
+/* 앞에 놓인 선물이 이 자리의 아이를 가리는 정도 */
+/* b의 넓이 가운데 a에 덮인 몫. 작은 장난감이 발치에 걸친 것은 가린 것으로 보지 않는다 */
+const share=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]))/
+  ((b[2]-b[0])*(b[3]-b[1]));
+const giftBox=g=>seen(g.x,g.z,...giftSize(g.k));
+const hidden=(x,z,skip,half=BODY[0],high=BODY[1])=>{
+  const me=seen(x,z,half,high);
+  return GIFTS.reduce((n,g)=>g!==skip&&g.z>z?n+share(giftBox(g),me):n,0);
+};
+/* 방석에 가려지거나 방석을 밟는 자리, 자는 아이를 가리는 자리만 막는다. 빈 방석 앞에 앉는 것은 괜찮다 */
+const bedBlocks=(x,z,limit,c)=>{const me=seen(x,z,...BODY);
+  return CUSH.some(k=>!k.off&&cover(me,bedBox(k))>limit&&(k.slots.some(o=>o&&o!==c)||z<k.z+.6||Math.hypot(x-k.x,(z-k.z)*1.4)<k.r+.7));};
+/* 앞의 아이가 뒤의 아이를 가리는 정도. 뒤의 아이가 웅크리거나 엎드려 낮아져도 보이는지 본다 */
+const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];return share(seen(fx,fz,...BODY),seen(bx,bz,.95,1.05))};
+/* 쉬어도 되는 자리: 화면 안이고, 아무도 가리지 않고, 방석이나 선물과 겹치지 않는 곳 */
+function freeSpot(x,z,c){
+  if(!inView(x,z))return false;
+  const me=seen(x,z,...BODY);
+  return !bedBlocks(x,z,.12,c)&&GIFTS.every(g=>Math.hypot(x-g.x,z-g.z)>1.3)&&hidden(x,z)<.08&&
+    cats.every(o=>{
+      if(o===c||o.onCush!=null||o.cush!=null)return true;
+      const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:o.state==='hunt'?[o.hunt.lx,o.hunt.lz]:[o.x,o.z];
+      return Math.hypot(x-ox,z-oz)>1.6&&cover(me,seen(ox,oz,...BODY))<.18&&buries(x,z,ox,oz)<.12;
+    });
+}
+/* 다른 아이와 겹쳐 있어 쉬기 어려운 자리인지 */
+const crowded=c=>{const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
+  return !inView(c.x,c.z,.7)||sleeping.some(b=>cover(me,b)>.12)||resting.some(b=>cover(me,b)>.22)||cats.some(o=>o!==c&&o.onCush==null&&o.state==='idle'&&buries(c.x,c.z,o.x,o.z)>.18)||bedBlocks(c.x,c.z,.3)||hidden(c.x,c.z,c.lastTray)>.12};
+function findSpot(c,tries=60){
+  for(let i=0;i<tries;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
+    if(freeSpot(x,z,c))return [x,z]}
+  return null;
+}
+/* 아이가 많아 빈자리가 없을 때: 화면 안에서 남을 가장 적게 가리는 곳 */
+function leastCrowded(c){
+  const {sleeping,resting}=others(c);let best=Infinity,spot=[0,1];
+  for(let i=0;i<400;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
+    if(!inView(x,z))continue;
+    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2;
+    if(n<best){best=n;spot=[x,z]}}
+  return spot;
+}
+/* 뒤에 있는 것부터 차례로 그린다. 깊이 값으로 자르면 방석에 덮인 선물이 고양이를 도려낸다 */
+const ahead=new THREE.Vector3();
+function sortDrawings(){
+  camera.getWorldDirection(ahead);
+  const far=(x,z)=>(x-camera.position.x)*ahead.x+(z-camera.position.z)*ahead.z;
+  const list=[];
+  for(const k of CUSH){
+    list.push([far(k.x,k.z),k.m]);
+  }
+  // 컵은 앞쪽 테두리까지 부피가 있다. 혀가 실제로 물에 닿는 동안만 아이를 앞으로 그린다.
+  const giftDepth=g=>far(g.x,g.z)-(g.k==='bowl'?g.m.scale.x/2:0);
+  for(const g of GIFTS)list.push([giftDepth(g),g.m]);
+  for(const b of BFLY)list.push([far(b.x,b.z),b.m]);
+  for(const c of cats){
+    let d=far(c.x,c.z);
+    if(c.act&&(c.act.g.k!=='bowl'||c.frame===12))d=Math.min(d,giftDepth(c.act.g)-.01);
+    for(const g of GIFTS)if(g.k!=='bowl'&&Math.hypot(c.x-g.x,c.z-g.z)<(g.k==='scratch'&&(g===c.goal||g===c.lastTray)?1.32:.9))d=Math.min(d,far(g.x,g.z)-.01);   /* 다 쓰고 그 위에 앉아 있을 때 */
+    /* 방석에 오르내리거나 빈 방석을 밟고 지나가는 아이는 방석보다 앞 */
+    for(const [i,k] of CUSH.entries())if(i===(c.onCush??c.cush)||Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.5)d=Math.min(d,far(k.x,k.z)-.01);
+    list.push([d,c.mesh,c]);
+  }
+  list.sort((a,b)=>b[0]-a[0]).forEach(([,m,c],i)=>{
+    m.renderOrder=100+i;
+    if(!c)return;
+    c.tongue.renderOrder=m.renderOrder+.3;
+    if(c.art.motion?.packet)c.art.motion.packet.renderOrder=m.renderOrder+.2;
+    const wave=c.act?.g.m.userData.wave;
+    if(wave)wave.renderOrder=m.renderOrder+.6;
+    const front=c.act?.g.m.userData.front;
+    if(front)front.renderOrder=m.renderOrder+.5;
+  });
+}
 function setPose(c,p){c.pose=p}
 // Brief intermediate postures run before the next action clock. Foot
 // contact stays at the same world point throughout a change of pose.
 function transition(c,previous,pose){
   if(c.transition?.length||!c.art.daily)return;
   const fromWalk=previous==='walk'||previous==='hop';
+  if(previous==='act'&&c.lastTray){c.view=108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
+  if(c.state==='act'&&['churu','scratch','bowl','peanut','mouse','toy'].includes(c.act?.g.k)&&fromWalk&&c.art.walk){
+    /* 선물 쪽(오른쪽)으로 돌아서서 바로 먹거나 긁는다 */
+    c.transition=[...(c.view===100||c.view===104?[[105,.1],[113,.1]]:c.view===112?[[113,.1]]:[]),[109,.14]];
+    c.view=108;return;
+  }
+  if(c.pose==='stretch'&&c.state==='idle'){   /* 기지개 그림은 오른쪽을 본다. 돌아선 뒤에 켠다 */
+    c.transition=fromWalk?[...(c.view===100?[[105,.1]]:[]),...(c.view===100||c.view===104?[[113,.1]]:[]),[109,.12]]:[[1,pose==='curl'?.28:.16]];
+    if(fromWalk)c.view=108;
+    return;
+  }
   const low=c.pose==='curl'||c.pose==='loaf'||c.pose==='crouchA';
   const cuts=[];
   if(c.state==='walk'||c.state==='hop'){
@@ -524,25 +748,65 @@ const PROF={
   noon:{walk:.4,hunt:.1,cush:.35,gift:.2,poses:['curl','loaf','curl','loaf','sit'],rest:1.8,groom:.4},     /* 낮 12~3시: 늘어지게 낮잠 */
   afternoon:{walk:.7,hunt:.25,cush:.3,gift:.6,poses:['sit','loaf','curl','sit'],rest:1,groom:.6},         /* 오후: 선물 구경 */
   evening:{walk:.5,hunt:.1,cush:.3,gift:.3,poses:['sit','sit','sit','loaf'],rest:1.3,groom:.5},           /* 저녁 6~8시: 앉아 있기 */
-  night:{walk:.65,hunt:0,cush:.75,gift:.25,poses:['loaf','curl','sit'],rest:1.4,groom:.4}};               /* 밤 8~11시: 구름 방석으로 모임 */
+  night:{walk:.65,hunt:0,cush:.75,gift:.25,poses:['loaf','curl','sit'],rest:1.4,groom:.4}};               /* 밤 8~11시: 하나씩 쉴 자리를 찾음 */
 const periodOf=h=>h<5?'deep':h<7?'dawn':h<12?'morning':h<15?'noon':h<18?'afternoon':h<20?'evening':h<23?'night':'deep';
 const RND=Math.random;
 function prof(){const keys=Object.keys(PROF);return RND()<.15?PROF[keys[(RND()*keys.length)|0]]:PROF[periodOf(TOD.h)]}
-function pick(c,first){c.prD=null;c.prT=0;const P=prof();if(c.mood==null)c.mood=.75+RND()*.5;
+/* 자고 일어나면 앞발을 길게 뻗어 기지개를 켠다. 새벽에는 거의 매번 */
+const sleepy=c=>c.art.daily&&RND()<(periodOf(TOD.h)==='dawn'?.95:.65);
+/* 길게 뻗은 몸이 방석·선물·다른 아이에 가려지거나 남을 가리지 않는 자리인지. 처음 시점과 지금 시점에서 모두 본다 */
+function roomToStretch(c,x,z){
+  if(!inView(x,z,1.2))return false;
+  for(const k of CUSH)if(Math.hypot(x-k.x,(z-k.z)*1.4)<k.r+1.35)return false;
+  return [opening,camera].every(view=>{
+    const me=seen(x,z,1.2,1.8,0,view),behind=(px,pz)=>Math.hypot(px-view.position.x,pz-view.position.z)<Math.hypot(x-view.position.x,z-view.position.z)+.1;
+    return CUSH.every(k=>!behind(k.x,k.z)&&!k.slots.some(Boolean)||cover(me,bedBox(k,view))<.01)&&
+      GIFTS.every(g=>cover(me,seen(g.x,g.z,...giftSize(g.k),0,view))<.01)&&
+      cats.every(o=>o===c||o.onCush!=null||cover(me,seen(o.x,o.z,...BODY,0,view))<.08);
+  });
+}
+/* 방석에서 내려온 자리 가까이에서 기지개 켤 빈자리를 찾는다 */
+function stretchSpot(c,x,z){
+  for(let i=0;i<240;i++){
+    const a=RND()*Math.PI*2,r=.9+RND()*3,sx=x+Math.cos(a)*r,sz=z+Math.sin(a)*r;
+    if(!roomToStretch(c,sx,sz)||!freeSpot(sx,sz,c))continue;
+    const path=route(x,z,sx,sz,c);
+    if(path.cost<2)return [sx,sz,path];
+  }
+  return null;
+}
+function wakeStretch(c){
+  if(!roomToStretch(c,c.x,c.z))return false;
+  c.state='idle';setPose(c,'stretch');c.t=2.4;c.groomT=0;return true;
+}
+/* 폴짝 뛰는 동안에도 자는 아이를 가리지 않는지. 떠오른 몸은 앉은 몸보다 넓다 */
+const clearLeap=(c,lx,lz)=>{const {sleeping}=others(c);
+  return [0,.25,.5,.75,1].every(u=>{const me=seen(c.x+(lx-c.x)*u,c.z+(lz-c.z)*u,1.15,BODY[1],Math.sin(Math.PI*u)*.6);
+    return sleeping.every(b=>cover(me,b)<.1)})};
+function pick(c,first){
+  if(c.art.still){c.state='idle';setPose(c,'sit');c.t=60;return}   /* 앉은 그림 한 장뿐인 아이는 제자리에서 지낸다 */
+  c.late=false;c.prD=null;c.prT=0;const P=prof();if(c.mood==null)c.mood=.75+RND()*.5;
   if(c.goal){c.goal.busy=null;c.goal=null}
   if(c.onCush!=null&&!first){
-    /* 방석에서 내려갈 때: 갈 곳을 먼저 찾고, 가장자리까지 걸어 내려간 뒤 계속 걸어감 */
-    const k=CUSH[c.onCush];
-    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*14,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.7;
-      if(!freeSpot(tx,tz,c))continue;const [ex,ez]=edgePos(k,tx,tz);
-      if(clearPath(ex,ez,tx,tz,c.onCush)){startHop(c,ex,ez,()=>{k.slots[c.slot]=null;c.onCush=null;c.slot=null;c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz});return}}
+    /* 방석에서 내려갈 때: 갈 곳을 먼저 찾고, 자기 쪽 옆으로 걸어 내려간 뒤 계속 걸어감 */
+    const [ex,ez]=sidePos(CUSH[c.onCush],c.slot);
+    /* 좁은 화면에서 두 번 넘게 못 찾으면 가장 덜 붐비는 곳으로 내려온다. 자는 아이는 끝까지 가리지 않는다 */
+    c.stuck=(c.stuck||0)+1;const late=c.stuck>2;
+    for(let t=0;t<6;t++){const to=findSpot(c,200)||(late?leastCrowded(c):null);if(!to)break;
+      const path=route(ex,ez,...to,c);
+      if(path.cost<(late?6:2)){c.stuck=0;startHop(c,ex,ez,()=>{releaseBed(c);const spot=sleepy(c)&&stretchSpot(c,ex,ez);
+        if(spot){c.yawn=spot;walkTo(c,...spot)}else{let end=to,next=route(ex,ez,...to,c);for(let i=0;i<8&&next.cost>=3;i++){const other=findSpot(c,60);if(!other)break;const p=route(ex,ez,...other,c);if(p.cost<next.cost){end=other;next=p}}walkTo(c,...end,next)}});return}}
     c.t=rr(4,8);return}
   c.cush=null;
+  if(!first&&c.state==='idle'&&(c.pose==='curl'||c.pose==='loaf')&&sleepy(c)&&wakeStretch(c))return;
+  const yawn=c.yawn;c.yawn=null;
+  if(yawn&&Math.hypot(c.x-yawn[0],c.z-yawn[1])<.4&&wakeStretch(c))return;
+  const full=!first&&crowded(c);   /* 겹친 자리에서는 쉬지 않고 비켜 간다 */
   /* 가끔 가까운 나비를 보고 사냥: 낮게 웅크려 엉덩이 씰룩씰룩 → 폴짝 */
-  if(!first&&BFLY.length&&TOD.day>.35&&RND()<P.hunt){
+  if(!first&&!full&&BFLY.length&&TOD.day>.35&&RND()<P.hunt){
     let best=null,bd=1e9;for(const b of BFLY){const d=Math.hypot(b.x-c.x,b.z-c.z);if((b.x-c.x)*right.x+(b.z-c.z)*right.z>1.5&&d>2.2&&d<7&&b.flee<.2&&d<bd){bd=d;best=b}}
     if(best){const ux=(best.x-c.x)/bd,uz=(best.z-c.z)/bd,L=Math.min(1.9,bd-.6),lx=c.x+ux*L,lz=c.z+uz*L;
-      if(CUSH.every(q=>Math.hypot(lx-q.x,lz-q.z)>q.r+.5)&&clearPath(c.x,c.z,lx,lz,null)&&cats.every(o=>o===c||Math.hypot(lx-o.x,lz-o.z)>2.2)){
+      if(freeSpot(lx,lz,c)&&!pathCost(c.x,c.z,lx,lz,others(c))&&clearLeap(c,lx,lz)){
         c.dir=1;
         c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
   // Unassigned legacy objects stay visible. Do not guess who received them.
@@ -550,23 +814,52 @@ function pick(c,first){c.prD=null;c.prT=0;const P=prof();if(c.mood==null)c.mood=
     const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy);
     if(own.length&&goGift(c,own[Math.floor(RND()*own.length)]))return;
   }
-  if(!first&&RND()<Math.min(.95,P.walk*c.mood)){
-    const opts=[];CUSH.forEach((k,i)=>k.slots.forEach((v,j)=>{if(!v)opts.push([i,j])}));
-    if(opts.length&&RND()<P.cush){const [i,j]=opts[(R()*opts.length)|0],k=CUSH[i];const [ex,ez]=edgePos(k,c.x,c.z);
-      if(clearPath(c.x,c.z,ex,ez,i)){k.slots[j]=c;c.cush=i;c.slot=j;c.state='walk';c.walkT=0;c.tx=ex;c.tz=ez;return}}
-    for(let t=0;t<16;t++){const a=R()*Math.PI*2,r=Math.sqrt(R())*14,tx=Math.cos(a)*r,tz=Math.sin(a)*r*.7;
-      if(freeSpot(tx,tz,c)&&clearPath(c.x,c.z,tx,tz,null)){c.state='walk';c.walkT=0;c.tx=tx;c.tz=tz;return}}}
+  if(full||!first&&RND()<Math.min(.95,P.walk*c.mood)){
+    const {resting}=others(c);
+    /* 이미 걷고 있는 아이가 앞을 지나갈 방석은 고르지 않는다 */
+    const passes=(o,box)=>{const at=[[o.x,o.z],...(o.via?[o.via]:[]),[o.tx,o.tz]];
+      return at.slice(1).some(([x,z],i)=>{const [px,pz]=at[i],n=Math.max(1,Math.ceil(Math.hypot(x-px,z-pz)/.4));
+        for(let j=0;j<=n;j++)if(cover(seen(px+(x-px)*j/n,pz+(z-pz)*j/n,...WALK),box)>.12)return true;return false})};
+    const beds=CUSH.filter(k=>!k.off&&!k.slots[0]&&!resting.some(b=>cover(b,sleepBox(k))>.12)&&
+      !cats.some(o=>o!==c&&o.state==='walk'&&passes(o,sleepBox(k))));
+    if(beds.length&&RND()<P.cush){
+      const start=Math.floor(RND()*beds.length);
+      for(let n=0;n<beds.length;n++){
+        const k=beds[(start+n)%beds.length];
+        const near=c.x<k.x?0:1;
+        for(const side of [near,1-near]){
+          const to=sidePos(k,side);
+          if(!inView(...to,.7))continue;
+          const path=route(c.x,c.z,...to,c);
+          if(path.cost>=2)continue;
+          k.slots[0]=c;c.cush=CUSH.indexOf(k);c.slot=side;
+          walkTo(c,...to,path);return;
+        }
+      }
+    }
+    for(let t=0;t<6;t++){const to=findSpot(c,200);if(!to)break;
+      const path=route(c.x,c.z,...to,c);
+      if(path.cost<2){walkTo(c,...to,path);return}}}
+  if(full){
+    /* 비켜 갈 때도 자는 아이 앞을 지나지 않는 길을 고른다. 없으면 잠깐 기다렸다 다시 찾는다. 지금 가리고 있거나 화면 가장자리면 바로 비킨다 */
+    const me=seen(c.x,c.z,...BODY),now=!inView(c.x,c.z,.7)||others(c).sleeping.some(b=>cover(me,b)>.12);let best=null;
+    for(let i=0;i<8&&best?.path.cost!==0;i++){const to=findSpot(c,60)||(!best&&leastCrowded(c));if(!to)break;
+      if(!(hidden(...to)+.05<hidden(c.x,c.z,c.lastTray)||freeSpot(...to,c)))continue;
+      const path=route(c.x,c.z,...to,c);if(!best||path.cost<best.path.cost)best={to,path}}
+    if(best&&(now||best.path.cost<6)){walkTo(c,...best.to,best.path);return}
+  }
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
-  c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);
+  c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
   /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리) */
   c.groomT=0;if(c.pose==='sit'&&RND()<P.groom){c.groomT=rr(4.5,7.5);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 // Each frame sheet has a separate texture transform for its cat.
-const GKEY='nyang-gifts-v1',GMAX=16;
+// 놓인 자리만 이 기기에 남긴다. 무엇을 누구에게 언제 줬는지는 서버가 기준이다.
+const GKEY='nyang-gifts-v2',GMAX=16;
 function makeGift(k,x,z,ry,e,owner=null){
   const variants=k==='toy'?1:gifts[k].length-2;
   if(!Number.isInteger(e)||e<0)e=Math.floor(RND()*variants);
   e%=variants;
-  const m=giftArt(k,e);
+  const m=giftArt(k,e);m.material.depthTest=m.material.depthWrite=false;
   scene.add(m);
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.6}));
   sh.rotation.x=-Math.PI/2;
@@ -575,73 +868,109 @@ function makeGift(k,x,z,ry,e,owner=null){
   sh.position.set(x,groundH(x,z)+.015,z);scene.add(sh);
   const g={k,x,z,ry,e,owner,m,sh,busy:null,tx:x,tz:z,shake:0};GIFTS.push(g);return g;
 }
-function saveGifts(){try{localStorage.setItem(GKEY,JSON.stringify(GIFTS.filter(g=>!g.owner?.startsWith('guest-')).map(g=>({k:g.k,owner:g.owner,x:+g.x.toFixed(2),z:+g.z.toFixed(2),ry:+g.ry.toFixed(2),e:g.e}))))}catch(e){}}
-function removeGift(g){const i=GIFTS.indexOf(g);if(i<0)return;GIFTS.splice(i,1);scene.remove(g.m);scene.remove(g.sh);
+function saveGifts(){try{localStorage.setItem(GKEY,JSON.stringify(GIFTS.filter(g=>g.id&&!g.saving).map(g=>({id:g.id,at:g.at,k:g.k,owner:g.owner,x:+g.x.toFixed(2),z:+g.z.toFixed(2),ry:+g.ry.toFixed(2),e:g.e}))))}catch(e){}}
+function removeGift(g){const i=GIFTS.indexOf(g);if(i<0)return;GIFTS.splice(i,1);sharedGifts.finish(g);clearBeds();scene.remove(g.m);scene.remove(g.sh);
   const wave=g.m.userData.wave;
   if(wave){wave.geometry.dispose();wave.material.dispose();}
   g.m.geometry.dispose();g.m.material.dispose();g.sh.geometry.dispose();g.sh.material.dispose();saveGifts()}
 try{
   const saved=JSON.parse(localStorage.getItem(GKEY)||'[]');
   if(Array.isArray(saved))for(const o of saved.slice(-GMAX)){
-    if(o&&(Object.hasOwn(gifts,o.k)||o.k==='toy')&&[o.x,o.z,o.ry].every(Number.isFinite))makeGift(o.k,o.x,o.z,o.ry,o.e,typeof o.owner==='string'?o.owner:null);
+    if(o&&Object.hasOwn(gifts,o.k)&&typeof o.id==='string'&&typeof o.owner==='string'&&[o.x,o.z,o.ry,o.at].every(Number.isFinite)&&alive({kind:o.k,at:o.at}))
+      Object.assign(makeGift(o.k,o.x,o.z,o.ry,o.e,o.owner),{id:o.id,at:o.at});
   }
 }catch{}
 // All interactive drawings face screen right. Approach the same side of
 // the prop regardless of the direction the cat had been walking.
 function standingPoint(g){
-  const offset={bowl:.56,house:.68,mouse:2.1,toy:2.1,peanut:.52,scratch:0,churu:.65}[g.k];
+  // 물 마시기는 컵에 맞춰 따로 그린다. 전후 보행에서는 앞발과 컵 사이를 비운다.
+  const offset={bowl:1.04,house:.68,mouse:2.1,toy:2.1,peanut:1.02,scratch:0,churu:.65}[g.k];
   const front=g.k==='house'?.42:0;
   return [g.x-right.x*offset-right.z*front,g.z-right.z*offset+right.x*front];
 }
+/* 선물 자리: 구름 방석 둘레에서 무작위로 고르되, 화면 안에 다 보이고 방석과 겹치지 않는 곳 */
+function giftSpot(k,c,self){
+  const bed=CUSH[0];
+  const [half,high]=giftSize(k);
+  const found=[];
+  let least=[Infinity];
+  aimAngles();
+  for(let i=0;i<(k==='house'?900:400);i++){
+    // 난수 후보가 모두 막히면 마지막 64곳은 방향과 거리를 고르게 살핀다.
+    const last=i-((k==='house'?900:400)-64),fallback=last>=0&&!found.length;
+    const a=(fallback?(last*.61803398875)%1:RND())*Math.PI*2;
+    const r=bed.r+.6+(fallback?(last%8+.5)/8:RND())*(k==='house'?8:portraitLayout?5.5:4);
+    const x=bed.x+Math.cos(a)*r,z=bed.z+Math.sin(a)*r,[tx,tz]=standingPoint({x,z,k});
+    if(!inView(x,z,Math.min(half,1.9),high)||!inView(tx,tz,k==='mouse'||k==='toy'?1.78:k==='peanut'?1.58:k==='bowl'?.88:.75))continue;
+    // 땅콩은 치고 껴안는 동안 오른쪽으로 1.441만큼 나아간다. 마지막 자리의 몸과 물건까지 본다.
+    if(k==='peanut'&&!inView(tx+right.x*1.441,tz+right.z*1.441,1.15))continue;
+    const box=seen(x,z,half,high),me=seen(tx,tz,...BODY),beds=CUSH.filter(q=>fixed(k,q));
+    // 물건이 방석 밖이어도 아이가 설 곳이 보행 금지 반경 안이면 도착할 수 없다.
+    if(CUSH.some(q=>q.slots.some(o=>o&&o!==c)&&Math.hypot(tx-q.x,tz-q.z)<q.r+.2))continue;
+    const onto=onBed(k,x,z);
+    if(onto<least[0])least=[onto,x,z];
+    if(onto>.02)continue;
+    // 도착 중에는 서로 밀지 않는다. 마신 뒤 일어서도 옆 아이에게 밀려 컵에 닿지 않을 곳만 고른다.
+    if(k==='bowl'&&cats.some(o=>o!==c&&o.onCush==null&&Math.hypot(tx-o.x,tz-o.z)<1.55))continue;
+    // 아이가 놀 자리와 물건 자리를 다른 선물이 가리지 않고, 새 선물도 쉬는 아이나 다른 선물을 가리지 않는 곳
+    const covered=Math.max(hidden(tx,tz,self),hidden(x,z,self,half,high),
+      ...cats.filter(o=>o!==c&&o.onCush==null&&o.z<z).map(o=>share(box,seen(o.x,o.z,...BODY))),
+      ...GIFTS.filter(o=>o!==self&&o.z<z).map(o=>share(box,giftBox(o))));
+    const score=RND()*2+Math.max(0,r-bed.r-2.2)*.8+(covered>.05?20+covered*40:0)+
+      beds.reduce((n,q)=>n+cover(box,bedBox(q))*40+cover(me,bedBox(q))*25,0)+
+      GIFTS.reduce((n,o)=>n+(o!==self&&Math.hypot(x-o.x,z-o.z)<(k==='house'||o.k==='house'?2.4:1.1)?6:0),0)+
+      cats.reduce((n,o)=>n+(o!==c&&o.onCush==null?cover(box,seen(o.x,o.z,...BODY))*12+cover(me,seen(o.x,o.z,...BODY))*12:0),0);
+    found.push([score,x,z,tx,tz]);
+  }
+  found.sort((a,b)=>a[0]-b[0]);
+  // 자는 아이를 지나지 않고 갈 수 있는 자리부터 고른다.
+  const from=c&&(c.onCush!=null?sidePos(CUSH[c.onCush],c.slot):[c.x,c.z]);
+  const spot=from&&found.slice(0,12).find(([,,,tx,tz])=>route(...from,tx,tz,c).cost<2)||found[0];
+  return spot?[spot[1],spot[2]]:least.length>1?least.slice(1):[k==='peanut'&&portraitLayout?-1.2:0,portraitLayout?1.5:3];
+}
 function placeGift(k,c){
   if(!c||!Object.hasOwn(gifts,k))return;
-  const origin=c.onCush!=null?CUSH[c.onCush]:c;
-  let x=origin.x+1.6,z=origin.z;
-  let best=Infinity;
-  for(let i=0;i<100;i++){
-    const a=i*2.4,r=1.65+(i%20)*.16;
-    const px=origin.x+Math.cos(a)*r,pz=origin.z+Math.sin(a)*r;
-    const [tx,tz]=standingPoint({x:px,z:pz,k});
-    if(Math.hypot(px,pz/.8)>13||CUSH.some(q=>Math.hypot(tx-q.x,tz-q.z)<q.r+.58||
-       Math.hypot(px-q.x,pz-q.z)<q.r+(k==='house'?1.9:.5)))continue;
-    const from=c.onCush!=null?edgePos(origin,tx,tz):[c.x,c.z];
-    if(!clearPath(...from,tx,tz,c.onCush))continue;
-    const score=Math.hypot(tx-c.x,tz-c.z)+Math.abs(pz-c.z)*.6+
-      GIFTS.filter(o=>Math.hypot(px-o.x,pz-o.z)<(k==='house'||o.k==='house'?2.4:1.1)).length*6+
-      cats.filter(o=>o!==c&&Math.hypot(tx-o.x,tz-o.z)<2).length*5;
-    if(score<best){best=score;x=px;z=pz;}
+  if(c.art.still){
+    if(!c.art.motion?.offer(c,k,giftArt))return false;
+    focusOn(c);
+    if(!c.owner.startsWith('guest-private-'))sharedGifts.give(k,c);
+    return true;
   }
+  const [x,z]=giftSpot(k,c);
   const g=makeGift(k,x,z,Math.atan2(camera.position.x-x,camera.position.z-z),undefined,c.owner);
   if(c.want)c.want.busy=null;
   c.want=g;g.busy=c;
+  clearBeds();
   while(GIFTS.length>GMAX){
     const old=GIFTS.find(o=>!o.busy);
     if(!old)break;
     removeGift(old);
   }
-  saveGifts();
+  sharedGifts.give(k,c,g.e,g).then(saveGifts);
   if(c.state==='idle'||c.state==='walk')approachGift(c);
 }
-function approachGift(c){
+function approachGift(c,look=true){
   const g=c.want;
   if(!g)return;
-  if(c.goal)c.goal.busy=null;
-  if(c.cush!=null){CUSH[c.cush].slots[c.slot]=null;c.cush=null;c.slot=null;}
+  // 같은 선물로 다시 길을 찾을 때는 지정 상태를 유지한다.
+  if(c.goal&&c.goal!==g)c.goal.busy=null;
+  if(c.cush!=null)releaseBed(c);
   c.want=null;c.goal=null;c.groomT=0;
-  focusOn(g);
+  if(look)focusOn(g);
   if(c.onCush==null){goGift(c,g);return;}
-  const k=CUSH[c.onCush],edge=edgePos(k,...standingPoint(g));
+  const k=CUSH[c.onCush],edge=sidePos(k,c.slot);
   startHop(c,...edge,()=>{
-    k.slots[c.slot]=null;c.onCush=null;c.slot=null;
+    releaseBed(c);
     goGift(c,g);
   });
 }
 function goGift(c,g){
   if(!g||g.owner!==c.owner||(g.busy&&g.busy!==c)||c.onCush!=null)return false;
   const [tx,tz]=standingPoint(g);
-  if(!g.busy&&!clearPath(c.x,c.z,tx,tz))return false;
-  if(['scratch','peanut','churu','bowl'].includes(g.k))preparePlay(c);
-  Object.assign(c,{state:'walk',walkT:0,tx,tz,goal:g,prD:null,prT:0});
+  const path=route(c.x,c.z,tx,tz,c);
+  if(!g.busy&&path.cost>=2)return false;
+  if(['scratch','peanut','churu','bowl','mouse','toy'].includes(g.k))preparePlay(c,g.k);
+  walkTo(c,tx,tz,path);c.goal=g;
   g.busy=c;
   return true;
 }
@@ -649,10 +978,11 @@ function startAct(c){
   const g=c.goal;
   if(g.m.userData.ready===false){g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=3;return;}
   if(c.art.pending||!g.m.userData.ready)return;
-  if(!c.art.play&&['bowl','peanut','scratch','churu'].includes(g.k)){
+  const needed={peanut:'nut',mouse:'hunt',toy:'hunt',bowl:'bowl',scratch:'scratch',churu:'churu'}[g.k];
+  if(needed&&!c.art[needed]){
     g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=3;return;
   }
-  c.dir=1;c.state='act';c.jy=0;
+  c.dir=1;c.state='act';c.jy=0;c.late=false;
   const a=c.act={g,t:0,x0:c.x,z0:c.z,rx:right.x,rz:right.z},k=g.k;
   if(k==='churu'){setPose(c,'loaf');a.dur=9}
   else if(k==='house'){a.dur=rr(12,22)*PROF[periodOf(TOD.h)].rest;setPose(c,'curl');a.purr=1;c.sayTxt='쏙'}
@@ -669,13 +999,13 @@ function endAct(c){const a=c.act,g=a.g;
 function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
   if(!GIFTS.includes(g)&&g.k!=='churu'){endAct(c);return}
   if(g.k==='churu'){   /* 핥아 먹고(6초) → 츄르는 사라지고 → 앉아서 골골 */
-    if(a.t<6)c.sayTxt='냠냠 할짝';else{if(!a.ate){a.ate=1;removeGift(g);setPose(c,'sit');c.sayTxt=null;a.purr=1}}}
+    if(a.t<6)c.sayTxt='냠냠 할짝';else{if(!a.ate){a.ate=1;removeGift(g);c.transition=[[c.art.id==='jam'?80:1,.3]];setPose(c,'sit');c.sayTxt=null;a.purr=1}}}
   else if((g.k==='toy'||g.k==='mouse')){   /* 웅크려 씰룩씰룩 → 폴짝! → 쥐돌이는 톡 굴러감 */
     if(a.t<1.6){a.wig=1;setPose(c,Math.floor(a.t/.2)%2?'crouchB':'crouchA')}
     else if(a.t<2.3){a.wig=0;const u=(a.t-1.6)/.7;setPose(c,'leap');const L=Math.max(0,Math.hypot(g.x-a.x0,g.z-a.z0)-.7),d=Math.hypot(g.x-a.x0,g.z-a.z0)||1;
       c.x=a.x0+(g.x-a.x0)/d*L*u;c.z=a.z0+(g.z-a.z0)/d*L*u;c.jy=Math.sin(Math.PI*u)*.6;
-      if(u>.8&&!a.hit){a.hit=1;g.shake=1;if(g.k==='mouse'){const ux=(g.x-a.x0)/d,uz=(g.z-a.z0)/d,nx=g.x+ux*1.1,nz=g.z+uz*1.1;
-        if(Math.hypot(nx,nz/.8)<13.5&&CUSH.every(q=>Math.hypot(nx-q.x,nz-q.z)>q.r+.5)){g.tx=nx;g.tz=nz}}}}
+      if(u>(c.art.id==='ses'?.89:.8)&&!a.hit){a.hit=1;g.shake=1;if(g.k==='mouse'){const ux=(g.x-a.x0)/d,uz=(g.z-a.z0)/d,nx=g.x+ux*1.1,nz=g.z+uz*1.1;
+        if(inView(nx,nz,.5,.6)&&CUSH.every(q=>cover(seen(nx,nz,.45,.6),bedBox(q))<.12)){g.tx=nx;g.tz=nz}}}}
     else if(a.t<2.9){c.jy=0;setPose(c,'crouchA')}
     else{setPose(c,'sit');c.sayTxt=g.k==='mouse'?'잡았다':'톡톡'}}
   else if(g.k==='house'){if(a.t>1.6)c.sayTxt=null}   /* '쏙' 들어간 뒤엔 안에서 골골 */
@@ -688,52 +1018,67 @@ function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
     c.x=a.x0+a.rx*d;c.z=a.z0+a.rz*d;
   }
   if(a.t>=a.dur)endAct(c)}
+/* 그림 아래쪽 투명 여백(그림 높이에 대한 비율). 이만큼 내려야 물건 바닥이 땅에 닿는다 */
+const GROUND={churu:[16/85],house:[61/1199],scratch:[26/128],mouse:[24/128],toy:[24/128],
+  peanut:[35/171,36/171,36/171],bowl:[23/256,39/256]};
 function updateGifts(dt){const t=uTime.value;
   for(const g of GIFTS){let moved=false;
     if(Math.hypot(g.tx-g.x,g.tz-g.z)>.01){const k=Math.min(1,dt*5);g.x+=(g.tx-g.x)*k;g.z+=(g.tz-g.z)*k;moved=true;g.ry+=dt*3;if(Math.hypot(g.tx-g.x,g.tz-g.z)<=.01){g.x=g.tx;g.z=g.tz;saveGifts()}}
     g.shake=Math.max(0,g.shake-dt*1.2);
     const c=g.busy;
     const using=c?.act?.g===g;
-    const rolling=using&&g.k==='peanut'&&c.art.play&&c.act.t<3.46;
-    const hidden=using&&c.composite&&!rolling;
+    const hidden=using&&c.composite;
     if(g.k==='bowl'){
       if(using&&c.frame===12)waterRipple(g,c.act.t);
       else g.m.userData.wave.visible=false;
     }
     g.m.visible=!!g.m.userData.ready&&!hidden;
+    if(g.m.userData.front)g.m.userData.front.visible=using&&c.frame===2&&!c.transition?.length;
     g.sh.visible=g.m.visible;
-    let x=g.x,z=g.z,angle=0;
-    if(rolling&&!c.transition?.length){
-      const t=c.act.t;
-      const roll=(start,duration)=>1-(1-THREE.MathUtils.clamp((t-start)/duration,0,1))**2;
-      const travel=26*roll(.51,.65)+62*roll(1.88,1.18);
-      const lead=.52+travel*.0131;
-      x=c.act.x0+c.act.rx*lead;z=c.act.z0+c.act.rz*lead;
-      angle=-c.dir*travel/16;
-    }
+    const {x,z}=g;
     g.m.position.set(x,groundH(x,z),z);
     g.m.quaternion.copy(camera.quaternion);
-    if(g.k==='house')g.m.translateY(-.18);
-    if(g.k==='bowl')g.m.translateY(-g.m.scale.y*g.m.userData.base);
-    if(rolling){
-      g.m.position.y+=g.m.scale.y*.5;
-      g.m.rotateZ(angle);
-      g.m.translateY(-g.m.scale.y*.5);
-    }else g.m.rotateZ(Math.sin(t*34)*g.shake*.08);
-    g.sh.position.set(x,groundH(x,z)+.015,z);
+    const inset=g.m.scale.y*GROUND[g.k][g.e%GROUND[g.k].length];
+    g.m.translateY(-inset);
+    if(g.shake){
+      // 흔들릴 때 바닥 한가운데를 축으로 돌리고, 내려간 쪽 끝만큼 들어 땅에 묻히지 않게 한다.
+      const tilt=Math.sin(t*34)*g.shake*.08;
+      // 쥐돌이 바닥의 불투명 구간은 256px 중 [143,180). 왼쪽 끝도 중심 오른편에 있다.
+      const edge=g.k==='mouse'||g.k==='toy'?(tilt>0?-15:52)/256:.3;
+      g.m.translateY(inset+Math.abs(Math.sin(tilt))*g.m.scale.x*edge);g.m.rotateZ(tilt);g.m.translateY(-inset);
+    }
+    g.sh.position.y=.015;under(g.sh,x,z,g.sh.scale.y*.8);
   }
 }
 
 function composeOpening(){
-  const [jam,gon,ses,ral]=cats;
-  const bed=CUSH[0];
-  bed.slots=[gon,jam];
-  bed.slots.forEach((c,slot)=>{
-    const [x,z]=slotPos(bed,slot);
-    Object.assign(c,{x,z,slot,onCush:0,groomT:0,t:slot?32:25,pose:'curl'});
-  });
-  Object.assign(ses,{x:portraitLayout?-1.08:-3.82,z:portraitLayout?4.25:1.5,t:12,groomT:0,pose:'sit'});
-  Object.assign(ral,{x:portraitLayout?1.08:-1.45,z:portraitLayout?4.25:1.1,t:16,groomT:0,pose:'sit'});
+  // 아이별 출발 순서를 고정하지 않는다. 처음부터 서로 다른 길에서 걸어간다.
+  const lanes=portraitLayout
+    ? [[-2.65,-5.95,-1.45,-2.2],[2.62,-5.7,1.34,-2.8],[-1.14,3.05,-.84,4.55],[1.13,3.35,.85,4.75]]
+    : [[-4.85,-1.35,-3.8,1.35],[-2.65,.2,-1.45,2.75],[.12,-1.8,-.38,.45],[4.35,-.2,3.82,2.45]];
+  const fit=(x,z)=>{
+    while(z>0&&!inView(0,z,WALK[0]))z-=.2;
+    while(Math.abs(x)>.1&&!inView(x,z,WALK[0]))x-=.1*Math.sign(x);
+    return [x,z];
+  };
+  for(const c of cats){
+    const [x,z,tx,tz]=lanes.splice(Math.floor(RND()*lanes.length),1)[0];
+    const drift=(RND()-.5)*(portraitLayout?.2:.62);
+    [c.x,c.z]=fit(x+drift,z+RND()*.25);
+    c.lastState='walk';
+    walkTo(c,...fit(tx-drift,tz-RND()*.45),{via:null});
+  }
+  // 전에 둔 선물이 화면 밖이나 방석 뒤에 있거나 아이와 다른 선물을 가리면 보이는 곳으로 옮긴다.
+  aimAngles();
+  for(const g of GIFTS){
+    const [half,high]=giftSize(g.k);
+    if(!inView(g.x,g.z,Math.min(half,1.9),high)||onBed(g.k,g.x,g.z)>.02||
+      cats.some(c=>c.z<g.z&&share(giftBox(g),seen(c.x,c.z,...WALK))>.08)||
+      GIFTS.some(o=>o!==g&&o.z<g.z&&share(giftBox(g),giftBox(o))>.15)){
+      const [x,z]=giftSpot(g.k,null,g);g.x=g.tx=x;g.z=g.tz=z;
+    }
+  }
+  clearBeds();
 }
 function focusOn(c){
   camera.position.sub(controls.target);
@@ -742,25 +1087,65 @@ function focusOn(c){
   updateView();
 }
 
-const showCat=bindPark({cats,gifts,placeGift,count});
+let noteTimer;
+function meadowNote(message){
+  const note=document.getElementById('meadow-note');
+  note.textContent=message;
+  clearTimeout(noteTimer);
+  noteTimer=setTimeout(()=>{note.textContent=''},4800);
+}
+
+async function addGuest({id,name,age,date,look,appearance},picture){
+  const existing=()=>cats.find(c=>c.owner==='guest-'+id);
+  if(existing())return existing();
+  const {src,canvas}=picture || await drawPortrait(look,appearance);
+  // A refresh and the registration response can arrive in either order.
+  if(existing())return existing();
+  const still=new THREE.CanvasTexture(canvas);
+  still.anisotropy=2;
+  const art={id:look,still,motion:createGuestMotion(look,canvas)};
+  const guest=makeCat({name,age,look,portrait:src,appearance,date:date?starDay(date):''},cats.length,art,id);
+  const [x,z]=findSpot(guest,400)||leastCrowded(guest);
+  Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
+  // 새로 온 아이와 겹치는 아이는 곧 비켜 간다.
+  for(const c of cats)if(c!==guest&&c.state==='idle'&&c.onCush==null&&crowded(c))Object.assign(c,{t:.6,groomT:0});
+  park.refresh();
+  sharedGifts.apply();
+  return guest;
+}
+const sharedGifts=bindSharedGifts({
+  cats,placed:GIFTS,max:GMAX,previewOnly,count,note:meadowNote,remove:removeGift,
+  // 다른 사람이 둔 츄르. 보고 있던 화면은 움직이지 않는다.
+  visit(c,g){c.want=g;g.busy=c;approachGift(c,false)},
+  place(gift,c){
+    const [x,z]=giftSpot(gift.kind,c);
+    Object.assign(makeGift(gift.kind,x,z,Math.atan2(camera.position.x-x,camera.position.z-z),gift.variant,c.owner),{id:gift.id,at:gift.at});
+    clearBeds();saveGifts();
+  },
+  offer:(c,gift)=>c.art.motion?.offer(c,gift.kind,giftArt)??false
+});
+const park=bindPark({cats,gifts,placeGift,count,today:sharedGifts.today});
+const showCat=park.showCat;
 Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   CATS.forEach((def,i)=>makeCat(def,i,art[i]));
   document.getElementById('find').disabled=false;
   composeOpening();
-  bindArrival({onArrive(profile){
-    const original=cats.find(c=>c.def.look===profile.look);
-    const guest=makeCat({...profile,date:profile.date?starDay(profile.date):''},cats.length,original.art);
-    let x=0,z=0;
-    for(let n=0;n<160;n++){
-      const r=1+10*n/160;
-      x=Math.sin(n*2.4)*r;z=1+Math.cos(n*2.4)*r*.65;
-      if(freeSpot(x,z,guest))break;
+  const saved=privateGuests();
+  for(const entry of saved)addGuest(entry).catch(()=>meadowNote('이 기기에 있던 아이 그림을 열지 못했어요.'));
+  watchGuests(entry=>addGuest(entry),meadowNote);
+  sharedGifts.refresh();
+  bindArrival({
+    starDay, previewOnly,
+    async onArrive(profile,requestId,picture){
+      const entry=await saveGuest(profile,requestId);
+      const guest=await addGuest(entry,picture).catch(()=>{throw new Error('drawing')});
+      focusOn(guest);
+      meadowNote(previewOnly?'이 창에서만 보이는 미리보기예요.':entry.name+' · 고양이별에 도착했어요.');
     }
-    Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
-    focusOn(guest);
-  }});
+  });
   document.getElementById('bring').disabled=false;
   document.getElementById('load').remove();window.__ok=true;
+  bindWelcome({skip:saved.length>0});
 }).catch(error=>{
   console.error(error);
   document.getElementById('load').textContent='그림을 불러오지 못했어요. 새로고침해 주세요.';
@@ -768,11 +1153,28 @@ Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
 
 /* ---------- 고양이 누르기 ---------- */
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let downAt=null;
+const dot=document.createElement('canvas').getContext('2d',{willReadFrequently:true});dot.canvas.width=dot.canvas.height=1;
+/* 누른 점에 실제로 그려진 털이 있는지. 그림 둘레의 투명한 여백은 뒤에 있는 아이에게 넘긴다 */
+function painted({object:o,uv}){
+  const u=o.material.uniforms,map=u?u.page.value:o.material.map,image=map?.image;if(!image)return false;
+  const r=u?u.rect.value:{x:0,y:0,z:image.width,w:image.height};
+  const x=Math.floor(r.x+Math.min(.999,uv.x)*r.z),y=Math.floor(r.y+Math.min(.999,1-uv.y)*r.w);
+  if(image.data)return image.data[(y*image.width+x)*4+3]>100;
+  dot.clearRect(0,0,1,1);dot.drawImage(image,x,y,1,1,0,0,1,1);return dot.getImageData(0,0,1,1).data[3]>100;
+}
+/* 맨 앞에 그려진 아이부터 본다. 빗나가면 손가락 폭만큼 둘레도 살핀다 */
+function catAt(px,py){
+  const targets=cats.filter(c=>c.mesh.visible).map(c=>c.mesh);
+  for(const far of [0,7,14])for(let i=0;i<(far?8:1);i++){
+    const a=i*Math.PI/4;ptr.set((px+Math.cos(a)*far)/innerWidth*2-1,-((py+Math.sin(a)*far)/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+    const hit=ray.intersectObjects(targets,false).filter(painted).sort((a,b)=>b.object.renderOrder-a.object.renderOrder)[0];
+    if(hit)return hit.object.userData.cat;
+  }
+  return null;
+}
 cv.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
-  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
-  const hit=ray.intersectObjects([...cats.filter(c=>c.mesh.visible).map(c=>c.mesh),...CUSH.filter(k=>k.pair).map(k=>k.m)])[0];
-  if(hit)showCat(hit.object.userData.cat || CUSH.find(k=>k.m===hit.object).slots[hit.uv.x<.5?0:1])});
+  const hit=catAt(e.clientX,e.clientY);if(hit)showCat(hit)});
 
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
@@ -788,6 +1190,63 @@ function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(resolu
   u.backZ.value=opening.position.z-opening.position.y*horizonRay.z/horizonRay.y;
 }
 addEventListener('resize',resize);resize();
+/* ---------- 들꽃: 줄기 없는 작은 꽃잎 점을 언덕 아래 끝까지 잔잔하게 깐다. 멀수록 작다 ---------- */
+(()=>{
+  let s=20261221;const r=()=>(s=s*16807%2147483647)/2147483647;
+  const at=new THREE.Vector3(),color=new THREE.Color(),spots=[],n=portraitLayout?1900:3400;
+  const paints=['#fffdf3','#fffdf3','#fff6d8','#ffeeb4','#fbd9b6','#f7c9bf','#f2a98f'];
+  while(spots.length<n){
+    // 화면에 고르게 퍼지도록 처음 시점의 화면 위치를 뽑아 땅으로 내린다. 성긴 곳과 모인 곳이 조금씩 생긴다.
+    const u=(r()*2-1)*(portraitLayout?1.8:1.35),v=.074-1.25*r()**1.7;
+    at.set(u,v,.5).unproject(opening).sub(opening.position);
+    const d=-opening.position.y/at.y,x=opening.position.x+at.x*d,z=opening.position.z+at.z*d;
+    if(r()<.45-.45*Math.sin(x*.9+z*.35)*Math.sin(z*.8-x*.3))continue;
+    spots.push([x,z,.034+r()*.03,r()*6.283,paints[r()*paints.length|0]]);
+  }
+  spots.sort((a,b)=>a[1]-b[1]);
+  const g=new THREE.BufferGeometry(),add=(name,size,f)=>g.setAttribute(name,new THREE.Float32BufferAttribute(spots.flatMap(f),size));
+  add('position',3,([x,z])=>[x,.03,z]);
+  add('look',2,([,,size,turn])=>[size,turn]);
+  add('paint',3,p=>{color.set(p[4]).convertLinearToSRGB();return [color.r,color.g,color.b]});
+  const m=new THREE.Points(g,new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+    uniforms:{tall:{value:renderer.domElement.height}},
+    vertexShader:`attribute vec2 look;attribute vec3 paint;varying vec3 c;varying float turn,px;uniform float tall;
+      void main(){vec4 q=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*q;
+        px=look.x*projectionMatrix[1][1]*tall/-q.z;gl_PointSize=max(px,2.);c=paint;turn=look.y;}`,
+    fragmentShader:`varying vec3 c;varying float turn,px;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;p.y/=.72;              // 비스듬히 내려다본 꽃
+        float d=length(p),edge=.78+.1*cos(5.*atan(p.y,p.x)+turn);
+        float soft=clamp(3.4/px,.2,.6),a=1.-smoothstep(edge-soft,edge+soft*.4,d);
+        if(a<.02)discard;
+        vec3 paint=mix(c*mix(1.,.9,gl_PointCoord.y),vec3(.96,.78,.42),(1.-smoothstep(.12,.34,d))*.7*smoothstep(7.,14.,px));
+        gl_FragColor=vec4(paint,a*mix(.6,.82,smoothstep(2.,8.,px)));
+      }`}));
+  m.frustumCulled=false;m.renderOrder=-50;m.visible=false;scene.add(m);FLOWERS.push(m);
+  addEventListener('resize',()=>{m.material.uniforms.tall.value=renderer.domElement.height});
+  /* 먼 언덕: 배경 그림에서 언덕인 곳만 골라 아주 작은 꽃을 옅게 뿌린다. 하늘과 수풀은 비워 둔다 */
+  bloomHills=image=>{
+    const w=360,h=Math.round(w*image.height/image.width),c=document.createElement('canvas');c.width=w;c.height=h;
+    const pen=c.getContext('2d',{willReadFrequently:true});pen.drawImage(image,0,0,w,h);
+    const px=pen.getImageData(0,0,w,h).data,u=field.material.uniforms,hill=(x,y)=>{
+      const p=4*(Math.floor((1-y)*h)*w+Math.floor((x-Math.floor(x))*w)),[R,G,B]=[px[p],px[p+1],px[p+2]];
+      return G>B*1.12&&G>R&&R*.3+G*.59+B*.11>128;
+    };
+    const tint=new THREE.Color('#b9c98f'),dots=[],want=portraitLayout?320:700;
+    for(let i=0;i<want*30&&dots.length<want;i++){
+      const x=r()*1.5-.25,y=.55+r()*.16;
+      if(!hill(x,y)||!hill(x,y+.02)||!hill(x+.012,y)||!hill(x-.012,y))continue;
+      at.set((x-.5)/u.crop.value*2,y*2-1,.5).unproject(opening).sub(opening.position);
+      const d=(u.backZ.value-opening.position.z)/at.z;
+      dots.push([opening.position.x+at.x*d,opening.position.y+at.y*d,u.backZ.value,(.0011+r()*.0012)*d*at.length(),r()*6.283,paints[r()*4|0]]);
+    }
+    const far=new THREE.BufferGeometry(),put=(name,size,f)=>far.setAttribute(name,new THREE.Float32BufferAttribute(dots.flatMap(f),size));
+    put('position',3,p=>p.slice(0,3));put('look',2,p=>p.slice(3,5));
+    put('paint',3,p=>{color.set(p[5]).lerp(tint,.42).convertLinearToSRGB();return [color.r,color.g,color.b]});
+    const hills=new THREE.Points(far,m.material);hills.frustumCulled=false;hills.renderOrder=-51;scene.add(hills);
+  };
+  if(field.visible)bloomHills(field.material.uniforms.picture.value.image);
+})();
 const right=new THREE.Vector3(),tmpV=new THREE.Vector3();
 function tick(){
   const dt=Math.min(.05,clock.getDelta())*(window.__ts||1);uTime.value+=dt;
@@ -804,19 +1263,23 @@ function tick(){
     if(c.transition?.length){
       c.transition[0][1]-=dt;
       if(c.transition[0][1]<=0)c.transition.shift();
-    }else if(c.state==='walk'){c.walkT+=dt;const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);
-      if(c.walkT>16&&!c.goal){   /* 오래 막혀 있으면 포기하고 그 자리에서 쉼 */
-        if(c.cush!=null){CUSH[c.cush].slots[c.slot]=null;c.cush=null;c.slot=null}if(c.goal){c.goal.busy=null;c.goal=null}c.state='idle';setPose(c,'sit');c.t=rr(2,4)}
-      else if(d<(c.goal?.05:.15)){if(c.cush!=null){const p=slotPos(CUSH[c.cush],c.slot);
-          startHop(c,p[0],p[1],()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(10,18)*PROF[periodOf(TOD.h)].rest;c.dir=c.slot?-1:1;setPose(c,'curl')})}
+    }else if(c.state==='walk'){c.walkT+=dt;
+      if(c.via&&Math.hypot(c.via[0]-c.x,c.via[1]-c.z)<.35){c.via=null;c.prD=null}
+      const [wx,wz]=c.via||[c.tx,c.tz],dx=wx-c.x,dz=wz-c.z,d=Math.hypot(dx,dz);
+      if(c.goal&&!c.late&&c.walkT>12){   /* 길이 막혀 선물까지 못 가면 다시 길을 찾고, 이번에는 양보하지 않는다 */
+        c.late=true;c.want=c.goal;approachGift(c)}
+      else if(c.walkT>22){   /* 오래 막혀 있으면 다른 일을 고름 */
+        if(c.cush!=null)releaseBed(c);pick(c)}
+      else if(d<(c.goal?.05:.15)){if(c.cush!=null){const k=CUSH[c.cush];
+          startHop(c,k.x,k.z,()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(10,18)*PROF[periodOf(TOD.h)].rest;c.dir=c.slot?-1:1;setPose(c,'curl')})}
         else if(c.goal)startAct(c);else pick(c)}
       else{let ux=dx/d,uz=dz/d;
         /* 앞에 쉬는 냥이가 있으면 옆으로 비켜 돌아감 */
-        for(const o of cats){if(c.goal||o===c||o.state==='walk')continue;const rx=o.x-c.x,rz=o.z-c.z,od=Math.hypot(rx,rz);
-          if(od<3&&rx*ux+rz*uz>0){const side=(ux*rz-uz*rx)>0?-1:1,w=(3-od)/3*1.6,px=-uz*side,pz=ux*side;ux+=px*w;uz+=pz*w;const l=Math.hypot(ux,uz);ux/=l;uz/=l}}
+        for(const o of cats){if(arriving(c)||o===c||o.state==='walk')continue;const rx=o.x-c.x,rz=o.z-c.z,od=Math.hypot(rx,rz);
+          if(od<1.9&&o.onCush==null&&rx*ux+rz*uz>0){const side=(ux*rz-uz*rx)>0?-1:1,w=(1.9-od)/1.9*1.6,px=-uz*side,pz=ux*side;ux+=px*w;uz+=pz*w;const l=Math.hypot(ux,uz);ux/=l;uz/=l}}
         /* 1.5초 동안 거의 못 가면(제자리걸음) 다른 곳으로 */
         c.prT=(c.prT||0)+dt;if(c.prD==null)c.prD=d;if(c.prT>1.5){const stuck=c.prD-d<.35;c.prT=0;c.prD=d;
-          if(stuck&&!c.goal){c.prD=null;if(c.cush!=null){CUSH[c.cush].slots[c.slot]=null;c.cush=null;c.slot=null}pick(c);continue}}
+          if(stuck&&!c.goal){c.prD=null;if(c.cush!=null)releaseBed(c);pick(c);continue}}
         const sp=Math.min(d,dt*1.12*Math.min(1,.45+d,.42+c.walkT*2.8));
         c.x+=ux*sp;c.z+=uz*sp;showStep(c,ux,uz,sp,dt);
         c.pawT-=sp;if(c.pawT<=0){c.pawT=.45;c.pawSide^=1;addPaw(c.x+(c.pawSide?.12:-.12)*uz,c.z-(c.pawSide?.12:-.12)*ux,Math.atan2(ux,uz))}}}
@@ -836,41 +1299,62 @@ function tick(){
     if(c.lastState!==c.state||pose!==c.pose&&c.state==='idle')transition(c,c.lastState??previous,pose);
     c.lastPose=c.pose;c.lastState=c.state;
     if(c.onCush!=null&&c.state!=='hop')c.dir=c.slot?-1:1;
+  }
+  /* 서로 통과하지 않게: 걷는 냥이만 밀려나고 비켜 감. 앉거나 자는 냥이는 제자리 */
+  const movable=c=>c.state==='walk'&&!arriving(c)&&!c.transition?.length;
+  for(let i=0;i<cats.length;i++)for(let j=i+1;j<cats.length;j++){const a=cats[i],b=cats[j];
+    const wa=movable(a)?1:0,wb=movable(b)?1:0;if(!wa&&!wb)continue;
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.001,min=1.5;
+    if(d<min){const push=(min-d)*.5,ux=dx/d,uz=dz/d,ma=wa/(wa+wb),mb=wb/(wa+wb);
+      a.x-=ux*push*ma*2;a.z-=uz*push*ma*2;b.x+=ux*push*mb*2;b.z+=uz*push*mb*2;
+      [[a,-1],[b,1]].forEach(([c,sg])=>{if(movable(c)){c.x+=-uz*sg*dt*.9;c.z+=ux*sg*dt*.9}})}}
+  /* 비어 있는 방석은 밟고 지나가도, 누가 자는 방석은 밟지 않음. 밀려나도 화면 밖으로는 나가지 않음 */
+  for(const c of cats){if(c.state!=='walk')continue;
+    // 다른 아이에게 밀리거나 경유지에서 방향을 바꿔도 컵 안으로 발을 딛지 않는다.
+    for(const g of GIFTS)if(g.k==='bowl'&&!arriving(c)){
+      const dx=c.x-g.x,dz=c.z-g.z,d=Math.hypot(dx,dz);
+      if(d>=.88)continue;
+      const nx=d?dx/d:-right.x,nz=d?dz/d:-right.z;
+      const [tx,tz]=c.via||[c.tx,c.tz];
+      const side=nx*(tz-g.z)-nz*(tx-g.x)>=0?1:-1;
+      const step=c.transition?.length?0:side*dt*.9;
+      c.x=g.x+.88*nx-step*nz;c.z=g.z+.88*nz+step*nx;
+    }
+    for(const k of CUSH){if(!k.slots.some(o=>o&&o!==c&&o.onCush!=null))continue;
+      const dx=c.x-k.x,dz=c.z-k.z,d=Math.hypot(dx,dz)||.001;if(d<k.r+.2){c.x=k.x+dx/d*(k.r+.2);c.z=k.z+dz/d*(k.r+.2)}}
+    if(!inView(c.x,c.z,.7)){const to=c.via||[c.tx,c.tz],l=Math.hypot(to[0]-c.x,to[1]-c.z)||1;c.x+=(to[0]-c.x)/l*dt;c.z+=(to[1]-c.z)/l*dt}}
+  updateCushions();
+  for(const c of cats){
+    /* 충돌과 화면 경계 보정이 끝난 최종 위치에서 발 높이를 잰다. */
     let y=groundH(c.x,c.z);
     /* 방석 위 높이: 가장자리부터 부드럽게 */
-    {const ki=c.onCush!=null?c.onCush:c.cush;if(ki!=null){const k=CUSH[ki],dd=Math.hypot(c.x-k.x,(c.z-k.z)*1.4);y+=k.top*Math.max(0,Math.min(1,(k.r+.2-dd)/.6))}}
+    for(const k of CUSH){if(k.off)continue;const dd=Math.hypot(c.x-k.x,(c.z-k.z)*1.4);y+=k.top*Math.max(0,Math.min(1,(k.r+.2-dd)/.6))}
     if(c.state==='hunt'||c.state==='act')y+=c.jy||0;
     c.y=y;
     /* 자세마다 그려 둔 그림으로 전환 */
-  }
-  /* 서로 통과하지 않게: 걷는 냥이만 밀려나고 비켜 감. 앉거나 자는 냥이는 제자리 (같은 방석 짝은 제외) */
-  const movable=c=>c.state==='walk'&&!c.goal&&!c.transition?.length;
-  for(let i=0;i<cats.length;i++)for(let j=i+1;j<cats.length;j++){const a=cats[i],b=cats[j];
-    if(a.onCush!=null&&a.onCush===b.onCush)continue;
-    const wa=movable(a)?1:0,wb=movable(b)?1:0;if(!wa&&!wb)continue;
-    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.001,min=2.1;
-    if(d<min){const push=(min-d)*.5,ux=dx/d,uz=dz/d,ma=wa/(wa+wb),mb=wb/(wa+wb);
-      a.x-=ux*push*ma*2*.5*(wa&&wb?1:2);a.z-=uz*push*ma*(wa&&wb?1:2);b.x+=ux*push*mb*(wa&&wb?1:2);b.z+=uz*push*mb*(wa&&wb?1:2);
-      [[a,-1],[b,1]].forEach(([c,sg])=>{if(movable(c)){c.x+=-uz*sg*dt*.9;c.z+=ux*sg*dt*.9}})}}
-  /* 걷는 냥이는 구름 방석 위를 밟지 않음 (오르내릴 때만 천천히 걸어서) */
-  for(const c of cats){if(c.state!=='walk'||c.goal)continue;
-    for(const k of CUSH){const dx=c.x-k.x,dz=c.z-k.z,d=Math.hypot(dx,dz)||.001;if(d<k.r+.4){c.x=k.x+dx/d*(k.r+.4);c.z=k.z+dz/d*(k.r+.4)}}}
-  updateCushions();
-  for(const c of cats){
     const g=c.act?.g;
-    const anchored=!c.transition?.length&&(g?.k==='house'||g?.k==='bowl');
+    const anchored=!c.transition?.length&&(g?.k==='house'||g?.k==='bowl'||g?.k==='scratch');
     const {x,z}=anchored?g:c;
     c.cd=Math.max(.5,Math.hypot(camera.position.x-x,camera.position.z-z));
     c.grp.position.set(x,c.y,z);
     c.grp.quaternion.copy(camera.quaternion);
+    /* 스크래쳐에 오르내릴 때: 가까워진 만큼 발이 통의 윗면으로 올라간다 */
+    const tray=g?.k==='scratch'?g:c.goal?.k==='scratch'?c.goal:c.lastTray;
+    let lift=0;
+    c.lastTray=null;
+    if(tray&&GIFTS.includes(tray)&&(g===tray||!g&&c.onCush==null)){
+      const near=1-THREE.MathUtils.smoothstep(g===tray?0:Math.hypot(c.x-tray.x,c.z-tray.z),.28,1.12);
+      if(near>0){lift=near*tray.m.scale.x*45/256;c.grp.translateY(lift);c.lastTray=tray;}
+    }
+    c.art.motion?.watch(c,BFLY,right,dt);
     drawCat(c,uTime.value);
-    c.mesh.visible=!CUSH[c.onCush]?.pair;
-    c.sh.visible=c.mesh.visible&&!(g?.k==='house'&&anchored);
+    c.mesh.visible=true;
+    c.sh.visible=c.mesh.visible&&lift<.12&&!(g?.k==='house'&&anchored);
     const gy=c.y-(c.jy||0);
     const shift=c.mesh.position.x;
-    c.sh.position.set(x+right.x*shift,gy+.008,z+right.z*shift);
+    c.sh.position.y=gy+.008;under(c.sh,x+right.x*shift,z+right.z*shift,.36);
     c.sh.rotation.z=-controls.getAzimuthalAngle();
-    c.sh.scale.set(THREE.MathUtils.clamp(c.mesh.scale.x*.94,.92,2.2),.66,1);
+    c.sh.scale.set(THREE.MathUtils.clamp(c.mesh.scale.x*.96,.92,2.4),.56,1);
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
   /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
@@ -881,22 +1365,23 @@ function tick(){
   /* 이름표 + 골골골골: 그림 속 머리 꼭대기(자세마다 다름)를 화면 좌표로 */
   for(const c of cats){
     c.grp.updateMatrixWorld(true);
-    tmpV.set(0,1,0);c.mesh.localToWorld(tmpV).project(camera);
+    /* 숨숨집 안에서는 이름표가 입구를 가리지 않게 테두리 위로 */
+    const home=c.act?.g.k==='house'&&c.frame===2?c.act.g.m.scale.y:0;
+    tmpV.set(0,home?(.56*home-c.mesh.position.y)/c.mesh.scale.y:1,0);c.mesh.localToWorld(tmpV).project(camera);
     const vis=tmpV.z<1,sx=(tmpV.x+1)/2*innerWidth,sy=(1-tmpV.y)/2*innerHeight,k=Math.max(.75,Math.min(1.3,13/c.cd));
-    const pair=c.onCush!=null&&CUSH[c.onCush].slots[0]&&CUSH[c.onCush].slots[1]&&CUSH[c.onCush].slots[0].onCush===c.onCush&&CUSH[c.onCush].slots[1].onCush===c.onCush;
-    const shift=pair?(c.slot?32:-32):0;   /* 머리 맞대고 자면 이름표를 양옆으로 */
     c.tag.style.visibility=vis?'':'hidden';
-    c.tag.style.transform=`translate(${(sx+shift*k).toFixed(1)}px,${(sy-4).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;c.tag.style.transformOrigin='50% 100%';
+    c.tag.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`;c.tag.style.transformOrigin='50% 100%';
     const sayOn=!!c.sayTxt;if(sayOn!==c.sayOn){c.sayOn=sayOn;c.say.classList.toggle('on',sayOn)}
     if(sayOn){if(c.say.dataset.t!==c.sayTxt){c.say.dataset.t=c.sayTxt;c.say.innerHTML=c.sayTxt.split(' ').map(w=>`<i>${w}</i>`).join(' ')}
       if(vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.say.style.fontSize=fs+'px';c.say.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4-38*k).toFixed(1)}px) translate(-50%,-100%)`}}
-    const on=!sayOn&&((c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr))&&!(pair&&c.slot===1);   /* 머리 맞대고 자면 골골은 하나만 */
+    const on=!sayOn&&(c.art.motion?.purr||(c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr));
     if(on!==c.purrOn){c.purrOn=on;c.purr.classList.toggle('on',on)}
     if(on&&vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.purr.style.fontSize=fs+'px';
       c.purr.style.transform=`translate(${sx.toFixed(1)}px,${(sy-4-38*k).toFixed(1)}px) translate(-50%,-100%)`}}
   /* 발자국: 천천히 사라짐 */
   for(let i=paws.length-1;i>=0;i--){const p=paws[i];p.life-=dt;p.m.material.opacity=Math.min(.7,p.life/10*.7);if(p.life<=0){scene.remove(p.m);p.m.geometry.dispose();p.m.material.dispose();paws.splice(i,1)}}
   updateGifts(dt);
+  sortDrawings();
   renderer.render(scene,camera);requestAnimationFrame(tick)}
 function addPaw(x,z,ang){const m=new THREE.Mesh(new THREE.PlaneGeometry(.2,.2),new THREE.MeshBasicMaterial({map:pawTex,transparent:true,depthWrite:false,opacity:.7}));
   m.rotation.x=-Math.PI/2;m.rotation.z=-ang+Math.PI;m.position.set(x,groundH(x,z)+.025,z);scene.add(m);paws.push({m,life:14});if(paws.length>160){const p=paws.shift();scene.remove(p.m)}}
