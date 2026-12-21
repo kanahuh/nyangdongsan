@@ -22,7 +22,7 @@ export async function saveGuest(profile,requestId) {
     });
     const result=await res.json();
     if(!res.ok)throw new Error(result.error);
-    return {...result.cat,mine:true};
+    return result.cat;
   };
   // A second tab must see the first registration's HttpOnly cookie.
   return navigator.locks ? navigator.locks.request('nyang-register',send) : send();
@@ -40,7 +40,7 @@ export function watchGuests(add,report,ready) {
         const page=await response.json();
         // If a drawing fails, keep the cursor and retry the page. The scene
         // de-duplicates by public id even when a local POST finishes first.
-        const results=await Promise.allSettled(page.cats.map(c=>add({...c,mine:!!page.mine?.includes(c.id)})));
+        const results=await Promise.allSettled(page.cats.map(add));
         if(results.some(r=>r.status==='rejected'))throw new Error('drawing');
         cursor=page.cursor;
         if(!page.more)break;

@@ -79,7 +79,7 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createGuestMotion} from "/meadow/guest-motion.js";
-import {catMaterial,coat,drawCat,gifts,giftArt,preparePlay,walkingView,waterRipple,makeTongue,drinkDuration} from "/meadow/art.js";
+import {catMaterial,coat,drawCat,gifts,giftArt,preparePlay,restOfSheets,walkingView,waterRipple,makeTongue,drinkDuration} from "/meadow/art.js";
 import {bindArrival} from "/meadow/arrival.js";
 import {bindWelcome} from "/meadow/welcome.js";
 import {drawPortrait} from "/meadow/portrait.js";
@@ -1125,8 +1125,8 @@ function meadowNote(message){
   noteTimer=setTimeout(()=>{note.textContent=''},4800);
 }
 
-async function addGuest({id,name,age,date,look,appearance,mine},picture){
-  const existing=()=>{const c=cats.find(c=>c.owner==='guest-'+id);if(c&&mine)c.mine=true;return c};
+async function addGuest({id,name,age,date,look,appearance},picture){
+  const existing=()=>cats.find(c=>c.owner==='guest-'+id);
   if(existing())return existing();
   const {src,canvas}=picture || await drawPortrait(look,appearance);
   // A refresh and the registration response can arrive in either order.
@@ -1136,7 +1136,7 @@ async function addGuest({id,name,age,date,look,appearance,mine},picture){
   const art={id:look,still,motion:createGuestMotion(look,canvas)};
   const guest=makeCat({name,age,look,portrait:src,appearance,date:date?starDay(date):''},cats.length,art,id);
   const [x,z]=findSpot(guest,400)||leastCrowded(guest);
-  Object.assign(guest,{x,z,mine:!!mine,pose:'sit',t:9,groomT:0});
+  Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
   // 새로 온 아이와 겹치는 아이는 곧 비켜 간다.
   for(const c of cats)if(c!==guest&&c.state==='idle'&&c.onCush==null&&crowded(c))Object.assign(c,{t:.6,groomT:0});
   park.refresh();
@@ -1191,6 +1191,7 @@ Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   });
   document.getElementById('bring').disabled=false;
   document.getElementById('load').remove();window.__ok=true;
+  requestAnimationFrame(()=>requestAnimationFrame(restOfSheets));   /* 첫 화면을 그린 뒤 나머지 자세를 받는다 */
   bindWelcome({skip:saved.length>0||!!asked});
 }).catch(error=>{
   console.error(error);

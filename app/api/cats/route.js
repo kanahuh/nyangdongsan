@@ -59,27 +59,21 @@ export async function GET(request) {
   // Read at request time, including when the app uses cacheComponents.
   const after = request.nextUrl.searchParams.get('after') || '0';
   if (!/^\d{1,15}$/.test(after)) return reply({error:'invalid'},400);
-  // Which of these this browser brought. The guardian itself is never sent.
-  const token = request.cookies.get(cookie)?.value;
-  const me = /^[a-f0-9]{64}$/.test(token) ? digest(token) : null;
-  const mine = rows => rows.filter(r => me && r.guardian === me).map(r => r.id);
   let db;
   try {
     if (shared()) {
-      const rows = await supabase('cats?select=seq,guardian,id,name,age,arrived_on,look,appearance' +
+      const rows = await supabase('cats?select=seq,id,name,age,arrived_on,look,appearance' +
         '&hidden=is.false&seq=gt.' + after + '&order=seq.asc&limit=100');
       return reply({
         cats: rows.map(({id,name,age,arrived_on,look,appearance}) =>
           ({id,name,age,date:arrived_on ?? '',look,appearance})),
-        mine: mine(rows),
         cursor: rows.at(-1)?.seq ?? Number(after), more: rows.length === 100
       });
     }
     db = openStore();
-    const rows = db.prepare('SELECT rowid AS seq, id, guardian, profile FROM cats WHERE rowid > ? ORDER BY rowid LIMIT 100').all(Number(after));
+    const rows = db.prepare('SELECT rowid AS seq, id, profile FROM cats WHERE rowid > ? ORDER BY rowid LIMIT 100').all(Number(after));
     return reply({
       cats: rows.map(({id,profile}) => ({id,...JSON.parse(profile)})),
-      mine: mine(rows),
       cursor: rows.at(-1)?.seq ?? Number(after), more: rows.length === 100
     });
   } catch {
@@ -115,7 +109,7 @@ export async function POST(request) {
         (await supabase('cats?select=id&limit=1&guardian=eq.' + digest(token))).length > 0;
       const id = randomUUID();
       const secret = known ? token : firstToken(id);
-      // Duplicate check, the limit of twenty and the insert run in one transaction.
+      // Duplicate check, the limit of five and the insert run in one transaction.
       const saved = await supabase('rpc/register_cat', {
         p_id:id, p_submission:submission, p_guardian:digest(secret), p_name:profile.name,
         p_age:profile.age, p_arrived_on:profile.date || null, p_look:profile.look, p_appearance:profile.appearance
@@ -140,8 +134,8 @@ export async function POST(request) {
     const id = randomUUID();
     const secret = known ? token : firstToken(id);
     const guardian = digest(secret);
-    // Q5: twenty per browser. Count inside the same transaction as insertion.
-    if (db.prepare('SELECT COUNT(*) AS n FROM cats WHERE guardian = ?').get(guardian).n >= 20) {
+    // Q5: five per browser. Count inside the same transaction as insertion.
+    if (db.prepare('SELECT COUNT(*) AS n FROM cats WHERE guardian = ?').get(guardian).n >= 5) {
       return reply({error:'limit'},409);
     }
     db.prepare('INSERT INTO cats (id,submission,guardian,profile) VALUES (?,?,?,?)').run(id,submission,guardian,encoded);

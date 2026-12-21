@@ -417,7 +417,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
           lock(false);
           next.textContent=label;
           const warnings={
-            limit:'이 브라우저에서 스무 아이를 데려다 주셨어요. 지금은 더 등록할 수 없어요.',
+            limit:'이 브라우저에서 다섯 아이를 데려다 주셨어요. 지금은 더 등록할 수 없어요.',
             invalid:'이름과 날짜를 다시 확인해 주세요.',
             conflict:'등록된 정보와 달라요. 창을 닫고 아이 찾기에서 먼저 확인해 주세요.',
             unavailable:'지금은 공용 초원에 연결할 수 없어요. 잠시 뒤 다시 눌러 주세요.',

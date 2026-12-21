@@ -10,9 +10,6 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
   const hearts = Object.assign(document.createElement('p'),{id:'petTotal'});
   give.before(pet);
   date.after(hearts);
-  // Only the browser that brought this cat is told so, by the server.
-  const own = Object.assign(document.createElement('p'),{id:'mine',textContent:'내 아이',hidden:true});
-  title.before(own);
   function item(label,src,choose,portrait) {
     const button = document.createElement('button'), image = new Image();
     image.alt = '';
@@ -35,7 +32,6 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
     face.src = cat.def.portrait || '/meadow/' + look + '.webp';
     title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
-    own.hidden = !cat.mine;
     pet.hidden = false;
     showToday();
     refreshPets().then(()=>{ if (active === cat) showToday(); });
@@ -66,7 +62,7 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
     title.textContent = '아이 찾기';
     date.textContent = '';
     choices.hidden = seek.hidden = false;
-    face.hidden = list.hidden = give.hidden = record.hidden = pet.hidden = hearts.hidden = own.hidden = true;
+    face.hidden = list.hidden = give.hidden = record.hidden = pet.hidden = hearts.hidden = true;
     seekName.value = '';
     listCats();
     open();

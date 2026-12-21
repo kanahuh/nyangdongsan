@@ -31,7 +31,6 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #card::backdrop {background:#26353960;backdrop-filter:blur(3px)}
 #closeBtn {position:absolute;right:12px;top:12px;border-radius:50%;font-size:26px;width:40px;height:40px;line-height:1;color:#695d4e;background:#f3eedf}
 #cn {font:700 30px/1.18 var(--hand);margin:6px 25px}
-#mine {margin:10px auto 0;width:max-content;padding:3px 12px;border-radius:20px;background:#e6efdc;color:var(--leaf);font-size:13px;font-weight:700}
 #cd {margin:6px auto 0;font-size:14px;line-height:1.65;color:#73604b;word-break:keep-all}
 #cd:empty {display:none}
 #face {height:106px;max-width:50%;object-fit:contain}

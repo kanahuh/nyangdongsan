@@ -44,20 +44,18 @@ test('public registration on an empty, isolated server', {skip:!url}, async () =
   assert.equal(other.headers.get('set-cookie'),null);
   const state=await other.json();
   assert.deepEqual(state.cats,[a.cat]);
-  // Only the browser that brought a cat learns that it is theirs.
-  assert.deepEqual(state.mine,[]);
-  const list=as=>fetch(url+'/api/cats',{headers:{cookie:as}}).then(r=>r.json());
-  assert.deepEqual((await list(owner)).mine,[a.cat.id]);
-  assert.deepEqual((await list('nyang-guardian='+'0'.repeat(64))).mine,[]);
-  assert.doesNotMatch(JSON.stringify(await list(owner)),/guardian|submission/);
-  for (let i=0;i<18;i++) assert.equal((await submit(cat(),owner)).status,201);
+  // Everyone gets the same list, whoever brought the cat.
+  const own=await (await fetch(url+'/api/cats',{headers:{cookie:owner}})).json();
+  assert.deepEqual(own,state);
+  assert.doesNotMatch(JSON.stringify(own),/guardian|submission|mine/);
+  for (let i=0;i<3;i++) assert.equal((await submit(cat(),owner)).status,201);
   const race=await Promise.all([submit(cat(),owner),submit(cat(),owner)]);
   assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
   assert.equal((await submit(first,owner)).status,200);
   assert.equal((await submit({...cat(),date:'',age:null})).status,201);
   const delta=await (await read(state.cursor)).json();
-  assert.equal(delta.cats.length,20);
-  assert.equal(new Set((await (await read()).json()).cats.map(c=>c.id)).size,21);
+  assert.equal(delta.cats.length,5);
+  assert.equal(new Set((await (await read()).json()).cats.map(c=>c.id)).size,6);
   assert.equal((await fetch(url+'/api/cats',{method:'DELETE'})).status,405);
   const appearance={version:1,eyes:'original',nose:'original',tone:0,blaze:'original'};
   const direct={...cat(),look:'coats/russian-blue',appearance};

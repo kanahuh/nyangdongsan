@@ -20,16 +20,38 @@ function load(key) {
   return textureCache.get(key);
 }
 
+// The first screen shows only walking cats, so the other sheets are fetched after it.
+// Until one arrives its texture is empty and the cat keeps the drawing it has.
+let openRest;
+const firstScreen = new Promise(resolve => { openRest = resolve; });
+export const restOfSheets = () => openRest();
+const deferred = new Map();
+function later(key,after) {
+  if (!deferred.has(key)) {
+    const map = new THREE.Texture();
+    map.anisotropy = 2;
+    const arriving = after.then(() => loader.loadAsync(root + key + '.webp')).then(({image}) => { map.image = image; });
+    arriving.catch(() => deferred.delete(key));   // a later arrival may try again
+    large.set(map,{used:0,cells:new Map(),arriving});
+    deferred.set(key,map);
+  }
+  return deferred.get(key);
+}
+
 // Unpacking a cat sheet takes a phone 0.1-0.2 s and up to 60 MB. Unpack it off
 // the main thread, and free the ones no cat has used for a while. The sheet object
 // in c.art never changes: only its copy on the graphics card comes and goes.
 const large = new Map(), roomMB = 80, idleSeconds = 3;
 let swept = 0, toyMap;
-const packed = async (map,sheet) => sheet.blob ??= await (await fetch(map.image.src,{cache:'force-cache'})).blob();
+const packed = async (map,sheet) => {
+  await sheet.arriving;
+  return sheet.blob ??= await (await fetch(map.image.src,{cache:'force-cache'})).blob();
+};
 function warm(map) {
   const sheet = large.get(map);
   if (!sheet) return Promise.resolve();
   return sheet.task ??= (async () => {
+    await sheet.arriving;
     let image = map.image;
     try {
       image = await createImageBitmap(await packed(map,sheet),
@@ -52,7 +74,7 @@ function resident(map,time) {
   const sheet = large.get(map);
   if (!sheet) return map;
   sheet.used = time;
-  if (!sheet.page) warm(map);
+  if (!sheet.page) warm(map).catch(() => {});
   return sheet.page ?? null;
 }
 // The sheet that holds a drawing. A redrawn sheet comes before the older one.
@@ -75,7 +97,7 @@ function lookAhead(c,time) {
   // stands inside the house in its walking pose.
   const map = gift?.k === 'house' && art[sheetFor(art,2)], sheet = large.get(map);
   if (!sheet || sheet.page || art.pending) return;
-  const pending = warm(map).finally(() => { if (art.pending === pending) art.pending = null; });
+  const pending = warm(map).catch(() => {}).finally(() => { if (art.pending === pending) art.pending = null; });
   art.pending = pending;
 }
 function sweep(time) {
@@ -105,7 +127,7 @@ function cutOut(map,[x,y,w,h], prefetch=false) {
   if (!sheet.cells.has(key)) {
     sheet.cells.set(key,null);
     packed(map,sheet).then(blob => createImageBitmap(blob,x,y,w,h))
-      .then(image => sheet.cells.set(key,{image,x:0,y:0}),() => sheet.cells.set(key,{image:map.image,x,y}));
+      .then(image => sheet.cells.set(key,{image,x:0,y:0}),() => map.image ? sheet.cells.set(key,{image:map.image,x,y}) : sheet.cells.delete(key));
   }
   if (prefetch) return;
   const cell = sheet.cells.get(key);
@@ -120,12 +142,21 @@ export async function coat(id) {
     return art;
   }
   try {
-    [art.daily,art.walk,art.rest,art.loaf,art.seat] = await Promise.all([
-      load(id + '-daily'),load(id + '-walk').catch(()=>null),load(id + '-rest').catch(()=>null),
-      sheets[id + '-loaf'] ? load(id + '-loaf').catch(()=>null) : null,
-      sheets[id + '-seat'] ? load(id + '-seat').catch(()=>null) : null
-    ]);
-    if(art.walk)await warm(art.walk);
+    art.walk = await load(id + '-walk');
+    await warm(art.walk);
+    // Sitting comes first after a walk, then lying down, then the older sheet of everything else.
+    let after = firstScreen;
+    for (const names of [['seat','rest'],['loaf'],['daily']]) {
+      const group = names.filter(name => sheets[id + '-' + name]).map(name => {
+        const map = art[name] = later(id + '-' + name,after);
+        // Without the sheet the cat falls back to an older drawing of the same pose.
+        return large.get(map).arriving.catch(async () => {
+          if (name === 'daily') art.portrait = await load(id).catch(() => null);
+          art[name] = null;
+        });
+      });
+      after = Promise.all(group);
+    }
   } catch {
     art.portrait = await load(id);
   }
@@ -636,7 +667,7 @@ export function drawCat(c, time) {
   const lying=!facing && sheets[id+'-loaf']?.frames[requested] && art.loaf;
   const rest=!facing && !lying && sheets[id+'-rest'].frames[requested] && art.rest;
   const sheet=sheets[id+(walk ? '-walk' : play ? '-play' : facing ? '-seat' : lying ? '-loaf' : rest ? '-rest' : '-daily')];
-  const portrait=!play && !art.daily;
+  const portrait=!play && !walk && !facing && !lying && !rest && !art.daily;
   const frame=portrait ? 0 : requested;
   const [x,y,w,h,bw,bh,delta]=sheet.frames[frame];
   const atlas=walk || play || facing || (lying && art.loaf) || rest || art.daily || art.portrait;
@@ -692,11 +723,6 @@ export function drawCat(c, time) {
   if(loaf)u.blink.value=Math.max(u.blink.value,c.petLid||0);
   u.lap.value=-1;
   mesh.scale.set(bw*scale,bh*scale,1);
-  if(frame===11&&c.pose==='stretch'){
-    // Reach slowly, then ease back before standing.
-    const reach=THREE.MathUtils.smoothstep(2.4-c.t,0,.8)*THREE.MathUtils.smoothstep(c.t-.7,0,.3);
-    mesh.scale.x*=.97+.05*reach;mesh.scale.y*=1.02-.04*reach;
-  }
   // Source pixels between the planted paws and crop bottom, including any tail overhang.
   const footInset = portrait ? 3 : (sheet.footInsets?.[frame] ?? 3);
   let dx=0,dy=-footInset*bh*scale/h;

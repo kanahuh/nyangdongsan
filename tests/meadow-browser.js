@@ -42,6 +42,7 @@ async function exercise(){
     hour=t;applyTime();tick();
     check(TOD.h===t&&BIRDS.every(b=>b.m.visible&&Math.sign(b.m.scale.x)===b.dir),'시각과 새 방향');
   }
+  await waitUntil(()=>cats.every(c=>['seat','rest','loaf','daily'].every(n=>!c.art[n]||c.art[n].image)),'첫 화면 뒤에 받는 그림');
   for(const c of cats){preparePlay(c);c.t=1e5;}
   await Promise.all(cats.map(c=>c.art.pending));
   check(cats.every(c=>c.art.play&&c.art.walk&&c.art.daily),'그림 시트 누락');
