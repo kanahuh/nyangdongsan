@@ -174,6 +174,8 @@ const nutCells = {
   ses: {"53":{"row":1,"col":2,"top":54,"ax":284,"ay":190},"54":{"row":1,"col":3,"top":54,"ax":284,"ay":190},"55":{"row":2,"col":0,"top":54,"ax":284,"ay":190},"56":{"row":2,"col":1,"top":54,"ax":284,"ay":190},"57":{"row":0,"col":0,"top":73},"58":{"row":0,"col":1,"top":75},"59":{"row":0,"col":2,"top":85},"60":{"row":0,"col":3,"top":98,"hx":317,"hy":194},"62":{"row":1,"col":0,"top":45,"hx":308,"hy":149},"63":{"row":1,"col":1,"top":40,"hx":309,"hy":152}},
   ral: {"53":{"row":1,"col":2,"top":65,"ax":279,"ay":192},"54":{"row":1,"col":3,"top":65,"ax":279,"ay":192},"55":{"row":2,"col":0,"top":65,"ax":279,"ay":192},"56":{"row":2,"col":1,"top":65,"ax":279,"ay":192},"57":{"row":0,"col":0,"top":75},"58":{"row":0,"col":1,"top":75},"59":{"row":0,"col":2,"top":82},"60":{"row":0,"col":3,"top":101,"hx":335,"hy":194},"62":{"row":1,"col":0,"top":43,"hx":317,"hy":146},"63":{"row":1,"col":1,"top":42,"hx":316,"hy":147}}
 };
+// 옆걸음 그림에서 몸 가운데와 발바닥 선으로부터 입까지의 거리. 문 채로 걸어도 평소와 같은 몸을 쓴다.
+const nutMouth = {jam:[146,-202], gon:[153,-215], ses:[134,-203], ral:[129,-184]};
 const nutW = 680, nutH = 444, nutLine = 418;
 const nutHulls = new WeakMap();
 
@@ -242,7 +244,7 @@ export function drawNut(c, sheets) {
   const food=g.m?.material?.map?.image;
   if (!food?.width || !food.height) return false;
 
-  const t=a.t, n=nutIndex(t), stepping=t>=2.28 && t<3.08;
+  const t=a.t, n=nutIndex(t), carrying=t>=3.81 && t<4.98, stepping=carrying || t>=2.28 && t<3.08;
   const walking=stepping && sheets[id+'-walk2']?.frames[120];
   const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,walking ? Math.max(d,3.5) : d);
   const body=nutCells[id][n===61 ? 60 : n];
@@ -252,6 +254,12 @@ export function drawNut(c, sheets) {
   const start=((g.x-a.x0)*a.rx+(g.z-a.z0)*a.rz)*unit;
   const moved=((c.x-a.x0)*a.rx+(c.z-a.z0)*a.rz)*unit;
   const lead=start+(26*push+62*follow)*.0131*unit-moved;
+  // One cycle of eight full-size steps or two cycles of the legacy four.
+  const beat=carrying ? (t-3.81)*(walking?6:3) : (t-2.28)*10;
+  const step=stepping ? (walking ? 120 : 40)+Math.floor(beat)%(walking?8:4) : 0;
+  const sheet=step && sheets[id+(walking?'-walk2':'-daily')];
+  const image=walking ? c.art.walk2?.image : daily?.image;
+  const cell=step && image && sheet?.frames[step];
   let cx=nutW/2, fx=cx+lead, angle=(push+follow)*Math.PI;
   let fy=nutFloor(food,angle,scale), shadow=1;
 
@@ -277,12 +285,16 @@ export function drawNut(c, sheets) {
       cx+=start-160;
       fy=nutFloor(food,angle,scale)-2*lift;
       shadow=1-lift*.48;
+    } else if (cell) {
+      fx=cx+nutMouth[id][0]+20;
+      fy=nutLine+nutMouth[id][1]+8;
+      angle=.12;
     }
   }
 
   const x=Math.round(cx)-216, y=nutLine-252;
   let top=Math.max(0,y+body.top-5);
-  const side=t<3.1 ? 0 : 100;
+  const side=t<3.1 || carrying ? 0 : 100;
   pen.clearRect(0,0,nutW,nutH);
   if (shadow>0) {
     pen.save();
@@ -297,11 +309,6 @@ export function drawNut(c, sheets) {
     pen.restore();
   }
 
-  // One cycle of eight full-size steps or two cycles of the legacy four.
-  const step=stepping ? (walking ? 120 : 40)+Math.floor((t-2.28)*10)%(walking?8:4) : 0;
-  const sheet=step && sheets[id+(walking?'-walk2':'-daily')];
-  const image=walking ? c.art.walk2?.image : daily?.image;
-  const cell=step && image && sheet?.frames[step];
   if (cell?.[7]) {
     const [,,w,h,bw,,,joined]=cell;
     // Native pixels to the 1x gift canvas. Both rectangles share one transform and foot line.

@@ -947,7 +947,7 @@ function giftSpot(k,c,self){
     const x=bed.x+Math.cos(a)*r,z=bed.z+Math.sin(a)*r,[tx,tz]=standingPoint({x,z,k});
     if(!inView(x,z,Math.min(half,1.9),high)||!inView(tx,tz,k==='mouse'||k==='toy'?1.78:k==='peanut'?1.58:k==='bowl'?.88:.75))continue;
     // 땅콩은 치고 껴안는 동안 오른쪽으로 1.441만큼 나아간다. 마지막 자리의 몸과 물건까지 본다.
-    if(k==='peanut'&&!inView(tx+right.x*1.441,tz+right.z*1.441,1.15))continue;
+    if(k==='peanut'&&!inView(tx+right.x*1.965,tz+right.z*1.965,1.15))continue;
     const box=seen(x,z,half,high),me=seen(tx,tz,...BODY),beds=CUSH.filter(q=>fixed(k,q));
     // 물건이 방석 밖이어도 아이가 설 곳이 보행 금지 반경 안이면 도착할 수 없다.
     if(CUSH.some(q=>q.slots.some(o=>o&&o!==c)&&Math.hypot(tx-q.x,tz-q.z)<q.r+.2))continue;
@@ -1092,7 +1092,7 @@ function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
     // Stop travelling before lying down. Never interpolate back to the
     // approach point during the final kicks or on getting up.
     const push=(p,q)=>THREE.MathUtils.smoothstep(a.t,p,q);
-    const d=.0131*(26*push(.97,1.67)+62*push(2.21,3.12)+22*push(3.06,3.86));
+    const d=.0131*(26*push(.97,1.67)+62*push(2.21,3.12)+22*push(3.06,3.86)+40*THREE.MathUtils.clamp((a.t-3.81)/1.17,0,1));
     c.x=a.x0+a.rx*d;c.z=a.z0+a.rz*d;
   }
   if(a.t>=a.dur)endAct(c)}
