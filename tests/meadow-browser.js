@@ -101,13 +101,11 @@ async function exercise(){
       if(kind==='bowl')check(variant===cycle,'컵 무늬 둘 다 시험');
       const saved=JSON.parse(localStorage.getItem(GKEY)).at(-1);
       check(saved.owner===c.owner&&saved.e===variant&&saved.k===kind,'저장된 선물 주인과 모양');
-      let reached=false,anchor,tip=0,licks=0,licking=false;
-      const flat=kind==='churu'&&[...c.mesh.geometry.attributes.position.array],from=[c.x,c.z],still=c.state==='idle';
+      let reached=false,anchor,tip=0;
+      const from=[c.x,c.z],still=c.state==='idle';
       for(let frame=0;frame<1800;frame++){
         // A bed exit can start the request after the first animation frame.
         if(c.art.pending)await c.art.pending;
-        // The front seat is cut out off the main thread. The meal waits for it.
-        if(c.act?.g.k==='churu'&&!c.act.seated)await next();
         tick();
         if(c.state==='walk'&&c.onCush==null){
           // Walking across an empty cushion raises the contact surface.
@@ -137,17 +135,7 @@ async function exercise(){
             check(c.x===anchor[0]&&c.z===anchor[1]&&c.frame>=53&&c.frame<=56,'발차기 중 몸 위치');
             kicks++;
           }
-          if(kind==='churu'){
-            check(!g.m.visible&&c.pose==='sit'&&c.mesh.position.z===0,'츄르를 앉아서 먹기');
-            check([c.x,c.z].every((v,i)=>v===(anchor??=[c.x,c.z])[i]),'먹는 동안 앉은 자리');
-            if(c.tongue.visible&&!licking)licks++;
-            licking=c.tongue.visible;
-            if(licking&&c.tongue.scale.y>.09){
-              const p=c.packet,lip=new THREE.Vector3(15/256-.5,1-56/85,0).multiply(p.scale).applyQuaternion(p.quaternion).add(p.position);
-              check(c.mesh.renderOrder<p.renderOrder&&p.renderOrder<c.tongue.renderOrder,'츄르 앞뒤');
-              check(Math.abs(lip.x-c.tongue.position.x)<.001&&lip.y<=c.tongue.position.y&&lip.y>=c.tongue.position.y-c.tongue.scale.y,'혀와 츄르 접점');
-            }
-          }
+          if(kind==='churu')check(!g.m.visible&&(c.act.t>=6||c.frame===13&&c.composite),'엎드려 앞발로 쥐고 먹기');
           if(kind==='house'){
             check(c.mesh.visible&&c.frame===2&&c.mesh.scale.equals(outsideCurl.get(c)),'숨숨집 안팎 체구');
           }
@@ -155,11 +143,7 @@ async function exercise(){
         if(reached&&!c.act)break;
       }
       check(reached&&!c.act,kind+' 시작·종료 '+index);
-      if(kind==='churu'){
-        check(licks===9&&!c.packet&&!c.tongue.visible,'아홉 번 핥기 '+index+' '+licks);
-        check(!still||c.x===from[0]&&c.z===from[1],'쉬던 아이가 츄르를 먹으러 움직임');
-        check(c.mesh.geometry.attributes.position.array.every((v,i)=>Math.abs(v-flat[i])<1e-6),'먹고 난 뒤 굽은 그림');
-      }
+      if(kind==='churu')check(!still||c.x===from[0]&&c.z===from[1],'쉬던 아이가 츄르를 먹으러 움직임');
       if(kind==='peanut')check(kicks>kicksBefore,'땅콩 발차기 '+index);
       if(kind==='bowl'){
         check(tip>5&&g.m.visible&&g.m.material.map===map,'물 마시기');

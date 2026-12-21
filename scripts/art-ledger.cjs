@@ -4,7 +4,7 @@
 //   node scripts/art-ledger.cjs --fail gon 73,74 --why "든 앞팔에 검은 띠"
 //   node scripts/art-ledger.cjs --gate                             새로 넣거나 바꾼 그림이 해상도 미달이면 실패(1). 이미 있던 미달은 남은 장수만 알린다(12-21 가나 님)
 //   합성 원본과 새 아이는 --measure <실측.json>도 필요하다. [{id, n, headPx, refHead}], 귀 끝~턱의 저장 픽셀과 기준 높이.
-//   소품 동작의 합성 원본은 컷 번호 대신 scratch·bowl·nut, 새 아이 첫 모습은 아이 자리에 coats, 컷 자리에 파일 이름을 쓴다.
+//   소품 동작의 합성 원본은 컷 번호 대신 scratch·bowl·churu·nut, 새 아이 첫 모습은 아이 자리에 coats, 컷 자리에 파일 이름을 쓴다.
 // 저장 크기가 화면의 3.2배보다 작으면 통과로 적히지 않는다. 번호가 있는 컷은 부위별 치수(scripts/check-cat-parts.cjs)도 모두 맞아야 한다.
 // 통과는 여섯 가지를 모두 본 경우에만 적힌다. 그림, 표시 크기와 발선·색 보정, 기준 그림, 근거·치수 파일, 치수를 잰 그림, 재생 코드, 그 자세의 눈·귀·꼬리 좌표 중 하나라도 바뀌거나 없어지면 그 컷은 '미확인'으로 돌아간다.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -15,7 +15,7 @@ const names={jam:'잼잼',gon:'곤지',ses:'쎄쎄',ral:'랄'},groups={...names,
 const digest=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0,16);
 const isFile=f=>fs.existsSync(f)&&fs.statSync(f).isFile();
 // 재생 결과를 바꾸는 코드. 바뀌면 재생을 다시 봐야 한다.
-const playback=id=>crypto.createHash('sha256').update(['public/nyangdongsan.html',...['art','seated','gift-acts','snack',...(id==='coats'?['guest-motion','guest-poses','portrait']:[])].map(n=>`public/meadow/${n}.js`)].map(f=>isFile(path.join(root,f))?digest(path.join(root,f)):'없음').join()).digest('hex').slice(0,16);
+const playback=id=>crypto.createHash('sha256').update(['public/nyangdongsan.html',...['art','seated','gift-acts',...(id==='coats'?['guest-motion','guest-poses','portrait']:[])].map(n=>`public/meadow/${n}.js`)].map(f=>isFile(path.join(root,f))?digest(path.join(root,f)):'없음').join()).digest('hex').slice(0,16);
 // 시트를 묶을 때 쓴 원본의 지문. 기록이 없거나 칸 자리가 다르면 null이다.
 const packs=path.join(root,'output/12-17-검수/22-그루밍-엎드림/식빵/묶음기록.json');
 const packed=c=>{
@@ -120,7 +120,7 @@ async function cells(){
     }
   }
   const whole=(id,n,motion,f)=>all.push({key:`${id}-${n}`,id,n,motion,image:f,sha:isFile(f)?digest(f):null,density:null});
-  for(const id of Object.keys(names))for(const [n,motion] of [['scratch','스크래쳐'],['bowl','물'],['nut','땅콩']])
+  for(const id of Object.keys(names))for(const [n,motion] of [['scratch','스크래쳐'],['bowl','물'],['churu','츄르'],['nut','땅콩']])
     whole(id,n,motion+' 합성 원본',path.join(root,`public/meadow/${id}-${n}.webp`));
   const coats=path.join(root,'public/meadow/coats');
   for(const f of fs.readdirSync(coats).filter(f=>f.endsWith('.webp')))whole('coats',f.slice(0,-5),'새 아이 첫 모습',path.join(coats,f));

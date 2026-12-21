@@ -20,7 +20,6 @@ export const seatPoses = {
     ]
   },
   jam0: {
-    mouth: [85.5,90.5],   // between the lips, for a churu
     id: "jam",
     ear: [54,41,-1,24,78,0,22,47,1],
     chest: [86,96,128,135,182,189,233,52,1],
@@ -89,7 +88,6 @@ export const seatPoses = {
     ]
   },
   gon71: {
-    mouth: [147,94.5],   // between the lips, for a churu
     id: "gon",
     ear: [118,48,-1,86,140,4,33,56,0.96],
     chest: [145,110,139,149,192,197,241,55,0.9],
@@ -160,7 +158,6 @@ export const seatPoses = {
     ]
   },
   ses71: {
-    mouth: [477,348.5],   // between the lips, for a churu
     id: "ses",
     density: 3.5,
     ear: [371,182,-1,272,446,31,123,211,0.87],
@@ -216,7 +213,6 @@ export const seatPoses = {
     ]
   },
   ral0: {
-    mouth: [93.4,93.2],   // between the lips, for a churu
     id: "ral",
     ear: [62,50,-1,32,83,5,33,58,0.85],
     chest: [92,108,128,137,167,177,207,42,0.67],
