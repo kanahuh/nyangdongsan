@@ -69,17 +69,16 @@ export function drawScratch(c) {
   const a=c.act, image=c.art.scratch?.image;
   if(!image || a?.g.k!=='scratch' || c.transition?.length)return false;
   const [x,y,w,h]=paws[c.art.id];
-  const d=image.width/W;
+  const d=image.width/W, px=v=>Math.round(v*d);   // whole pixels keep the fur sharp at any sheet size
   let page=c.scratchPage;
   if(page?.image!==image){
     page?.texture.dispose();
     const canvas=document.createElement('canvas');
-    canvas.width=W*d;canvas.height=H*d;
+    canvas.width=px(W);canvas.height=px(H);
     page=c.scratchPage={image,pen:canvas.getContext('2d',{willReadFrequently:true}),texture:new THREE.CanvasTexture(canvas),paws:-1};
     // Filter the fur with its coverage. Cleared canvas pixels contain transparent black.
     page.texture.premultiplyAlpha=true;
-    page.pen.scale(d,d);
-    page.pen.drawImage(image,0,0,W*d,H*d,0,0,W,H);
+    page.pen.drawImage(image,0,0);
   }
   // Three strokes, a short pause, then four more.
   const t=Math.min(5,a.t), cycle=t<2.02 ? t/.68 : t<2.39 ? 3 : 3+(t-2.39)/.65;
@@ -87,8 +86,9 @@ export function drawScratch(c) {
   if(n!==page.paws){
     // The top two rows of Ssesse's patch hold a stray line from shoulder to nose.
     const skip=c.art.id==='ses'?2:0;
-    page.pen.clearRect(x,y+skip,w,h-skip);
-    page.pen.drawImage(image,n%2*(w+6)*d,(H+4+(n>>1)*(h+6)+skip)*d,w*d,(h-skip)*d,x,y+skip,w,h-skip);
+    const left=px(x), cut=px(skip), top=px(y)+cut, wide=px(x+w)-left, tall=px(y+h)-top;
+    page.pen.clearRect(left,top,wide,tall);
+    page.pen.drawImage(image,px(n%2*(w+6)),px(H+4+(n>>1)*(h+6))+cut,wide,tall,left,top,wide,tall);
     page.texture.needsUpdate=true;
     page.paws=n;
   }
@@ -180,6 +180,10 @@ const nutW = 680, nutH = 444, nutLine = 418;
 const nutHulls = new WeakMap();
 
 // d: 저장 배율. 네 칸 폭이 1728이면 1배, 새로 그린 시트는 더 크다. 아래 좌표는 모두 1배 기준이다.
+// Three drawings of the hug (53·54·56) from a 1536-wide original. The lower row holds
+// the paws and the kicking foot, which close over the peanut.
+const kickCell = {w:1020,h:750,x:230/3.5556,y:168/3.5556,scale:1/3.5556,col:[0,1,0,2]};
+
 function nutCanvas(c, d) {
   if (c.nutPage?.d !== d) {
     c.nutPage?.texture.dispose();
@@ -238,6 +242,11 @@ function nutIndex(t) {
   return 53+Math.floor((z-(z<1.95 ? .42 : 1.95))/.115)%4;
 }
 
+function drawKick(pen, image, n, x, y, row) {
+  const {w,h,scale,col}=kickCell;
+  pen.drawImage(image,col[n-53]*w,row*h,w,h,x+kickCell.x,y+kickCell.y,w*scale,h*scale);
+}
+
 export function drawNut(c, sheets) {
   const a=c.act, g=a?.g, {id,nut,daily}=c.art;
   if (g?.k!=='peanut' || c.transition?.length || !nut?.image || !nutCells[id]) return false;
@@ -246,7 +255,7 @@ export function drawNut(c, sheets) {
 
   const t=a.t, n=nutIndex(t), carrying=t>=3.81 && t<4.98, stepping=carrying || t>=2.28 && t<3.08;
   const walking=stepping && sheets[id+'-walk2']?.frames[120];
-  const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,walking ? Math.max(d,3.5) : d);
+  const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,walking || n<57 && c.art.kick ? Math.max(d,3.5) : d);
   const body=nutCells[id][n===61 ? 60 : n];
   const scale=.76*unit/food.width;
   const roll=(start,duration)=>1-(1-THREE.MathUtils.clamp((t-start)/duration,0,1))**2;
@@ -327,6 +336,8 @@ export function drawNut(c, sheets) {
     const bottom=nutLine+inset;
     top=Math.max(0,bottom-h-2);
     pen.drawImage(daily.image,sx,sy,w,h,Math.round(cx-w/2),bottom-h,w,h);
+  } else if (n<57 && c.art.kick) {
+    drawKick(pen,c.art.kick.image,n,x,y,0);
   } else {
     pen.drawImage(nut.image,body.col*432*d,body.row*264*d,432*d,264*d,x,y,432,264);
   }
@@ -335,7 +346,8 @@ export function drawNut(c, sheets) {
   pen.rotate(angle);
   pen.drawImage(food,-food.width*scale/2,-food.height*scale/2,food.width*scale,food.height*scale);
   pen.restore();
-  if (n<57) pen.drawImage(nut.image,(n-53)*432*d,792*d,432*d,264*d,x,y,432,264);
+  if (n<57 && c.art.kick) drawKick(pen,c.art.kick.image,n,x,y,1);
+  else if (n<57) pen.drawImage(nut.image,(n-53)*432*d,792*d,432*d,264*d,x,y,432,264);
   texture.needsUpdate=true;
   show(c,texture,nutW,nutH);
   c.mesh.material.uniforms.rect.value.set(side,top,nutW-2*side,nutH-top);

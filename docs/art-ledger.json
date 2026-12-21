@@ -1618,6 +1618,18 @@
   "base": "93c0efb7d2308303",
   "on": "2026-12-21"
  },
+ "ral-scratch": {
+  "state": "통과",
+  "by": "t72",
+  "proof": "output/12-17-검수/46-해상도만/랄-스크래쳐/비교-A.png",
+  "proofSha": "77de4e808820b5b4",
+  "playback": "0819f57ae5dd0e3e",
+  "measure": "output/12-17-검수/46-해상도만/랄-스크래쳐/실측.json",
+  "measureSha": "794aa08da501b577",
+  "sha": "1fb7e3b24074adac",
+  "base": "93c0efb7d2308303",
+  "on": "2026-12-22"
+ },
  "ral-walk#120": {
   "state": "다름",
   "why": "초원 재생 밀도 1배. 근접 최소 3.2배 미달. 머리크기-1221/이음새/걸음/회전.json 및 경계/실행/1-검사.json. 외형 전 항목 미확인",
@@ -2009,6 +2021,18 @@
   "sha": "916e0c2482caae91",
   "base": "6781939b1bf3e960",
   "on": "2026-12-21"
+ },
+ "ses-kick": {
+  "state": "통과",
+  "by": "t72",
+  "proof": "output/12-17-검수/40-쎄쎄-동작/땅콩-발차기/재생-세컷.png",
+  "proofSha": "dee82fb6518443d5",
+  "playback": "0819f57ae5dd0e3e",
+  "measure": "output/12-17-검수/40-쎄쎄-동작/땅콩-발차기/실측.json",
+  "measureSha": "7fc31ee8ec3106d2",
+  "sha": "cccaa77730d79af9",
+  "base": "6781939b1bf3e960",
+  "on": "2026-12-22"
  },
  "ses-loaf#0": {
   "state": "통과",

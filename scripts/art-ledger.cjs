@@ -4,7 +4,7 @@
 //   node scripts/art-ledger.cjs --fail gon 73,74 --why "든 앞팔에 검은 띠"
 //   node scripts/art-ledger.cjs --gate                             새로 넣거나 바꾼 그림이 해상도 미달이면 실패(1). 이미 있던 미달은 남은 장수만 알린다(12-21 가나 님)
 //   합성 원본과 새 아이는 --measure <실측.json>도 필요하다. [{id, n, headPx, refHead}], 귀 끝~턱의 저장 픽셀과 기준 높이.
-//   소품 동작의 합성 원본은 컷 번호 대신 scratch·bowl·churu·nut, 새 아이 첫 모습은 아이 자리에 coats, 컷 자리에 파일 이름을 쓴다.
+//   소품 동작의 합성 원본은 컷 번호 대신 scratch·bowl·churu·nut·kick, 새 아이 첫 모습은 아이 자리에 coats, 컷 자리에 파일 이름을 쓴다.
 // 저장 크기가 화면의 3.2배보다 작으면 통과로 적히지 않는다. 번호가 있는 컷은 부위별 치수(scripts/check-cat-parts.cjs)도 모두 맞아야 한다.
 // 통과는 여섯 가지를 모두 본 경우에만 적힌다. 그림, 표시 크기와 발선·색 보정, 기준 그림, 근거·치수 파일, 치수를 잰 그림, 재생 코드, 그 자세의 눈·귀·꼬리 좌표 중 하나라도 바뀌거나 없어지면 그 컷은 '미확인'으로 돌아간다.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -122,6 +122,8 @@ async function cells(){
   const whole=(id,n,motion,f)=>all.push({key:`${id}-${n}`,id,n,motion,image:f,sha:isFile(f)?digest(f):null,density:null});
   for(const id of Object.keys(names))for(const [n,motion] of [['scratch','스크래쳐'],['bowl','물'],['churu','츄르'],['nut','땅콩']])
     whole(id,n,motion+' 합성 원본',path.join(root,`public/meadow/${id}-${n}.webp`));
+  // 끌어안고 차는 큰 그림은 새로 그린 아이만 있다.
+  for(const id of Object.keys(names))if(fs.existsSync(path.join(root,`public/meadow/${id}-kick.webp`)))whole(id,'kick','땅콩 발차기 합성 원본',path.join(root,`public/meadow/${id}-kick.webp`));
   const coats=path.join(root,'public/meadow/coats');
   for(const f of fs.readdirSync(coats).filter(f=>f.endsWith('.webp')))whole('coats',f.slice(0,-5),'새 아이 첫 모습',path.join(coats,f));
   return all;

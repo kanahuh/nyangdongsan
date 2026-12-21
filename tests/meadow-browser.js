@@ -61,6 +61,10 @@ async function exercise(){
   const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
   const rows=dirs.map(v=>walkingView(...v,right));
   const outsideCurl=new Map();
+  // Hold time (ears and tail) and the drawing fixed. A fractional change in
+  // step used to rotate and translate the head even within the same drawing.
+  const poseInputs=c=>JSON.stringify(Object.values(c.mesh.material.uniforms)
+    .map(({value})=>value?.isTexture ? value.uuid : value));
   check(rows.join(',')==='112,104,108,100,40,116','6방향 선택');
   for(const c of cats){
     let left=0,rightWidth=0;
@@ -68,6 +72,14 @@ async function exercise(){
     for(const n of rows)for(let i=0;i<8;i++){
       c.transition=[];c.view=n;c.step=(i+.5)*.07467;
       drawCat(c,0);
+      if(c.art.id==='ses'){
+        drawCat(c,.3);
+        const pose=poseInputs(c);
+        c.step=(i+.8)*.07467;
+        drawCat(c,.3);
+        check(pose===poseInputs(c),'쎄쎄 걸음 사이 머리 흔들림 #'+c.frame);
+        check(c.mesh.material.uniforms.useWalkRig.value,'쎄쎄 귀·꼬리 움직임 #'+c.frame);
+      }
       drawn.add(c.frame);
       if(n===100)left+=c.mesh.scale.x;
       if(n===40)rightWidth+=c.mesh.scale.x;
@@ -98,6 +110,7 @@ async function exercise(){
       check(g.busy===c&&g.k===kind,'선물 주인');
       await waitUntil(()=>g.m.userData.ready && !c.art.pending,kind);
       const map=g.m.material.map,variant=g.e;
+      check(map.image.width >= 3.2 * 155.4578516885812 * Math.abs(g.m.scale.x),'선물 저장 폭 3.2배 '+kind);
       if(kind==='bowl')check(variant===cycle,'컵 무늬 둘 다 시험');
       const saved=JSON.parse(localStorage.getItem(GKEY)).at(-1);
       check(saved.owner===c.owner&&saved.e===variant&&saved.k===kind,'저장된 선물 주인과 모양');

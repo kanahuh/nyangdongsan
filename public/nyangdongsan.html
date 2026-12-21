@@ -903,7 +903,7 @@ function makeGift(k,x,z,ry,e,owner=null){
   const variants=k==='toy'?1:gifts[k].length-2;
   if(!Number.isInteger(e)||e<0)e=Math.floor(RND()*variants);
   e%=variants;
-  const m=giftArt(k,e);m.material.depthTest=m.material.depthWrite=false;
+  const m=giftArt(k,e);m.userData.flip=mirrored(k,x);m.material.depthTest=m.material.depthWrite=false;
   scene.add(m);
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.6}));
   sh.rotation.x=-Math.PI/2;
@@ -926,11 +926,13 @@ try{
 }catch{}
 // All interactive drawings face screen right. Approach the same side of
 // the prop regardless of the direction the cat had been walking.
+// The opening of the house faces the middle of the meadow: mirrored on the left half.
+const mirrored=(k,x)=>k==='house'&&x<CUSH[0].x;
 function standingPoint(g){
   // 물 마시기는 컵에 맞춰 따로 그린다. 전후 보행에서는 앞발과 컵 사이를 비운다.
   const offset={bowl:1.04,house:.68,mouse:2.1,toy:2.1,peanut:1.02,scratch:0,churu:.65}[g.k];
-  const front=g.k==='house'?.42:0;
-  return [g.x-right.x*offset-right.z*front,g.z-right.z*offset+right.x*front];
+  const front=g.k==='house'?.42:0,side=mirrored(g.k,g.x)?-offset:offset;
+  return [g.x-right.x*side-right.z*front,g.z-right.z*side+right.x*front];
 }
 /* 선물 자리: 구름 방석 둘레에서 무작위로 고르되, 화면 안에 다 보이고 방석과 겹치지 않는 곳 */
 function giftSpot(k,c,self){
@@ -1123,7 +1125,7 @@ function updateGifts(dt){const t=uTime.value;
       const tilt=Math.sin(t*34)*g.shake*.08;
       // 쥐돌이 바닥의 불투명 구간은 256px 중 [143,180). 왼쪽 끝도 중심 오른편에 있다.
       const edge=g.k==='mouse'||g.k==='toy'?(tilt>0?-15:52)/256:.3;
-      g.m.translateY(inset+Math.abs(Math.sin(tilt))*g.m.scale.x*edge);g.m.rotateZ(tilt);g.m.translateY(-inset);
+      g.m.translateY(inset+Math.abs(Math.sin(tilt)*g.m.scale.x)*edge);g.m.rotateZ(tilt);g.m.translateY(-inset);
     }
     g.sh.position.y=.015;under(g.sh,x,z,g.sh.scale.y*.8);
   }
