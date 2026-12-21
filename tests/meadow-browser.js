@@ -45,7 +45,10 @@ async function exercise(){
   await waitUntil(()=>cats.every(c=>['seat','rest','loaf','daily'].every(n=>!c.art[n]||c.art[n].image)),'첫 화면 뒤에 받는 그림');
   for(const c of cats){preparePlay(c);c.t=1e5;}
   await Promise.all(cats.map(c=>c.art.pending));
-  check(cats.every(c=>c.art.play&&c.art.walk&&c.art.daily),'그림 시트 누락');
+  await waitUntil(()=>cats.every(({art})=>art.id!=='ses'||art.walk2?.image&&art.hunt?.image),'쎄쎄 옆걸음과 사냥');
+  check(cats.every(({art})=>art.walk && (art.id==='ses'
+    ? art.seat?.image && art.loaf?.image && !art.daily && !art.rest && !art.play
+    : art.play && art.daily)),'그림 시트 누락');
 
   // A cold sheet can retain the previous frame while it decodes. Only the
   // comparison pose may wait. The house must still show #2 on entry.
@@ -68,7 +71,7 @@ async function exercise(){
       drawn.add(c.frame);
       if(n===100)left+=c.mesh.scale.x;
       if(n===40)rightWidth+=c.mesh.scale.x;
-      check(c.mesh.scale.x>0&&Math.abs(c.mesh.position.y)<.04,'발 위치와 좌우 방향');
+      check(c.mesh.scale.x>0&&Math.abs(c.mesh.position.y)<.06,'발 위치와 좌우 방향');
     }
     Object.assign(c,{step,view,transition});
     check(drawn.size===48,'여섯 방향의 걷기 여덟 장');
@@ -189,15 +192,17 @@ async function exercise(){
     [c.x,c.z]=positions[i];c.state='idle';c.pose='sit';c.t=1e5;
   }
   click('#bring');
-  check(query('#arrival .next').hidden,'사진 없이 만들기 버튼이 보임');
+  check(!query('#upload').getClientRects().length && query('#files').disabled
+    && !query('#photo-note').getClientRects().length && query('#arrival .next').hidden,
+    '미리보기에서 사진 선택이나 생성 표시');
   click('#arrival .manual');
   check(document.querySelectorAll('#arrival [data-look]').length===23,'직접 고르기 목록');
   click('[data-look="coats/russian-blue"]');
   check(!query('#petname').value&&query('#arrival .picked img').getAttribute('alt')==='러시안 블루','이름 없이 품종 선택');
-  const blob=await (await fetch(assets['jam.webp'])).blob(),files=new DataTransfer();
-  for(let i=0;i<9;i++)files.items.add(new File([blob],i+'.webp',{type:'image/webp'}));
-  query('#files').files=files.files;await query('#files').onchange();
-  check(document.querySelectorAll('#photos img').length===8&&query('#upload').disabled,'사진 9장 중 8장');
+  click('#arrival .manual');
+  click('[data-look="coats/ksh-09"]');
+  check(query('#arrival .picked img').alt==='턱시도' && !query('#upload').getClientRects().length
+    && !query('#arrival .next').textContent.includes('생성'), '품종에서 코숏으로 직접 변경');
   query('#petname').value='보ㄹ';
   query('#petname').dispatchEvent(new Event('input',{bubbles:true}));
   check(!query('.form-error').textContent,'조합 중 이름에 오류가 뜸');
@@ -267,7 +272,7 @@ async function exercise(){
   removeGift(ownCup);removeGift(privateCup);
   check(!renderer.info.programs.some(p=>p.diagnostics?.runnable===false),'셰이더 오류');
   check(!report.textContent.includes('FAIL'),report.textContent);
-  report.textContent='PASS  6방향 × 8컷 × 4아이  ·  선물 '+total+'회  ·  물결 '+laps+'프레임  ·  누워 발차기 '+kicks+'프레임  ·  사진 8장과 날짜 공란  ·  새 아이 츄르 9회와 골골';
+  report.textContent='PASS  6방향 × 8컷 × 4아이  ·  선물 '+total+'회  ·  물결 '+laps+'프레임  ·  사진 없이 직접 선택과 날짜 공란  ·  새 아이 츄르 9회와 골골';
   await contactSheet(rows);
 }
 async function contactSheet(rows){

@@ -1,9 +1,11 @@
 #arrival {
+  --pad-top:20px;
   width:min(450px,94vw);
   max-height:90dvh;
   overflow:auto;
   overscroll-behavior:contain;
-  padding:20px 24px max(22px,env(safe-area-inset-bottom));
+  padding:var(--pad-top) 24px max(22px,env(safe-area-inset-bottom));
+  scroll-padding-top:calc(var(--pad-top) + 54px);
   border:0;
   border-radius:30px;
   background:var(--paper);
@@ -15,9 +17,10 @@
   overflow-wrap:anywhere;
 }
 #arrival::backdrop {background:#26353960;backdrop-filter:blur(3px)}
-#arrival .arrival-heading {display:grid;grid-template-columns:40px 1fr 40px;align-items:center;margin-bottom:15px}
+#arrival .arrival-heading {position:sticky;top:calc(-1 * var(--pad-top));z-index:2;background:var(--paper);display:grid;grid-template-columns:40px 1fr 40px;align-items:center;padding:var(--pad-top) 0 12px;margin-top:calc(-1 * var(--pad-top))}
 #arrival h2 {grid-column:2;margin:0;font:700 clamp(21px,5.8vw,27px)/1.2 var(--hand);letter-spacing:-.04em;outline:none}
 #arrival .arrival-heading button {height:40px;border-radius:50%;background:#f3eedf;font:26px/1 sans-serif}
+#arrival .back svg {width:22px;vertical-align:middle;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
 #arrival p {margin:10px 0 0;color:#705d49;line-height:1.55}
 #arrival .hint {margin-top:7px;font-size:13px}
 #arrival [role=alert] {font-size:14px;color:#963622}
@@ -25,9 +28,16 @@
 #arrival .next {width:100%;margin-top:17px;padding:13px 8px;min-height:48px;background:var(--sun);border-radius:32px;font-size:17px;font-weight:700}
 #arrival button:disabled {cursor:default}
 #arrival .next:disabled {background:#efe6d2;color:#7b6750}
-#arrival #upload {display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:64px;border:2px dashed #d5bf98;border-radius:16px;background:#f9f2df;font-weight:700;font-size:16px}
-#arrival #upload svg {width:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#arrival #upload:disabled {opacity:1;min-height:46px;color:var(--leaf)}
+#arrival .appearance-options {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+#arrival .appearance-options button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:700;line-height:1.35;font-size:15px;min-height:88px;padding:10px 4px;border-radius:16px;border:1px solid #dec9a4;background:#faf1de}
+#arrival .appearance-options svg {width:28px;height:28px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6}
+#arrival .appearance-options .manual {color:#385931;border-color:#bfceaf;background:#edf3e6}
+#arrival .appearance-options button[hidden] {display:none}
+#arrival .appearance-options small {font-size:12px;font-weight:400;line-height:1.3;margin-top:-4px;color:inherit}
+#arrival .appearance-options:not([data-mode=empty]) button {min-height:44px;padding:8px 3px;font-size:14px;background:transparent;border-radius:12px}
+#arrival .appearance-options:not([data-mode=empty]) :is(svg,small) {display:none}
+#arrival .appearance-options button:disabled {opacity:1;background:#f7f3ea;color:#786650}
+#arrival #photo-note {line-height:1.5;text-wrap:pretty}
 #arrival #photos:not(:empty) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
 #arrival #photos button {position:relative;overflow:hidden;aspect-ratio:1;border-radius:13px}
 #arrival #photos img {width:100%;height:100%;display:block;object-fit:cover}
@@ -37,11 +47,14 @@
 #arrival .looks {margin-top:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 #arrival .looks button {display:grid;gap:5px;justify-items:center;background:#f6f1e5;border-radius:15px;padding:8px 2px 9px;font-size:13px;line-height:1.25;font-weight:700;align-content:start}
 #arrival .looks img {width:95%;height:104px;object-fit:contain}
-#arrival .looks [aria-pressed=true] {box-shadow:inset 0 0 0 2px #dd8b31;background:#fff1cd}
+#arrival .looks [aria-pressed=true] {position:relative;box-shadow:inset 0 0 0 2px var(--leaf);background:#edf3e6}
+#arrival .looks [aria-pressed=true]::after {content:"";position:absolute;right:7px;top:6px;width:5px;height:10px;border:solid var(--leaf);border-width:0 2px 2px 0;transform:rotate(45deg)}
 #arrival form {text-align:left}
 #arrival label,#arrival .label {display:block;margin:15px 0 6px;color:var(--ink);font-weight:700}
 #arrival .label {margin-top:0}
 #arrival small {margin-left:3px;color:#7b6750;font-size:13px;font-weight:400}
+#arrival .required {color:var(--leaf);font-weight:700}
+#arrival input[aria-invalid=true] {border-color:#a44125;outline-color:#a44125}
 #arrival .pair {display:grid;grid-template-columns:1.7fr 1fr;gap:10px}
 #arrival .who {margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px}
 #arrival .who b {color:var(--ink);font-size:17px}
@@ -52,8 +65,7 @@
   #arrival .looks button:hover,#arrival .arrival-heading button:hover,#arrival #upload:enabled:hover {background:#e4efd4}
 }
 @media (max-width:420px),(max-height:650px) {
-  #arrival {padding:15px 16px 17px;font-size:14px}
-  #arrival .arrival-heading {margin-bottom:10px}
+  #arrival {--pad-top:15px;padding:var(--pad-top) 16px max(17px,env(safe-area-inset-bottom));font-size:14px}
   #arrival .looks img {height:88px}
   #arrival .next {margin-top:13px;font-size:16px}
   }
@@ -64,16 +76,12 @@
 #arrival .day .calendar {position:absolute;right:0;bottom:0;width:46px;height:46px;opacity:0;pointer-events:none}
 #arrival h3 {margin:12px 0 0;text-align:left;font-size:16px}
 #arrival .looks {margin-top:8px}
-#arrival .arrive {position:sticky;bottom:calc(-1*max(22px,env(safe-area-inset-bottom)));margin:0 -4px;padding:1px 4px 10px;background:var(--paper)}
+#arrival .arrive {padding-top:6px}
 #arrival .arrive .next {margin-top:8px}
 #arrival .who {margin-top:10px}
 
-#arrival .appearance-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#arrival .manual {background:#e6eedc;border:1px solid #c6d6b9;color:#3e5b35;min-height:64px;border-radius:16px;font-size:15px;font-weight:700;padding:8px;line-height:1.4}
-#arrival .appearance-options #upload {font-size:15px;padding:6px;gap:5px}
-#arrival .appearance-options #upload svg {flex:none;width:20px}
-#arrival .picked:not(:empty) {display:flex;gap:13px;align-items:center;justify-content:center;border-radius:16px;background:#f6f1e5;padding:8px;margin-bottom:8px}
-#arrival .picked img {height:88px}
+#arrival .picked:not(:empty) {display:flex;gap:13px;align-items:center;justify-content:center;border-radius:16px;background:#f6f1e5;padding:8px;margin-bottom:8px;font-size:16px}
+#arrival .picked img {height:80px}
 #arrival .looks.breeds {grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:8px}
 #arrival .looks button {min-width:0;word-break:keep-all}
 #arrival .looks img {min-width:0}
@@ -81,23 +89,48 @@
 @media(max-width:350px){#arrival .looks {grid-template-columns:repeat(3,minmax(0,1fr))}}
 #arrival [hidden] {display:none}
 #arrival .progress {font-weight:700;color:var(--leaf)}
-#arrival .public-card {margin:10px 0 14px;padding:12px 8px;background:#f7f1e3;border-radius:22px}
+#arrival .public-card {margin:9px 0 10px;padding:12px 8px;background:#f7f1e3;border-radius:22px}
 #arrival .portraits {display:flex;justify-content:center;align-items:end;gap:16px}
 #arrival .large {height:clamp(140px,26dvh,224px)}
 #arrival .portraits div {width:88px;display:grid;justify-content:center;align-content:end;aspect-ratio:1;border-radius:50%;background:linear-gradient(#e3f4fb,#fcf8e6 64%,#d6e9a6 65%,#bbda82);padding-bottom:12px}
 #arrival .small {height:64px}
 #arrival .who {display:grid;gap:4px;color:#705d49;font-size:13px}
 #arrival .who span:empty {display:none}
-#arrival .custom summary {cursor:pointer;color:var(--leaf);padding:12px;font-weight:bold}
-#arrival .details {display:flex;justify-content:center;gap:12px;padding:0 0 5px}
-#arrival .details label {font-size:14px;flex:1;min-width:0}
+#arrival .custom summary {cursor:pointer;color:var(--leaf);padding:12px;font-weight:bold;background:#edf3e6;border-radius:14px}
+#arrival .custom[open] {padding-bottom:10px}
+#arrival .details {display:flex;justify-content:center;gap:10px;padding:0 0 12px;text-align:left}
+#arrival .details label {font-size:14px;flex:1;min-width:0;margin:0}
 #arrival select {margin-top:6px;display:block;width:100%;background:white;color:inherit;border:1px solid #beac8d;border-radius:12px;min-height:42px;font:inherit;text-align:center}
-#arrival .arrive {bottom:0;padding:5px 4px 4px}
 #arrival .save-error {margin:4px 0}
 #arrival .who[hidden], #arrival .manual[hidden], #arrival .details[hidden] {display:none}
 #meadow-note {position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:18px;max-width:90vw;width:max-content;word-break:keep-all;padding:12px 18px;background:var(--paper);color:var(--ink);font-size:15px;box-shadow:0 3px 14px #42372929;text-align:center;pointer-events:none;z-index:9}
 #meadow-note:empty {display:none}
-@media(max-height:510px){#arrival .arrive {position:static}}
+@media(max-width:360px) {
+  #arrival h2 {font-size:18px}
+  #arrival .arrival-heading:has(.back[hidden]) {grid-template-columns:10px 1fr 40px}
+  #arrival #photo-note br {display:none}
+  #arrival #photo-note {font-size:13px}
+  #arrival .appearance-options {gap:7px}
+  #arrival .appearance-options button,#arrival .appearance-options:not([data-mode=empty]) button {font-size:13px;letter-spacing:-.04em}
+  #arrival .portraits {gap:8px}
+  #arrival .large {max-width:55%;object-fit:contain}
+  #arrival .details {gap:6px}
+}
+@media(max-height:650px) {
+  #arrival .appearance-options button {min-height:68px;gap:4px}
+  #arrival .picked img {height:58px}
+  #arrival .arrival-heading {padding-bottom:7px}
+  #arrival .public-card {margin-bottom:8px;padding:8px}
+  #arrival .progress {margin-top:0}
+  #arrival .large {height:108px}
+  #arrival .details label {display:flex;flex-direction:column;font-size:13px}
+  #arrival .details {padding-bottom:8px}
+  #arrival .details select {min-height:38px;margin-top:2px}
+  #arrival .custom summary {padding:9px}
+  #arrival .who {margin-top:6px;gap:0}
+  #arrival .arrive {padding-top:0}
+  #arrival .hint {margin-top:5px}
+}
 
 #arrival #photos img {object-fit:contain;background:#f1ebde}
 #arrival .who span {text-wrap:balance}

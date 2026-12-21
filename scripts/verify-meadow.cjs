@@ -2,6 +2,8 @@
 // node scripts/verify-meadow.cjs /tmp/meadow-check.html
 const fs=require('node:fs'), path=require('node:path'), {execFileSync}=require('node:child_process')
 const out=path.resolve(process.argv[2])
+// 새로 넣거나 바꾼 그림이 해상도 기준에 못 미치면 여기서 멈춘다.
+execFileSync(process.execPath,['scripts/art-ledger.cjs','--gate'],{stdio:'inherit'})
 execFileSync(process.execPath,['scripts/preview.cjs',out])
 const test=fs.readFileSync('tests/meadow-browser.js','utf8')
 const source=fs.readFileSync(out,'utf8')

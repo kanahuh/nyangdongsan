@@ -167,6 +167,11 @@ export function createGuestMotion(look,canvas){
         u.pixels.value.set(w,h);
         mesh.scale.set(w*scale,h*scale,1);
         mesh.position.set(0,(base-h)*scale,0);
+        const [root,end,row,shift,deg,edge,feather,stop,line]=pose.tail;
+        u.swishRoot.value.set(root,end,row,shift);
+        u.swishEdge.value.set(edge,feather,stop,deg*Math.PI/180);
+        u.swishX.value.fromArray(line.map(p=>p[0]));
+        u.swishY.value.fromArray(line.map(p=>p[1]));
         move=neck(mesh,w,h,pose);
         start=time;
         c.frame=0;
@@ -208,13 +213,16 @@ export function createGuestMotion(look,canvas){
         tongue.material.uniforms.curl.value=rise(cycle,.17,.37);
       }
 
-      // Share the residents' breathing, ear and tail tracks. GPU breathing
-      // keeps idle cats from re-uploading an entire page every display frame.
+      // Share the residents' breathing, ear and tail tracks. Breath and tail move
+      // in the shader: redrawing every guest's tail here took a third of a phone's
+      // time with thirty cats. Only an ear or a blink still uploads the page.
       const [cx,a,b,d,e,f,g,spread]=pose.chest;
       u.breath.value.set(idle.breath,1,cx,spread);
       u.chest.value.set(a,b,d,e);
       u.belly.value.set(f,g);
       idle.breath=0;
+      u.swish.value=idle.tail*1.9;   // the reach tail() gives in seated.js
+      idle.tail=0;
       idle.blink=Math.max(idle.blink*weight,c.petLid||0,beat(meal,1.45,1.72,2.06,2.45),beat(meal,3.94,4.26,4.92,5.42));
       if(time-lastUpdate>=1/30-1e-6||lastUpdate<0){
         if(rig.draw(idle)){

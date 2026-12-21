@@ -644,14 +644,33 @@ function freeSpot(x,z,c){
 /* 다른 아이와 겹쳐 있어 쉬기 어려운 자리인지 */
 const crowded=c=>{const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
   return !inView(c.x,c.z,.7)||blocksPlay(c.x,c.z,c)>.15||sleeping.some(b=>cover(me,b)>.12)||resting.some(b=>cover(me,b)>.22)||cats.some(o=>o!==c&&o.onCush==null&&o.state==='idle'&&buries(c.x,c.z,o.x,o.z)>.18)||bedBlocks(c.x,c.z,.3)||hidden(c.x,c.z,c.lastTray)>.12};
+/* 한 바퀴를 돌아도 빈자리가 없으면, 아무도 가리지 않는 한 빈 방석 옆이라도 앉아 쉰다 */
+const willDo=c=>{const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
+  return c.laps>0&&inView(c.x,c.z,.7)&&blocksPlay(c.x,c.z,c)<.15&&!sleeping.some(b=>cover(me,b)>.12)&&!resting.some(b=>cover(me,b)>.22)&&!bedBlocks(c.x,c.z,.5)};
 function findSpot(c,tries=60){
   for(let i=0;i<tries;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(freeSpot(x,z,c))return [x,z]}
   return null;
 }
+/* 쉬는 아이 앞을 지나도 되는 정도. 좁은 화면에서 이것마저 막으면 서로 길을 막고 모두 멈춘다. 자는 아이(6)는 언제나 피한다 */
+const passing=portraitLayout?4:2;
+/* 앉을 자리가 코앞이거나 없어도 멀리 한 바퀴 돌고 와서 앉는다. 좁은 화면에서 반걸음 걷고 주저앉지 않게 한다 */
+function stroll(c,end,hurry){
+  const near=others(c),beds={sleeping:near.sleeping,resting:[]},[ex,ez]=end,most=hurry?99:passing;let best=null;
+  for(let i=0;i<48;i++){
+    const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
+    const out=Math.hypot(x-c.x,z-c.z);
+    if(out<1.6||!inView(x,z,.7)||best&&out<=best.out)continue;
+    const cost=pathCost(c.x,c.z,x,z,near)+pathCost(x,z,ex,ez,near);
+    if(cost<most&&(cost<2||pathCost(c.x,c.z,x,z,beds)+pathCost(x,z,ex,ez,beds)<2))best={cost,via:[x,z],out};
+  }
+  return best;
+}
 /* 아이가 많아 빈자리가 없을 때: 화면 안에서 남을 가장 적게 가리는 곳 */
 function leastCrowded(c){
-  const {sleeping,resting}=others(c);let best=Infinity,spot=[0,1];
+  // 걷는 아이는 지금 자리가 아니라 가서 앉을 자리로 본다. 둘이 같은 곳으로 모이지 않게 한다.
+  const {sleeping}=others(c),resting=cats.filter(o=>o!==c&&o.onCush==null&&o.cush==null).map(o=>o.state==='walk'?seen(o.tx,o.tz,...BODY):seen(o.x,o.z,...BODY));
+  let best=Infinity,spot=[0,1];
   for(let i=0;i<400;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(!inView(x,z))continue;
     const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6;
@@ -696,8 +715,10 @@ function sortDrawings(){
 function setPose(c,p){c.pose=p}
 // Brief intermediate postures run before the next action clock. Foot
 // contact stays at the same world point throughout a change of pose.
+/* 엎드리고 일어날 때 거치는 자세. 잼잼과 쎄쎄는 새로 그린 서기를 쓴다 */
+const risePose=c=>c.art.walk&&{jam:105,ses:109}[c.art.id]||39;
 function transition(c,previous,pose){
-  if(c.transition?.length||!c.art.daily)return;
+  if(c.transition?.length||!(c.art.daily||c.art.id==='ses'&&c.art.walk))return;
   const fromWalk=previous==='walk'||previous==='hop';
   if(previous==='act'&&c.lastTray){c.view=108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
   if(c.state==='act'&&['churu','scratch','bowl','peanut','mouse','toy'].includes(c.act?.g.k)&&fromWalk&&c.art.walk){
@@ -718,7 +739,7 @@ function transition(c,previous,pose){
     if(pose==='curl')cuts.push([1,.25]);
     if(pose==='curl'||pose==='loaf'){
       // Jam's tucked paws face left. Rise on that side before turning.
-      cuts.push([c.art.id==='jam'&&c.art.walk?105:39,.16]);
+      cuts.push([risePose(c),.16]);
     }
     if(!fromWalk){
       if(c.art.walk){
@@ -739,7 +760,7 @@ function transition(c,previous,pose){
       if(c.view===40)cuts.push([109,.12]);
     }
     if(c.state==='hunt'||['mouse','toy','bowl','peanut'].includes(c.act?.g.k))cuts.push([39,.15]);
-    else if(low)cuts.push([c.art.id==='jam'&&c.art.walk?105:39,.15]);
+    else if(low)cuts.push([risePose(c),.15]);
     else if(c.art.walk&&cuts.at(-1)?.[0]!==113)cuts.push([113,.13]);
   }
   if(c.pose==='curl'&&pose!=='curl')cuts.push([1,.28]);
@@ -761,18 +782,18 @@ function startHop(c,tx,tz,then){const sd=tmpV.set(tx-c.x,0,tz-c.z).dot(right);if
 /* 시간대별 행동 확률 (04-prd 5-3). 고양이마다 따로 주사위를 굴리고, 성격(mood)도 달라서 다 같이 똑같이 움직이지 않음.
    가끔(15%)은 시간대와 상관없이 엉뚱한 행동 */
 const PROF={
-  deep:{walk:.15,hunt:0,cush:.6,gift:.05,poses:['curl','curl','loaf','loaf','sit'],rest:2.2,groom:.2},   /* 밤 11시~새벽 5시: 대부분 잠 */
-  dawn:{walk:.45,hunt:.1,cush:.3,gift:.2,poses:['sit','sit','loaf','curl'],rest:1.2,groom:.9},             /* 새벽 5~7시: 깨서 그루밍 */
-  morning:{walk:.8,hunt:.4,cush:.3,gift:.3,poses:['sit','loaf','sit','curl'],rest:.9,groom:.5},           /* 오전: 산책·사냥 놀이 */
-  noon:{walk:.4,hunt:.1,cush:.35,gift:.2,poses:['curl','loaf','curl','loaf','sit'],rest:1.8,groom:.4},     /* 낮 12~3시: 늘어지게 낮잠 */
-  afternoon:{walk:.7,hunt:.25,cush:.3,gift:.6,poses:['sit','loaf','curl','sit'],rest:1,groom:.6},         /* 오후: 선물 구경 */
-  evening:{walk:.5,hunt:.1,cush:.3,gift:.3,poses:['sit','sit','sit','loaf'],rest:1.3,groom:.5},           /* 저녁 6~8시: 앉아 있기 */
-  night:{walk:.65,hunt:0,cush:.75,gift:.25,poses:['loaf','curl','sit'],rest:1.4,groom:.4}};               /* 밤 8~11시: 하나씩 쉴 자리를 찾음 */
+  deep:{walk:.5,hunt:0,cush:.3,gift:.05,poses:['curl','curl','loaf','loaf','sit'],rest:1.0,groom:.2},   /* 밤 11시~새벽 5시: 자다 깨서 거닌다 */
+  dawn:{walk:.6,hunt:.1,cush:.2,gift:.2,poses:['sit','sit','loaf','curl'],rest:1.0,groom:.9},             /* 새벽 5~7시: 깨서 그루밍 */
+  morning:{walk:.75,hunt:.4,cush:.2,gift:.3,poses:['sit','loaf','sit','curl'],rest:.8,groom:.5},           /* 오전: 산책·사냥 놀이 */
+  noon:{walk:.55,hunt:.1,cush:.25,gift:.2,poses:['curl','loaf','curl','loaf','sit'],rest:1.1,groom:.4},     /* 낮 12~3시: 늘어지게 낮잠 */
+  afternoon:{walk:.7,hunt:.25,cush:.2,gift:.6,poses:['sit','loaf','curl','sit'],rest:.8,groom:.6},         /* 오후: 선물 구경 */
+  evening:{walk:.62,hunt:.1,cush:.2,gift:.3,poses:['sit','sit','sit','loaf'],rest:.9,groom:.5},           /* 저녁 6~8시: 앉아 있기 */
+  night:{walk:.6,hunt:0,cush:.3,gift:.25,poses:['loaf','curl','sit'],rest:.9,groom:.4}};               /* 밤 8~11시: 하나씩 쉴 자리를 찾음 */
 const periodOf=h=>h<5?'deep':h<7?'dawn':h<12?'morning':h<15?'noon':h<18?'afternoon':h<20?'evening':h<23?'night':'deep';
 const RND=Math.random;
 function prof(){const keys=Object.keys(PROF);return RND()<.15?PROF[keys[(RND()*keys.length)|0]]:PROF[periodOf(TOD.h)]}
 /* 자고 일어나면 앞발을 길게 뻗어 기지개를 켠다. 새벽에는 거의 매번 */
-const sleepy=c=>c.art.daily&&RND()<(periodOf(TOD.h)==='dawn'?.95:.65);
+const sleepy=c=>(c.art.daily||c.art.id==='ses'&&c.art.loaf)&&RND()<(periodOf(TOD.h)==='dawn'?.95:.65);
 /* 길게 뻗은 몸이 방석·선물·다른 아이에 가려지거나 남을 가리지 않는 자리인지. 처음 시점과 지금 시점에서 모두 본다 */
 function roomToStretch(c,x,z){
   if(!inView(x,z,1.2))return false;
@@ -820,9 +841,9 @@ function pick(c,first){
   if(!first&&c.state==='idle'&&(c.pose==='curl'||c.pose==='loaf')&&sleepy(c)&&wakeStretch(c))return;
   const yawn=c.yawn;c.yawn=null;
   if(yawn&&Math.hypot(c.x-yawn[0],c.z-yawn[1])<.4&&wakeStretch(c))return;
-  const full=!first&&crowded(c);   /* 겹친 자리에서는 쉬지 않고 비켜 간다 */
+  const full=!first&&crowded(c)&&!willDo(c);   /* 겹친 자리에서는 쉬지 않고 비켜 간다 */
   /* 가끔 가까운 나비를 보고 사냥: 낮게 웅크려 엉덩이 씰룩씰룩 → 폴짝 */
-  if(!first&&!full&&BFLY.length&&TOD.day>.35&&RND()<P.hunt){
+  if(!first&&!full&&BFLY.length&&TOD.day>.35&&(c.art.id!=='ses'&&!c.art.hunt||c.art.hunt?.image)&&RND()<P.hunt){
     let best=null,bd=1e9;for(const b of BFLY){const d=Math.hypot(b.x-c.x,b.z-c.z);if((b.x-c.x)*right.x+(b.z-c.z)*right.z>1.5&&d>2.2&&d<7&&b.flee<.2&&d<bd){bd=d;best=b}}
     if(best){const ux=(best.x-c.x)/bd,uz=(best.z-c.z)/bd,L=Math.min(1.9,bd-.6),lx=c.x+ux*L,lz=c.z+uz*L;
       if(freeSpot(lx,lz,c)&&!pathCost(c.x,c.z,lx,lz,others(c))&&clearLeap(c,lx,lz)){
@@ -833,7 +854,8 @@ function pick(c,first){
     const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&g.k!=='peanut');   /* 땅콩: 그림을 다시 그리는 동안 놓인 것도 쓰지 않는다 */
     if(own.length&&goGift(c,own[Math.floor(RND()*own.length)]))return;
   }
-  if(full||!first&&RND()<Math.min(.95,P.walk*c.mood)){
+  const roam=full||!first&&RND()<Math.min(.95,P.walk*c.mood);
+  if(roam){
     const {resting}=others(c);
     /* 이미 걷고 있는 아이가 앞을 지나갈 방석은 고르지 않는다 */
     const passes=(o,box)=>{const at=[[o.x,o.z],...(o.via?[o.via]:[]),[o.tx,o.tz]];
@@ -841,7 +863,7 @@ function pick(c,first){
         for(let j=0;j<=n;j++)if(cover(seen(px+(x-px)*j/n,pz+(z-pz)*j/n,...WALK),box)>.12)return true;return false})};
     const beds=CUSH.filter(k=>!k.off&&!k.slots[0]&&!resting.some(b=>cover(b,sleepBox(k))>.12)&&
       !cats.some(o=>o!==c&&o.state==='walk'&&passes(o,sleepBox(k))));
-    if(beds.length&&RND()<P.cush){
+    if(beds.length&&RND()<(full?Math.max(.6,P.cush):P.cush)){
       const start=Math.floor(RND()*beds.length);
       for(let n=0;n<beds.length;n++){
         const k=beds[(start+n)%beds.length];
@@ -858,7 +880,7 @@ function pick(c,first){
     }
     for(let t=0;t<6;t++){const to=findSpot(c,200);if(!to)break;
       const path=route(c.x,c.z,...to,c);
-      if(path.cost<2){walkTo(c,...to,path);return}}}
+      if(path.cost<passing){walkTo(c,...to,!path.via&&Math.hypot(to[0]-c.x,to[1]-c.z)<2.4&&stroll(c,to)||path);return}}}
   if(full){
     /* 비켜 갈 때도 자는 아이 앞을 지나지 않는 길을 고른다. 없으면 잠깐 기다렸다 다시 찾는다. 지금 가리고 있거나 화면 가장자리면 바로 비킨다 */
     const me=seen(c.x,c.z,...BODY),now=!inView(c.x,c.z,.7)||blocksPlay(c.x,c.z,c)>.15||others(c).sleeping.some(b=>cover(me,b)>.12);let best=null;
@@ -867,10 +889,12 @@ function pick(c,first){
       const path=route(c.x,c.z,...to,c);if(!best||path.cost<best.path.cost)best={to,path}}
     if(best&&(now||best.path.cost<6)){walkTo(c,...best.to,best.path);return}
   }
+  /* 앉을 자리가 없으면 서서 기다리지 않고 한 바퀴 돌아 가장 덜 겹치는 곳으로 간다. 이미 남을 가리고 있으면 쉬는 아이 앞을 지나서라도 나온다 */
+  if(roam){const end=full?leastCrowded(c):[c.x,c.z],loop=stroll(c,end,full);if(loop){c.laps=full?(c.laps||0)+1:0;walkTo(c,...end,loop);return}}
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
-  c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
+  c.laps=0;c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
   /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리). 핥기부터 한 바퀴 2.1초, 도중에 시작하지 않는다 */
-  c.groomT=0;if(c.pose==='sit'&&RND()<P.groom){c.groomT=2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
+  c.groomT=0;if(!full&&c.pose==='sit'&&RND()<P.groom){c.groomT=2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 // Each frame sheet has a separate texture transform for its cat.
 // 놓인 자리만 이 기기에 남긴다. 무엇을 누구에게 언제 줬는지는 서버가 기준이다.
 const GKEY='nyang-gifts-v2',GMAX=16;
@@ -1032,14 +1056,14 @@ function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
     if(a.t<6)c.sayTxt='냠냠 할짝';else{if(!a.ate){a.ate=1;removeGift(g);c.transition=[[c.art.id==='jam'?80:1,.3]];setPose(c,'sit');c.sayTxt=null;a.purr=1}}}
   else if((g.k==='toy'||g.k==='mouse')){   /* 웅크려 씰룩씰룩 → 폴짝! → 쥐돌이는 톡 굴러감 */
     if(a.t<1.6){a.wig=1;setPose(c,Math.floor(a.t/.2)%2?'crouchB':'crouchA')}
-    else if(a.t<2.3){a.wig=0;const u=(a.t-1.6)/.7;setPose(c,'leap');const L=Math.max(0,Math.hypot(g.x-a.x0,g.z-a.z0)-.7),d=Math.hypot(g.x-a.x0,g.z-a.z0)||1;
+    else if(a.t<2.3||(c.art.id==='ses'&&!a.hit&&a.t-dt<2.3)){a.wig=0;const u=Math.min(1,(a.t-1.6)/.7);setPose(c,u===1?'crouchA':'leap');const L=Math.max(0,Math.hypot(g.x-a.x0,g.z-a.z0)-.7),d=Math.hypot(g.x-a.x0,g.z-a.z0)||1;
       c.x=a.x0+(g.x-a.x0)/d*L*u;c.z=a.z0+(g.z-a.z0)/d*L*u;c.jy=Math.sin(Math.PI*u)*.6;
-      if(u>(c.art.id==='ses'?.89:.8)&&!a.hit){a.hit=1;g.shake=1;if(g.k==='mouse'){const ux=(g.x-a.x0)/d,uz=(g.z-a.z0)/d,nx=g.x+ux*1.1,nz=g.z+uz*1.1;
+      if((c.art.id==='ses'?u>=.96:u>.8)&&!a.hit){a.hit=1;g.shake=1;if(g.k==='mouse'){const ux=(g.x-a.x0)/d,uz=(g.z-a.z0)/d,nx=g.x+ux*1.1,nz=g.z+uz*1.1;
         if(inView(nx,nz,.5,.6)&&CUSH.every(q=>cover(seen(nx,nz,.45,.6),bedBox(q))<.12)){g.tx=nx;g.tz=nz}}}}
     else if(a.t<2.9){c.jy=0;setPose(c,'crouchA')}
     else{setPose(c,'sit');c.sayTxt=g.k==='mouse'?'잡았다':'톡톡'}}
   else if(g.k==='house'){if(a.t>1.6)c.sayTxt=null}   /* '쏙' 들어간 뒤엔 안에서 골골 */
-  else if(g.k==='scratch'&&!c.art.play)g.shake=Math.max(g.shake,.6);
+  else if(g.k==='scratch'&&!(c.art.id==='ses'?c.art.scratch:c.art.play))g.shake=Math.max(g.shake,.6);
   else if(g.k==='peanut'){
     // Stop travelling before lying down. Never interpolate back to the
     // approach point during the final kicks or on getting up.
@@ -1133,7 +1157,7 @@ async function addGuest({id,name,age,date,look,appearance},picture){
   if(existing())return existing();
   const still=new THREE.CanvasTexture(canvas);
   still.anisotropy=2;
-  const art={id:look,still,motion:createGuestMotion(look,canvas)};
+  const art={id:look,still,motion:look.startsWith('generated/')?null:createGuestMotion(look,canvas)};
   const guest=makeCat({name,age,look,portrait:src,appearance,date:date?starDay(date):''},cats.length,art,id);
   const [x,z]=findSpot(guest,400)||leastCrowded(guest);
   Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
@@ -1205,7 +1229,13 @@ const dot=document.createElement('canvas').getContext('2d',{willReadFrequently:t
 function painted({object:o,uv}){
   const u=o.material.uniforms,map=u?u.page.value:o.material.map,image=map?.image;if(!image)return false;
   const r=u?u.rect.value:{x:0,y:0,z:image.width,w:image.height};
-  const x=Math.floor(r.x+Math.min(.999,uv.x)*r.z),y=Math.floor(r.y+Math.min(.999,1-uv.y)*r.w);
+  let x=Math.floor(r.x+Math.min(.999,uv.x)*r.z),y=Math.floor(r.y+Math.min(.999,1-uv.y)*r.w);
+  if(map.userData.pieces){   /* 머리와 다리가 따로 있는 시트. 누른 자리가 든 조각에서 읽는다 */
+    if(u.mirrored.value)x=r.z-1-x;
+    const at=u.pieceAt.value,on=[[u.pieceA.value,at.x,at.y],[u.pieceB.value,at.z,at.w]].find(([p,l,t])=>x>=l&&x<l+p.z&&y>=t&&y<t+p.w);
+    if(!on)return false;
+    x+=on[0].x-on[1];y+=on[0].y-on[2];
+  }
   if(image.data)return image.data[(y*image.width+x)*4+3]>100;
   dot.clearRect(0,0,1,1);dot.drawImage(image,x,y,1,1,0,0,1,1);return dot.getImageData(0,0,1,1).data[3]>100;
 }

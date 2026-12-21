@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { cookie, digest, foreign, reply, shared, supabase, uuid } from '../store.js';
 import { availableLooks } from '../../../public/meadow/breeds.js';
+import { browser, generated, localEnabled, publish } from '../portraits/jobs.js';
 
 // A single persistent Node host for local reviews. Never use per-instance
 // storage on Vercel or silently replace a failed public store with local data.
@@ -29,14 +30,14 @@ const exact = (value, keys) => value && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).length === keys.length &&
   keys.every(k => Object.hasOwn(value, k));
 
-function publicProfile(input) {
+function publicProfile(input,allowDrawing) {
   if (!exact(input, ['requestId','name','age','date','look','appearance'])) return null;
   const {requestId, name, age, date, look, appearance:a} = input;
   if (typeof requestId !== 'string' || !uuid.test(requestId) ||
       typeof name !== 'string' || !name.trim() || name !== name.trim() ||
       name.length > 10 || /[ㄱ-ㅎㅏ-ㅣᄀ-ᇿ\p{Cc}\p{Cf}<>]/u.test(name) ||
       !(age === null || (Number.isInteger(age) && age >= 0 && age <= 30)) ||
-      !availableLooks.has(look) ||
+      !(availableLooks.has(look) || (allowDrawing && generated(look))) ||
       typeof date !== 'string') return null;
   if (date) {
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0,10);
@@ -73,7 +74,8 @@ export async function GET(request) {
     db = openStore();
     const rows = db.prepare('SELECT rowid AS seq, id, profile FROM cats WHERE rowid > ? ORDER BY rowid LIMIT 100').all(Number(after));
     return reply({
-      cats: rows.map(({id,profile}) => ({id,...JSON.parse(profile)})),
+      cats: rows.map(({id,profile}) => ({id,...JSON.parse(profile)}))
+        .filter(cat=>!generated(cat.look)||localEnabled(request)),
       cursor: rows.at(-1)?.seq ?? Number(after), more: rows.length === 100
     });
   } catch {
@@ -87,7 +89,7 @@ export async function POST(request) {
   const size = Number(request.headers.get('content-length'));
   if (!size || size > 2048) return reply({error:'size'},413);
   const input = await request.json().catch(() => null);
-  const profile = publicProfile(input);
+  const profile = publicProfile(input,localEnabled(request));
   if (!profile) return reply({error:'invalid'},400);
   const submission = digest(input.requestId);
   const encoded = JSON.stringify(profile);
@@ -138,6 +140,7 @@ export async function POST(request) {
     if (db.prepare('SELECT COUNT(*) AS n FROM cats WHERE guardian = ?').get(guardian).n >= 5) {
       return reply({error:'limit'},409);
     }
+    if(generated(profile.look) && !publish(db,browser(request),profile.look.slice(10)))return reply({error:'invalid'},400);
     db.prepare('INSERT INTO cats (id,submission,guardian,profile) VALUES (?,?,?,?)').run(id,submission,guardian,encoded);
     db.exec('COMMIT');
     return accepted(id,true,known ? null : secret);

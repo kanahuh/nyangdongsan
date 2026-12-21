@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // coat, body and wrapper cannot change between licks. The strip of 48 mouths
 // sits below the body in the same image.
 const w=412, h=228, baseline=206, unit=155.4578516885812;
-const lip={x:260,y:125,w:36,h:30,row:11}, lipTop={gon:96,ral:88};   // 곤지는 고개를 더 들고 먹는다
+const lip={x:260,y:125,w:36,h:30,row:11}, lipTop={gon:96,ral:88,jam:112};   // 곤지는 고개를 더 들고 먹는다
 const licks=[[.23,.34],[.68,.36],[1.5,.33],[1.93,.34],[2.38,.36],[3.28,.36],[3.76,.34],[4.5,.33],[4.93,.35],[5.39,.36]];
 
 function show(c,texture,w,h) {
@@ -242,7 +242,9 @@ export function drawNut(c, sheets) {
   const food=g.m?.material?.map?.image;
   if (!food?.width || !food.height) return false;
 
-  const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,d), t=a.t, n=nutIndex(t);
+  const t=a.t, n=nutIndex(t), stepping=t>=2.28 && t<3.08;
+  const walking=stepping && sheets[id+'-walk2']?.frames[120];
+  const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,walking ? Math.max(d,3.5) : d);
   const body=nutCells[id][n===61 ? 60 : n];
   const scale=.76*unit/food.width;
   const roll=(start,duration)=>1-(1-THREE.MathUtils.clamp((t-start)/duration,0,1))**2;
@@ -295,11 +297,24 @@ export function drawNut(c, sheets) {
     pen.restore();
   }
 
-  // Individual frame rectangles and foot insets can move when a daily sheet is repacked.
-  const step=t>=2.28 && t<3.08 ? 40+Math.floor((t-2.28)*10)%4 : 0;
-  const sheet=step && sheets[id+'-daily'];
-  const cell=step && daily?.image && sheet?.frames[step];
-  if (cell) {
+  // One cycle of eight full-size steps or two cycles of the legacy four.
+  const step=stepping ? (walking ? 120 : 40)+Math.floor((t-2.28)*10)%(walking?8:4) : 0;
+  const sheet=step && sheets[id+(walking?'-walk2':'-daily')];
+  const image=walking ? c.art.walk2?.image : daily?.image;
+  const cell=step && image && sheet?.frames[step];
+  if (cell?.[7]) {
+    const [,,w,h,bw,,,joined]=cell;
+    // Native pixels to the 1x gift canvas. Both rectangles share one transform and foot line.
+    const pixels=bw*.0131*unit/w;
+    const baseline=h-sheet.footInsets[step];
+    top=Math.max(0,Math.floor(nutLine-baseline*pixels)-2);
+    pen.save();
+    pen.translate(cx,nutLine);
+    pen.scale(joined.flip?-pixels:pixels,pixels);
+    for(const [sx,sy,pw,ph,dx,dy] of joined.parts)
+      pen.drawImage(image,sx,sy,pw,ph,dx-w/2,dy-baseline,pw,ph);
+    pen.restore();
+  } else if (cell) {
     const [sx,sy,w,h]=cell;
     const inset=sheet.footInsets?.[step] ?? 3;
     const bottom=nutLine+inset;

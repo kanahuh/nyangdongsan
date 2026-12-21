@@ -1,0 +1,44 @@
+#portrait-status {
+  position:fixed;
+  bottom:calc(98px + env(safe-area-inset-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  z-index:8;
+  width:max-content;
+  max-width:92vw;
+  min-height:44px;
+  padding:10px 20px;
+  border-radius:24px;
+  font-size:15px;
+  font-weight:700;
+  background:var(--paper);
+  color:var(--leaf);
+  box-shadow:var(--shade);
+}
+#portrait-status[data-state=ready] {color:var(--ink);background:var(--sun)}
+#portrait-status::after {content:"›";margin-left:10px}
+#arrival .portrait-permission {
+  margin:10px 0;
+  display:flex;
+  gap:10px;
+  align-items:center;
+  padding:11px;
+  border-radius:14px;
+  background:#edf3e6;
+  color:#385931;
+  font-size:14px;
+  line-height:1.5;
+  cursor:pointer;
+}
+#arrival #portrait-consent {flex:none;width:20px;height:20px;accent-color:var(--leaf);margin:0}
+#arrival .portrait-actions button:not(.next) {
+  padding:10px 8px;
+  min-height:44px;
+  color:var(--leaf);
+  font-weight:700;
+  text-decoration:underline;
+  text-underline-offset:4px;
+}
+#arrival .portrait-wait {padding-top:6px}
+#arrival .portrait-wait .next {margin-top:24px}
+#arrival .appearance-options:has(.manual[hidden]) #upload {grid-column:1/-1}

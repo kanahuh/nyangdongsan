@@ -2,6 +2,7 @@
 //   node scripts/art-ledger.cjs                                    현황을 보고, 통과하지 않은 그림이 있으면 실패(1)로 끝난다
 //   node scripts/art-ledger.cjs --pass jam 45,46 --by t6y --proof <근거 파일> --parts <부위.json> --seen 얼굴,무늬,털,치수,이음새,재생
 //   node scripts/art-ledger.cjs --fail gon 73,74 --why "든 앞팔에 검은 띠"
+//   node scripts/art-ledger.cjs --gate                             새로 넣거나 바꾼 그림이 해상도 미달이면 실패(1). 이미 있던 미달은 남은 장수만 알린다(12-21 가나 님)
 //   합성 원본과 새 아이는 --measure <실측.json>도 필요하다. [{id, n, headPx, refHead}], 귀 끝~턱의 저장 픽셀과 기준 높이.
 //   소품 동작의 합성 원본은 컷 번호 대신 scratch·bowl·churu·nut, 새 아이 첫 모습은 아이 자리에 coats, 컷 자리에 파일 이름을 쓴다.
 // 저장 크기가 화면의 3.2배보다 작으면 통과로 적히지 않는다. 번호가 있는 컷은 부위별 치수(scripts/check-cat-parts.cjs)도 모두 맞아야 한다.
@@ -34,6 +35,48 @@ const args=process.argv.slice(2),option=k=>{const i=args.indexOf('--'+k);return 
 
 const base=id=>digest(path.join(root,`docs/assets/기준그림-${names[id]??'네아이'}.png`));
 
+// frames의 여덟째 칸. [시트 x,y,폭,높이, 셀 x,y] 두 조각을 1:1로 붙인 뒤 셀 전체를 반전한다.
+// 셀에 빈 여백이 있으므로 시트에서 셀 크기만큼 한 번에 잘라 비교할 수 없다.
+function splitCell(key,frame,{data,info}){
+  const [x,y,w,h,bw,bh,,split]=frame;
+  const bad=why=>{throw Error(key+' 분할 그림 오류: '+why)};
+  if(x!==0||y!==0||![w,h].every(v=>Number.isInteger(v)&&v>0&&v<=4096)||
+     ![bw,bh].every(v=>Number.isFinite(v)&&v>0))bad('셀 크기');
+  if(frame.length!==8||!Array.isArray(split?.parts)||split.parts.length!==2||
+     Object.keys(split).some(k=>k!=='parts'&&k!=='flip')||
+     (split.flip!==undefined&&typeof split.flip!=='boolean'))bad('두 조각과 반전 정보 필요');
+  const cell=Buffer.alloc(w*h*4);
+  const alpha=(x,y)=>data[(y*info.width+x)*4+3];
+  for(const part of split.parts){
+    if(!Array.isArray(part)||part.length!==6||!part.every(Number.isInteger))bad('조각은 1:1 좌표 여섯 개만 허용');
+    const [sx,sy,pw,ph,dx,dy]=part;
+    if(Math.min(sx,sy,dx,dy)<0||pw<=0||ph<=0||sx+pw>info.width||sy+ph>info.height||dx+pw>w||dy+ph>h)bad('시트 또는 셀을 벗어남');
+    // 묶을 때 조각 둘레에 둔 투명 여백까지 본다. 한쪽 다리만 짧게 잘라도 셀 전체의 배율은 같기 때문이다.
+    for(let i=sx;i<sx+pw;i++){
+      if((sy&&alpha(i,sy-1))||(sy+ph<info.height&&alpha(i,sy+ph)))bad('조각 위아래 잘림');
+    }
+    let visible=false;
+    for(let row=0;row<ph;row++){
+      if((sx&&alpha(sx-1,sy+row))||(sx+pw<info.width&&alpha(sx+pw,sy+row)))bad('조각 양옆 잘림');
+      const from=((sy+row)*info.width+sx)*4;
+      data.copy(cell,((dy+row)*w+dx)*4,from,from+pw*4);
+      if(!visible)for(let i=from+3;i<from+pw*4;i+=4)if(data[i]){visible=true;break}
+    }
+    if(!visible)bad('빈 조각');
+  }
+  const [top,bottom]=split.parts;
+  if(top[5]+top[3]!==bottom[5])bad('조각 경계가 맞지 않음');
+  const seam=bottom[5]*w*4;
+  let joined=false;
+  for(let i=seam+3;i<seam+4*w;i+=4)if(cell[i]&&cell[i-4*w]){joined=true;break}
+  if(!joined)bad('두 조각이 닿지 않음');
+  if(split.flip){
+    const pixels=new Uint32Array(cell.buffer,cell.byteOffset,w*h);
+    for(let i=0;i<pixels.length;i+=w)pixels.subarray(i,i+w).reverse();
+  }
+  return cell;
+}
+
 async function cells(){
   const {sheets}=await import('data:text/javascript,'+encodeURIComponent(fs.readFileSync(path.join(root,'public/meadow/frames.js'),'utf8')));
   const {seatPoses}=await import('data:text/javascript,'+encodeURIComponent(fs.readFileSync(path.join(root,'public/meadow/seat-poses.js'),'utf8')));
@@ -55,11 +98,25 @@ async function cells(){
       for(const n of Object.keys(sheet.frames))all.push({key:`${key}#${n}`,id,n:+n,motion:motionOf(+n),sha:null,density:0});
       continue;
     }
-    const {data,info}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-    for(const [n,[x,y,w,h,bw,bh,delta]] of Object.entries(sheet.frames)){
-      const scale=actor(id,+n),shape=JSON.stringify([w,h,bw,bh,scale,sheet.eyes?.[n]??null,sheet.footInsets?.[n]??null,delta??null]),hash=crypto.createHash('sha256').update(shape);
-      for(let r=0;r<h;r++)hash.update(data.subarray(((y+r)*info.width+x)*4,((y+r)*info.width+x+w)*4));
-      all.push({key:`${key}#${n}`,id,n:+n,image,shape,pose:poseOf(id,n),box:[x,y,w,h],motion:motionOf(+n),sha:hash.digest('hex').slice(0,16),density:+(1/(Math.max(bw/w,bh/h)*scale*.0131*155.4578516885812)).toFixed(2)});
+    const raw=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    const {data,info}=raw;
+    const hasParts=Object.values(sheet.frames).some(frame=>frame.length>7);
+    for(const [n,frame] of Object.entries(sheet.frames)){
+      const [x,y,w,h,bw,bh,delta,split]=frame;
+      const scale=actor(id,+n),params=[w,h,bw,bh,scale,sheet.eyes?.[n]??null,sheet.footInsets?.[n]??null,delta??null];
+      const divided=frame.length>7;
+      if(hasParts&&!divided&&x===0&&y===0)throw Error(key+'#'+n+' 조각 좌표 누락');
+      if(divided)params.push(split);
+      const shape=JSON.stringify(params),hash=crypto.createHash('sha256').update(shape);
+      if(divided){
+        if(info.width!==sheet.width||info.height!==sheet.height)throw Error(key+' 시트 크기가 다릅니다.');
+        hash.update(splitCell(key+'#'+n,frame,raw));
+      }else{
+        for(let r=0;r<h;r++)hash.update(data.subarray(((y+r)*info.width+x)*4,((y+r)*info.width+x+w)*4));
+      }
+      // 두 조각 모두 시트 1px = 셀 1px이다. 저장 밀도는 두 조각에 공통인 가로·세로 중 낮은 값이다.
+      const density=1/(Math.max(bw/w,bh/h)*scale*.0131*155.4578516885812);
+      all.push({key:`${key}#${n}`,id,n:+n,image,shape,pose:poseOf(id,n),box:[x,y,w,h],splitFrame:divided?frame:null,motion:motionOf(+n),sha:hash.digest('hex').slice(0,16),density});
     }
   }
   const whole=(id,n,motion,f)=>all.push({key:`${id}-${n}`,id,n,motion,image:f,sha:isFile(f)?digest(f):null,density:null});
@@ -72,7 +129,7 @@ async function cells(){
 
 (async()=>{
   const ledger=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{};
-  const every=await cells(),order=['play','walk','seat','loaf','rest','daily'];
+  const every=await cells(),order=['hunt','walk2','walk','play','seat','loaf','rest','daily'];
   // 같은 번호가 여러 시트에 있으면 drawCat이 고르는 한 칸만 화면에 나온다. 나머지는 대기 그림이라 판정에서 뺀다.
   const rank=c=>order.indexOf(c.key.split('#')[0].split('-')[1]);
   const all=every.filter(c=>c.density===null||!every.some(o=>o.density!==null&&o.id===c.id&&o.n===c.n&&rank(o)<rank(c)));
@@ -89,7 +146,7 @@ async function cells(){
       if(left.length)throw Error('아직 보지 않은 것: '+left.join(', ')+'. 통과로 적지 않았습니다.');
       if(!by||!proof||!isFile(path.join(root,proof)))throw Error('확인한 담당(--by)과 실제로 있는 근거 파일(--proof)이 필요합니다.');
       const low=targets.filter(c=>c.density!==null&&c.density<3.2);
-      if(low.length)throw Error('저장 크기가 3.2배보다 작음: '+low.map(c=>`${c.key} ${c.density}배`).join(', ')+'. 통과로 적지 않았습니다.');
+      if(low.length)throw Error('저장 크기가 3.2배보다 작음: '+low.map(c=>`${c.key} ${c.density.toFixed(3)}배`).join(', ')+'. 통과로 적지 않았습니다.');
       note={state:'통과',by,proof,proofSha:digest(path.join(root,proof)),playback:playback(id)};
       const composed=targets.filter(c=>c.density===null);
       if(composed.length){
@@ -109,7 +166,10 @@ async function cells(){
         const bad=[...new Set(targets.filter(c=>c.density!==null).map(c=>c.n))].filter(n=>!rows.some(r=>r.id===id&&r.n===n&&r.state==='맞음'));
         if(bad.length)throw Error('부위별 치수가 맞지 않거나 재지 않음: '+id+' '+bad.join(', ')+'. 통과로 적지 않았습니다.');
         for(const c of targets.filter(c=>c.density!==null)){
-          const [x,y,w,h]=c.box,cell=await sharp(c.image).extract({left:x,top:y,width:w,height:h}).ensureAlpha().raw().toBuffer();
+          const [x,y,w,h]=c.box;
+          const cell=c.splitFrame
+            ? splitCell(c.key,c.splitFrame,await sharp(c.image).ensureAlpha().raw().toBuffer({resolveWithObject:true}))
+            : await sharp(c.image).extract({left:x,top:y,width:w,height:h}).ensureAlpha().raw().toBuffer();
           const png=rows.find(r=>r.id===id&&r.n===c.n).png;
           (note.measured??={})[c.key]={file:path.relative(root,png),sha:digest(png),shape:c.shape,pose:c.pose};
           if(/-(loaf|seat)#/.test(c.key)&&!packed(c))throw Error('시트를 묶은 기록이 없음: '+c.key+'. 제품반영.cjs로 다시 묶어 주세요. 통과로 적지 않았습니다.');
@@ -148,6 +208,17 @@ async function cells(){
     if(c.density!==null&&!(parts&&isFile(parts)&&digest(parts)===l.partsSha))return '미확인';
     return isFile(proof)&&digest(proof)===l.proofSha&&(c.density===null||c.density>=3.2)?'통과':'미확인';
   };
+  // 이미 있던 미달은 지문을 적어 두고, 그 밖의 미달은 제품에 들어오지 못하게 한다. 목록은 처음 한 번만 만들고 늘리지 않는다.
+  if(args.includes('--gate')){
+    const missing=all.filter(c=>!c.sha);
+    if(missing.length)throw Error('그림 파일이 없습니다: '+missing.map(c=>c.key).join(', '));
+    const short=all.filter(c=>c.sha&&(c.density===null?state(c)!=='통과':c.density<3.2));
+    if(!ledger._known){ledger._known=Object.fromEntries(short.map(c=>[c.key,c.sha]));fs.writeFileSync(file,JSON.stringify(Object.fromEntries(Object.entries(ledger).sort()),null,1)+'\n')}
+    const fresh=short.filter(c=>ledger._known[c.key]!==c.sha);
+    console.log(`해상도 미달로 남은 그림 ${short.filter(c=>c.density!==null).length}장 · 실측이 없는 합성 원본·새 아이 ${short.filter(c=>c.density===null).length}장`);
+    if(fresh.length)console.error('새로 넣거나 바꾼 그림이 기준에 못 미칩니다. 제품에 넣지 마세요: '+fresh.map(c=>`${c.key} ${c.density===null?'실측·통과 기록 없음':c.density.toFixed(3)+'배(기준 3.2배)'}`).join(', '));
+    process.exitCode=fresh.length?1:0;return;
+  }
   const rows=[...new Set([...Object.keys(motions),'그 밖',...all.map(c=>c.motion)])].map(m=>{
     const row={동작:m};
     for(const [id,name] of Object.entries(groups)){

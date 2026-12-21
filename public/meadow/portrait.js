@@ -235,6 +235,11 @@ const irisTints={green:[-10,7,-7],blue:[-35,1,40],gold:[22,-2,-19]};
 // Edit only the illustration's pigment. Preserve the original silhouette,
 // transparent edges, fur contrast, pupils and highlights at source resolution.
 export async function drawPortrait(look,a) {
+  if(look.startsWith('generated/')){
+    const src='/api/portraits?image='+encodeURIComponent(look.slice(10));
+    const ctx=await raster(src);
+    return {src,canvas:ctx.canvas};
+  }
   const src='/meadow/' + look + '.webp';
   const ctx=await raster(src);
   if(!a || (a.eyes==='original' && a.nose==='original' && !a.tone && a.blaze==='original')) {
