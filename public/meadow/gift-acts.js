@@ -229,6 +229,12 @@ function nutFloor(image, angle, scale) {
   return nutLine-bottom*scale;
 }
 
+// The upper lip of ses-walk2, in native pixels from nutMouth. It covers what she bites.
+const lips = {ses:[[-34,-14],[-22,-4],[-10,0],[0,2],[12,0],[20,-5],[24,-8],[29,-9],[34,-20],[38,-32],[34,-48],[4,-66],[-34,-60]]};
+
+// Stops walking at 4.98, lets the peanut drop, and lies down with it at `hug`.
+const hug = 5.68;
+
 function nutIndex(t) {
   if (t<2.28) {
     const dt=t-(t<1.28 ? .51 : 1.88);
@@ -236,8 +242,8 @@ function nutIndex(t) {
   }
   if (t<3.46) return 60;
   if (t<3.81) return 61;
-  if (t<4.98) return 62+Math.floor((t-3.81)/.23)%2;
-  const z=t-4.98;
+  if (t<hug) return 62+Math.floor((Math.min(t,4.97)-3.81)/.23)%2;
+  const z=t-hug;
   if (z<.42 || (z>1.58 && z<=1.95) || z>=2.98) return 53;
   return 53+Math.floor((z-(z<1.95 ? .42 : 1.95))/.115)%4;
 }
@@ -253,7 +259,7 @@ export function drawNut(c, sheets) {
   const food=g.m?.material?.map?.image;
   if (!food?.width || !food.height) return false;
 
-  const t=a.t, n=nutIndex(t), carrying=t>=3.81 && t<4.98, stepping=carrying || t>=2.28 && t<3.08;
+  const t=a.t, n=nutIndex(t), carrying=t>=3.81 && t<hug, stepping=carrying || t>=2.28 && t<3.08;
   const walking=stepping && sheets[id+'-walk2']?.frames[120];
   const d=nut.image.width/1728, {pen,texture}=nutCanvas(c,walking || n<57 && c.art.kick ? Math.max(d,3.5) : d);
   const body=nutCells[id][n===61 ? 60 : n];
@@ -264,7 +270,7 @@ export function drawNut(c, sheets) {
   const moved=((c.x-a.x0)*a.rx+(c.z-a.z0)*a.rz)*unit;
   const lead=start+(26*push+62*follow)*.0131*unit-moved;
   // One cycle of eight full-size steps or two cycles of the legacy four.
-  const beat=carrying ? (t-3.81)*(walking?6:3) : (t-2.28)*10;
+  const beat=carrying ? (Math.min(t,4.97)-3.81)*(walking?6:3) : (t-2.28)*10;
   const step=stepping ? (walking ? 120 : 40)+Math.floor(beat)%(walking?8:4) : 0;
   const sheet=step && sheets[id+(walking?'-walk2':'-daily')];
   const image=walking ? c.art.walk2?.image : daily?.image;
@@ -276,11 +282,19 @@ export function drawNut(c, sheets) {
     // Steady while kicking. Release the peanut where endAct() will place it.
     fx=cx+body.ax-216;
     fy=nutLine+body.ay-252;
-    const drop=THREE.MathUtils.smoothstep(t,8.09,8.38);
+    const drop=THREE.MathUtils.smoothstep(t,hug+3.11,hug+3.4);
     fx+=(cx+.56*unit-fx)*drop;
     fy+=(nutFloor(food,0,scale)-fy)*drop;
     angle=.01*(1-drop);
     shadow=drop;
+    // The paws draw it in from where it landed.
+    const reach=THREE.MathUtils.smoothstep(t,hug,hug+.2);
+    if(reach<1){
+      const [lx,ly]=[cx+nutMouth[id][0]+45,nutFloor(food,0,scale)];
+      fx=lx+(fx-lx)*reach;
+      fy=ly+(fy-ly)*reach;
+      shadow=1-reach;
+    }
   } else if (n<=60) {
     cx+=start-160;
   } else {
@@ -295,9 +309,13 @@ export function drawNut(c, sheets) {
       fy=nutFloor(food,angle,scale)-2*lift;
       shadow=1-lift*.48;
     } else if (cell) {
-      fx=cx+nutMouth[id][0]+20;
-      fy=nutLine+nutMouth[id][1]+8;
-      angle=.12;
+      // She bites the narrow waist under her upper lip. Then it falls and bounces once.
+      const fall=THREE.MathUtils.clamp((t-5.04)/.3,0,1), u=THREE.MathUtils.clamp((t-5.34)/.2,0,1);
+      angle=.16*(1-fall)+.12*Math.sin(Math.PI*u);
+      const from=nutLine+nutMouth[id][1]+3;
+      fx=cx+nutMouth[id][0]+6+39*fall;
+      fy=from+(nutFloor(food,angle,scale)-from)*fall*fall-13*Math.sin(Math.PI*u);
+      shadow=fall*fall;
     }
   }
 
@@ -318,6 +336,14 @@ export function drawNut(c, sheets) {
     pen.restore();
   }
 
+  const peanut=() => {
+    pen.save();
+    pen.translate(fx,fy);
+    pen.rotate(angle);
+    pen.drawImage(food,-food.width*scale/2,-food.height*scale/2,food.width*scale,food.height*scale);
+    pen.restore();
+  };
+  const bite=carrying && cell?.[7] && t<5.04 && lips[id];
   if (cell?.[7]) {
     const [,,w,h,bw,,,joined]=cell;
     // Native pixels to the 1x gift canvas. Both rectangles share one transform and foot line.
@@ -327,8 +353,22 @@ export function drawNut(c, sheets) {
     pen.save();
     pen.translate(cx,nutLine);
     pen.scale(joined.flip?-pixels:pixels,pixels);
-    for(const [sx,sy,pw,ph,dx,dy] of joined.parts)
-      pen.drawImage(image,sx,sy,pw,ph,dx-w/2,dy-baseline,pw,ph);
+    const paint=() => {
+      for(const [sx,sy,pw,ph,dx,dy] of joined.parts)
+        pen.drawImage(image,sx,sy,pw,ph,dx-w/2,dy-baseline,pw,ph);
+    };
+    paint();
+    if (bite) {
+      pen.save();
+      pen.setTransform(1,0,0,1,0,0);
+      pen.scale(pen.canvas.width/nutW,pen.canvas.height/nutH);
+      peanut();
+      pen.restore();
+      pen.beginPath();
+      for(const [lx,ly] of bite) pen.lineTo(nutMouth[id][0]/pixels+lx,nutMouth[id][1]/pixels+ly);
+      pen.clip();
+      paint();
+    }
     pen.restore();
   } else if (cell) {
     const [sx,sy,w,h]=cell;
@@ -341,11 +381,7 @@ export function drawNut(c, sheets) {
   } else {
     pen.drawImage(nut.image,body.col*432*d,body.row*264*d,432*d,264*d,x,y,432,264);
   }
-  pen.save();
-  pen.translate(fx,fy);
-  pen.rotate(angle);
-  pen.drawImage(food,-food.width*scale/2,-food.height*scale/2,food.width*scale,food.height*scale);
-  pen.restore();
+  if (!bite) peanut();
   if (n<57 && c.art.kick) drawKick(pen,c.art.kick.image,n,x,y,1);
   else if (n<57) pen.drawImage(nut.image,(n-53)*432*d,792*d,432*d,264*d,x,y,432,264);
   texture.needsUpdate=true;

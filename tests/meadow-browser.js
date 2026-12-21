@@ -143,7 +143,7 @@ async function exercise(){
             }
             if(g.m.userData.wave.visible)laps++;
           }
-          if(kind==='peanut'&&c.act.t>=5.26){
+          if(kind==='peanut'&&c.act.t>=5.96){
             anchor??=[c.x,c.z];
             check(c.x===anchor[0]&&c.z===anchor[1]&&c.frame>=53&&c.frame<=56,'발차기 중 몸 위치');
             kicks++;
@@ -389,7 +389,7 @@ async function contactSheet(rows){
         const g=c.props[j-8];
         if(g){
           c.state='act';c.pose='curl';
-          c.act={t:j===9?5.26+t%3.13:j===8?t%drinkDuration:t,g};
+          c.act={t:j===9?5.96+t%3.13:j===8?t%drinkDuration:t,g};
         }
         cell(j,g);
       }
