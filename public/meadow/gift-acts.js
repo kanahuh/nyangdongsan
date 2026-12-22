@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// One lying drawing per cat holds the treat. Only the mouth is redrawn, so the
+// Other cats use the original lying pose. Only the mouth is redrawn, so the
 // coat, body and wrapper cannot change between licks. The strip of 48 mouths
 // sits below the body in the same image.
 const w=412, h=228, baseline=206, unit=155.4578516885812;
@@ -29,9 +29,81 @@ function mouth(t) {
   return 0;
 }
 
-export function drawChuru(c) {
+// Gonji #18. Approved WebP frame starts in ms. Positive tiles are tongue
+// positions, negative tiles close and reopen the eyes. Zero is the intact loaf.
+const gonSnackFrames=[
+  [0,0],[256,2],[272,5],[288,8],[304,12],[320,16],[336,20],[352,22],[368,24],
+  [432,25],[448,27],[464,30],[480,33],[496,37],[512,41],[528,44],[544,46],[560,0],
+  [704,2],[720,4],[736,7],[752,11],[768,14],[784,18],[800,21],[816,23],[832,24],
+  [896,25],[912,27],[928,30],[944,33],[960,37],[976,40],[992,43],[1008,46],[1024,47],
+  [1040,0],[1520,1],[1536,4],[1552,7],[1568,11],[1584,15],[1600,19],[1616,22],[1632,24],
+  [1696,25],[1712,27],[1728,30],[1744,34],[1760,37],[1776,41],[1792,44],[1808,47],[1824,0],
+  [1952,1],[1968,4],[1984,7],[2000,11],[2016,15],[2032,19],[2048,22],[2064,24],[2128,25],
+  [2144,26],[2160,29],[2176,32],[2192,36],[2208,40],[2224,43],[2240,46],[2256,47],[2272,0],
+  [2400,1],[2416,3],[2432,6],[2448,10],[2464,14],[2480,17],[2496,20],[2512,23],[2528,24],
+  [2592,25],[2608,27],[2624,29],[2640,32],[2656,36],[2672,39],[2688,42],[2704,45],[2720,47],
+  [2736,0],[3296,1],[3312,3],[3328,5],[3344,9],[3360,13],[3376,16],[3392,20],[3408,22],
+  [3424,24],[3504,26],[3520,28],[3536,31],[3552,35],[3568,38],[3584,42],[3600,44],[3616,47],
+  [3632,0],[3776,1],[3792,3],[3808,6],[3824,10],[3840,14],[3856,17],[3872,21],[3888,23],
+  [3904,24],[3968,26],[3984,28],[4000,31],[4016,35],[4032,38],[4048,42],[4064,45],[4080,47],
+  [4096,0],[4528,2],[4544,5],[4560,9],[4576,13],[4592,17],[4608,21],[4624,23],[4640,24],
+  [4704,26],[4720,28],[4736,32],[4752,36],[4768,39],[4784,43],[4800,46],[4816,47],[4832,0],
+  [4944,1],[4960,2],[4976,5],[4992,9],[5008,13],[5024,16],[5040,20],[5056,22],[5072,24],
+  [5136,25],[5152,27],[5168,29],[5184,33],[5200,36],[5216,40],[5232,43],[5248,46],[5264,47],
+  [5280,0],[5408,1],[5424,3],[5440,6],[5456,9],[5472,13],[5488,17],[5504,20],[5520,22],
+  [5536,24],[5600,25],[5616,26],[5632,29],[5648,32],[5664,35],[5680,39],[5696,42],[5712,45],
+  [5728,47],[5744,0],[6000,-1],[6031,-2],[6062,-3],[6093,-4],[6124,-5],[6155,-6],[6186,-7],
+  [6217,-8],[6248,-9],[6279,-10],[6310,-11],[6341,-12],[6372,-13],[6757,-12],[6795,-11],[6833,-10],
+  [6871,-9],[6909,-8],[6947,-7],[6985,-6],[7023,-5],[7061,-4],[7099,-3],[7137,-2],[7175,-1],
+  [7213,0]
+];
+
+function drawGonChuru(c,image,loaf) {
+  const W=1312,H=704;
+  let page=c.churuPage;
+  if(page?.image!==image){
+    page?.texture.dispose();
+    const canvas=document.createElement('canvas');
+    canvas.width=W;canvas.height=H;
+    const pen=canvas.getContext('2d'), texture=new THREE.CanvasTexture(canvas);
+    texture.premultiplyAlpha=true;
+    pen.drawImage(image,0,0,W,H,0,0,W,H);
+    page=c.churuPage={image,pen,texture,tile:0};
+  }
+  const ms=c.act.t*1000+1e-6;
+  const tile=gonSnackFrames.findLast(([at])=>at<=ms)[1];
+  if(page.tile!==tile){
+    // Restore the previous region first, even if a slow frame skipped the
+    // closed mouth between the final lick and the blink. The regions overlap.
+    const replace=(key,restore)=>{
+      const [x,y,w,h,top,columns]=key>0?[812,254,128,106,704,10]:[696,148,276,152,1234,4];
+      const i=Math.abs(key)-1;
+      const sx=restore?x:i%columns*w,sy=restore?y:top+Math.floor(i/columns)*h;
+      page.pen.clearRect(x,y,w,h);
+      page.pen.drawImage(image,sx,sy,w,h,x,y,w,h);
+    };
+    if(page.tile && (tile===0 || page.tile*tile<0))replace(page.tile,true);
+    if(tile)replace(tile,false);
+    page.tile=tile;
+    page.texture.needsUpdate=true;
+  }
+  show(c,page.texture,W,H);
+  const u=c.mesh.material.uniforms;
+  u.useWalkRig.value=false;u.swish.value=0;
+  // The packet adds 256 transparent-margin pixels at the right of loaf #1.
+  // Keep the cat centred over its feet, not the centre of the wider canvas.
+  const px=loaf.width/loaf.pixels;
+  c.mesh.scale.set(W*px,H*px,1);
+  c.mesh.position.set((W-loaf.pixels)*px/2,-loaf.inset*px,0);
+  c.frame=13;c.composite=true;
+  return true;
+}
+
+export function drawChuru(c,loaf) {
   const a=c.act, image=c.art.churu?.image;
-  if(!image || a?.g.k!=='churu' || a.t>=6 || c.transition?.length)return false;
+  if(!image || a?.g.k!=='churu' || c.transition?.length)return false;
+  if(c.art.id==='gon')return drawGonChuru(c,image,loaf);
+  if(a.t>=6)return false;
   const d=image.width/w;   // 저장 배율. 좌표는 모두 1배 기준이다.
   let page=c.churuPage;
   if(page?.image!==image){

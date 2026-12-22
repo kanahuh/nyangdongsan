@@ -199,7 +199,7 @@ export async function coat(id) {
 // Load the larger set only for a cat that is about to use a gift.
 export function preparePlay(c, kind) {
   if(kind==='scratch' && c.art.id==='gon')return prepareGonScratch(c);
-  const play = sheets[c.art.id+'-play'] ? ['play'] : [];
+  const play = kind==='churu' && c.art.id==='gon' ? [] : sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
     : kind === 'mouse' || kind === 'toy' ? [sheets[c.art.id+'-hunt'] ? 'hunt' : 'daily']
     : kind === 'churu' || kind === 'scratch' || kind === 'bowl' ? [...play, kind] : play;
@@ -326,7 +326,7 @@ export function frameFor(c, time) {
   if(kind==='house' && c.art.id==='gon')return a.g.m.userData.entryRight ? 82 : 2;
   if (a && c.art.play) {
     const t = a.t;
-    if (kind === 'churu' && t < 6) return 13;   // Only until the licking drawing has loaded.
+    if (kind === 'churu' && t < 6) return c.art.id==='gon' ? 1 : 13;   // Only until the licking drawing has loaded.
     if (kind === 'bowl') return 12;
     if (kind === 'scratch') return [49,50,65,52][Math.floor(t / .15) % 4];
   }
@@ -820,6 +820,9 @@ function drawStill(c, time) {
   return 0;
 }
 
+// The eating pose shares the upright head, foot line and scale of right loaf #1.
+const gonLoaf=sheets['gon-loaf'];
+const snackLoaf={width:gonLoaf.frames[1][4]*actorScale('gon',1),pixels:gonLoaf.frames[1][2],inset:gonLoaf.footInsets[1]};
 export function drawCat(c, time) {
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
@@ -833,7 +836,7 @@ export function drawCat(c, time) {
       if(map && cell && !c.seats?.some(p=>p.key===c.art.id+n && p.atlas===map))cutOut(map,cell,true);
     }
   }
-  if(drawChuru(c) || drawGonScratch(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
+  if(drawChuru(c,snackLoaf) || drawGonScratch(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
   const {mesh,art}=c, id=art.id;
   let requested=frameFor(c,time);
   if(id==='gon' && c.stretchFailed && requested>=87 && requested<=96)requested=requested>=92?105:109;

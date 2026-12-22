@@ -442,6 +442,18 @@
   "coats-siamese": "e447d67923aeb2c7",
   "coats-turkish-angora": "b6151d0ff912da09"
  },
+ "gon-churu": {
+  "state": "통과",
+  "by": "t78",
+  "proof": "docs/gon-churu/review.md",
+  "proofSha": "b7e29568918e8ed8",
+  "playback": "71b8536944384f4e",
+  "measure": "docs/gon-churu/measure.json",
+  "measureSha": "79d7caed83b9c400",
+  "sha": "e494f153c9958470",
+  "base": "1c1313f62434aded",
+  "on": "2026-12-23"
+ },
  "gon-daily#0": {
   "state": "다름",
   "why": "초원 재생 밀도 1배. 근접 최소 3.2배 미달. 머리크기-1221/이음새/걸음/회전.json 및 경계/실행/1-검사.json. 외형 전 항목 미확인",
