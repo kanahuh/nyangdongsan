@@ -578,11 +578,13 @@ function aimAngles(){
   }
 }
 /* 숨숨집이 가릴 빈 방석만 잠시 비운다. 자거나 예약해 둔 자리는 항상 지킨다. */
-const fixed=(k,q)=>k!=='house'||q.slots.some(Boolean);
+const fixed=(k,q)=>q.slots.some(Boolean)||(!q.off&&k!=='house');
 const hides=(k,x,z,q,owner)=>{const [half,high]=giftSize(k,owner);return Math.max(...angles.map(({view})=>cover(seen(x,z,half,high,0,view),bedBox(q,view))))};
 const onBed=(k,x,z,owner)=>Math.max(...CUSH.filter(q=>fixed(k,q)).map(q=>hides(k,x,z,q,owner)));
 function clearBeds(){
-  for(const q of CUSH)q.off=!q.slots.some(Boolean)&&GIFTS.some(g=>g.k==='house'&&hides('house',g.x,g.z,q,g.owner)>.02);
+  // 집을 치운 뒤에도 그동안 빈자리에 놓인 선물이 있으면 베개를 그 위에 다시 놓지 않는다.
+  for(const q of CUSH)q.off=!q.slots.some(Boolean)&&GIFTS.some(g=>
+    (g.k==='house'||q.off&&g.k!=='churu')&&hides(g.k,g.x,g.z,q,g.owner)>.02);
 }
 const sleepBox=k=>seen(k.x,k.z,1.04,1.5,.3);
 /* c가 가리거나 밟으면 안 되는 상자: 방석 위에서 자는 아이와 쉬는 아이 */
@@ -1075,13 +1077,16 @@ function giftSpot(k,c,self){
     // 물을 마시는 앞발까지 평평한 풀밭에 둔다. 베개 턱 위에 서면 컵 위로 발이 뜬다.
     if(k==='bowl'&&CUSH.some(q=>!q.off&&Math.hypot(tx-q.x,(tz-q.z)*1.4)<q.r*1.58+.08))continue;
     const onto=onBed(k,x,z,owner);
-    const fallback=r+Math.max(0,onto)*8+Math.hypot(tx-from[0],tz-from[1])*.65;
+    // 초원이 가득 차서 다음 조건을 만족하는 곳이 없더라도 집 뒤에 선물을 숨기지 않는다.
+    const giftCover=hidden(x,z,self,half,high),catCover=hidden(tx,tz,self);
+    const occlusion=giftCover+catCover;
+    const fallback=r+Math.max(0,onto)*8+Math.hypot(tx-from[0],tz-from[1])*.65+occlusion*40;
     if(fallback<least[0])least=[fallback,x,z];
     if(onto>.02)continue;
     // 도착 중에는 서로 밀지 않는다. 마신 뒤 일어서도 옆 아이에게 밀려 컵에 닿지 않을 곳만 고른다.
     if(k==='bowl'&&cats.some(o=>o!==c&&o.onCush==null&&Math.hypot(tx-o.x,tz-o.z)<1.55))continue;
     // 아이가 놀 자리와 물건 자리를 다른 선물이 가리지 않고, 새 선물도 쉬는 아이나 다른 선물을 가리지 않는 곳
-    const covered=Math.max(hidden(tx,tz,self),hidden(x,z,self,half,high),
+    const covered=Math.max(occlusion,
       ...cats.filter(o=>o!==c&&o.onCush==null&&o.z<z).map(o=>share(box,seen(o.x,o.z,...BODY))),
       ...GIFTS.filter(o=>o!==self&&o.z<z).map(o=>share(box,giftBox(o))));
     // 선물을 쓰는 아이가 앞에 있는 아이에게 가려지지 않는 곳. 걷는 아이는 멈출 자리로 본다.
