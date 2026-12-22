@@ -89,3 +89,23 @@ export function stepHeight(x,z,object) {
   const t=Math.max(0,Math.min(1,(1.58-d)/.58));
   return high*t*t*(3-2*t);
 }
+
+// Sample the space beside the recipient first. The first cup is exactly
+// where a cat already standing on the grass can drink without a single step.
+// If the close rings are occupied, search the rest of the meadow as well.
+export function* giftPositions(kind,cat,right) {
+  const start={bowl:1.04,mouse:1.32,toy:1.32,scratch:1.65,house:1.8,peanut:1.12}[kind];
+  if(kind==='churu'){
+    yield [cat.x+right.x*.65,cat.z+right.z*.65];
+    return;
+  }
+  for(let ring=0;ring<18;ring++){
+    const r=start+(ring<=6?ring*.25:1.5+(ring-6)*.94);
+    const n=ring<7?24:36;
+    for(let i=0;i<n;i++){
+      const a=(i+(ring%2)*.5)*Math.PI*2/n;
+      const dx=Math.cos(a)*r,dz=Math.sin(a)*r;
+      yield [cat.x+dx*right.x-dz*right.z,cat.z+dx*right.z+dz*right.x];
+    }
+  }
+}

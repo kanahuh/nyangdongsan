@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {obstacles,clearSegment,detour,stepHeight} from '../public/meadow/paths.js';
+import {obstacles,clearSegment,detour,stepHeight,giftPositions} from '../public/meadow/paths.js';
 
 const me={}, neighbor={};
 const inside=(x,z)=>Math.abs(x)<=3.2 && Math.abs(z)<=4;
@@ -61,4 +61,24 @@ test('숨숨집 입구와 물 마시는 자리는 벽과 컵 밖에 있다',()=>
     assert.ok(!clearSegment(blocks,sign*.68,1.45,sign*.68,-1.45));
   }
   assert.ok(clearSegment(obstacles(me,[{x:0,z:0,k:'bowl'}],[]),-1.04,0,-1.04,0));
+});
+
+test('선물은 받는 아이를 기준으로 가까운 곳부터 찾고 카메라가 돌아도 같은 거리를 둔다',()=>{
+  for(const cat of [{x:0,z:1.6},{x:-4.5,z:1.1},{x:3,z:-2}]){
+    for(const right of [{x:1,z:0},{x:.8,z:.6}]){
+      for(const [kind,min] of Object.entries({bowl:1.04,mouse:1.32,toy:1.32,scratch:1.65,house:1.8,peanut:1.12})){
+        const points=Array.from(giftPositions(kind,cat,right));
+        const [x,z]=points[0];
+        assert.ok(Math.hypot(x-min*right.x-cat.x,z-min*right.z-cat.z)<1e-8);
+        let prev=min;
+        for(const [gx,gz] of points){
+          const radius=Math.hypot(gx-cat.x,gz-cat.z);
+          assert.ok(radius>=prev-1e-8);
+          prev=radius;
+        }
+        assert.ok(prev>10);
+      }
+      assert.deepEqual(Array.from(giftPositions('churu',cat,right)),[[cat.x+right.x*.65,cat.z+right.z*.65]]);
+    }
+  }
 });

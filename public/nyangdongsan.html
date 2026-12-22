@@ -78,7 +78,7 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createGuestMotion} from "/meadow/guest-motion.js";
-import {obstacles,clearSegment,detour,stepHeight} from "/meadow/paths.js";
+import {obstacles,clearSegment,detour,stepHeight,giftPositions} from "/meadow/paths.js";
 import {catMaterial,coat,drawCat,gifts,giftArt,preparePlay,restOfSheets,walkingView,waterRipple,makeTongue,drinkDuration,gonScratchDuration} from "/meadow/art.js";
 import {bindArrival} from "/meadow/arrival.js";
 import {bindWelcome} from "/meadow/welcome.js";
@@ -566,7 +566,7 @@ function inView(x,z,half=BODY[0],high=BODY[1]){
   return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
 }
 const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.flat||1),0,view);
-const giftSize=k=>{const width=(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
+const giftSize=(k,owner)=>{const width=k==='house'&&owner==='resident-gon'?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
 /* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
 const homeTarget=controls.target.clone();
 const angles=[-Math.PI/20,0,Math.PI/20].flatMap(turn=>[controls.minDistance,0,controls.maxDistance].map(far=>({turn,far,view:opening.clone()})));
@@ -577,12 +577,12 @@ function aimAngles(){
     view.position.add(homeTarget);view.lookAt(homeTarget);view.updateMatrixWorld();view.updateProjectionMatrix();
   }
 }
-/* 휴대폰에서는 자리가 좁다. 숨숨집이 놓이면 뒤에 가려질 빈 방석은 치워 두므로 맨 앞 방석과 누가 쓰는 방석만 피한다 */
-const fixed=(k,q)=>!portraitLayout||k!=='house'||q===CUSH[0]||q.slots.some(Boolean);
-const hides=(k,x,z,q)=>{const [half,high]=giftSize(k);return Math.max(...angles.map(({view})=>cover(seen(x,z,half,high,0,view),bedBox(q,view))))};
-const onBed=(k,x,z)=>Math.max(...CUSH.filter(q=>fixed(k,q)).map(q=>hides(k,x,z,q)));
+/* 숨숨집이 가릴 빈 방석만 잠시 비운다. 자거나 예약해 둔 자리는 항상 지킨다. */
+const fixed=(k,q)=>k!=='house'||q.slots.some(Boolean);
+const hides=(k,x,z,q,owner)=>{const [half,high]=giftSize(k,owner);return Math.max(...angles.map(({view})=>cover(seen(x,z,half,high,0,view),bedBox(q,view))))};
+const onBed=(k,x,z,owner)=>Math.max(...CUSH.filter(q=>fixed(k,q)).map(q=>hides(k,x,z,q,owner)));
 function clearBeds(){
-  for(const q of CUSH)q.off=portraitLayout&&q!==CUSH[0]&&!q.slots.some(Boolean)&&GIFTS.some(g=>g.k==='house'&&hides('house',g.x,g.z,q)>.02);
+  for(const q of CUSH)q.off=!q.slots.some(Boolean)&&GIFTS.some(g=>g.k==='house'&&hides('house',g.x,g.z,q,g.owner)>.02);
 }
 const sleepBox=k=>seen(k.x,k.z,1.04,1.5,.3);
 /* c가 가리거나 밟으면 안 되는 상자: 방석 위에서 자는 아이와 쉬는 아이 */
@@ -654,7 +654,10 @@ function walkTo(c,x,z,path=route(c.x,c.z,x,z,c)){
 /* 한 방석은 예약부터 내려올 때까지 한 아이만 쓴다. slot은 오르내리는 방향이다. */
 function releaseBed(c){
   const k=CUSH[c.onCush??c.cush];
-  if(k?.slots[0]===c)k.slots[0]=null;
+  if(k?.slots[0]===c){
+    k.slots[0]=null;
+    if(GIFTS.some(g=>g.k==='house'))clearBeds();
+  }
   c.onCush=c.cush=c.slot=null;
 }
 const sidePos=(k,slot)=>[k.x+(slot?1:-1)*(k.r+.5),k.z];
@@ -662,7 +665,7 @@ const sidePos=(k,slot)=>[k.x+(slot?1:-1)*(k.r+.5),k.z];
 /* b의 넓이 가운데 a에 덮인 몫. 작은 장난감이 발치에 걸친 것은 가린 것으로 보지 않는다 */
 const share=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]))/
   ((b[2]-b[0])*(b[3]-b[1]));
-const giftBox=g=>seen(g.x,g.z,...giftSize(g.k));
+const giftBox=g=>seen(g.x,g.z,...giftSize(g.k,g.owner));
 const hidden=(x,z,skip,half=BODY[0],high=BODY[1])=>{
   const me=seen(x,z,half,high);
   return GIFTS.reduce((n,g)=>g!==skip&&g.z>z?n+share(giftBox(g),me):n,0);
@@ -748,7 +751,7 @@ function sortDrawings(){
     if(c.crossTray)d=Math.min(d,far(c.crossTray.x,c.crossTray.z)-.01);
     for(const g of GIFTS)if(g.k!=='bowl'&&g.k!=='house'&&Math.hypot(c.x-g.x,c.z-g.z)<(g.k==='scratch'&&(g===c.goal||g===c.lastTray)?1.32:.9))d=Math.min(d,far(g.x,g.z)-.01);   /* 다 쓰고 그 위에 앉아 있을 때 */
     /* 방석에 오르내리거나 빈 방석을 밟고 지나가는 아이는 방석보다 앞 */
-    for(const [i,k] of CUSH.entries())if(i===(c.onCush??c.cush)||Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.5)d=Math.min(d,far(k.x,k.z)-.01);
+    for(const [i,k] of CUSH.entries())if(!k.off&&(i===(c.onCush??c.cush)||Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.5))d=Math.min(d,far(k.x,k.z)-.01);
     list.push([d,c.mesh,c]);
   }
   list.sort((a,b)=>b[0]-a[0]).forEach(([,m,c],i)=>{
@@ -1038,36 +1041,42 @@ function standingPoint(g,c){
   const side=entryRight?-offset:offset;
   return [g.x-right.x*side-right.z*front,g.z-right.z*side+right.x*front];
 }
-/* 선물 자리: 구름 방석 둘레에서 무작위로 고르되, 화면 안에 다 보이고 방석과 겹치지 않는 곳 */
+/* 받는 아이가 가까운 곳에서 바로 사용할 수 있게 한다. 방석 위라면 내려올 쪽도 본다. */
 function giftSpot(k,c,self){
-  const bed=CUSH[0];
-  const [half,high]=giftSize(k);
-  const found=[];
+  c??=cats.find(o=>o.owner===self?.owner);
+  const origin=c??self,owner=origin.owner;
+  const [half,high]=giftSize(k,owner);
+  const from=c?.onCush!=null?bedExit(CUSH[c.onCush],c):[origin.x,origin.z];
+  const found=[],beds=CUSH.filter(q=>fixed(k,q));
   const blocks=obstacles(c,GIFTS,CUSH).filter(b=>b.object!==self);
-  let least=[Infinity];
+  let least=[Infinity],closest=Infinity;
   aimAngles();
-  for(let i=0;i<(k==='house'?900:400);i++){
-    // 난수 후보가 모두 막히면 마지막 64곳은 방향과 거리를 고르게 살핀다.
-    const last=i-((k==='house'?900:400)-64),fallback=last>=0&&!found.length;
-    const a=(fallback?(last*.61803398875)%1:RND())*Math.PI*2;
-    const r=bed.r+.6+(fallback?(last%8+.5)/8:RND())*(k==='house'?8:portraitLayout?5.5:4);
-    const x=bed.x+Math.cos(a)*r,z=bed.z+Math.sin(a)*r,spot=standingPoint({x,z,k},c);
+  for(const [x,z] of giftPositions(k,origin,right)){
+    if(k==='churu')return [x,z];
+    const r=Math.hypot(x-origin.x,z-origin.z);
+    if(r>closest+1.5)break;
+    const spot=standingPoint({x,z,k},c);
     if(!spot)continue;
     const [tx,tz]=spot;
-    if(k!=='churu'){
-      if(!clearSegment(blocks,tx,tz,tx,tz))continue;
-      const placed=obstacles(null,[{x,z,k,owner:c?.owner??self?.owner}],[]);
-      if(cats.some(o=>!clearSegment(placed,o.x,o.z,o.x,o.z)))continue;
-      if(isMouse(k)&&!clearSegment(blocks,tx,tz,x,z))continue;
-    }
+    if(!clearSegment(blocks,tx,tz,tx,tz)||!clearSegment(blocks,x,z,x,z))continue;
+    const placed=obstacles(null,[{x,z,k,owner,busy:c}],[]);
+    if(cats.some(o=>!clearSegment(placed,o.x,o.z,o.x,o.z)))continue;
+    if(isMouse(k)&&!clearSegment(blocks,tx,tz,x,z))continue;
     if(!inView(x,z,Math.min(half,1.9),high)||!inView(tx,tz,isMouse(k)?1.06:k==='peanut'?1.58:k==='bowl'?.88:.75))continue;
     // 땅콩은 치고 껴안는 동안 오른쪽으로 1.441만큼 나아간다. 마지막 자리의 몸과 물건까지 본다.
     if(k==='peanut'&&!inView(tx+right.x*1.965,tz+right.z*1.965,1.15))continue;
-    const box=seen(x,z,half,high),me=seen(tx,tz,...BODY),beds=CUSH.filter(q=>fixed(k,q));
+    // 가려지는 빈 베개는 치울 수 있지만 사용 중인 베개와 집은 바닥부터 분리한다.
+    if(k==='house'&&beds.some(q=>Math.hypot((x-q.x)/(half+q.r),(z-q.z)/(1+q.r/1.4))<1))continue;
+    const box=seen(x,z,half,high),me=seen(tx,tz,...BODY);
     // 물건이 방석 밖이어도 아이가 설 곳이 보행 금지 반경 안이면 도착할 수 없다.
     if(CUSH.some(q=>q.slots.some(o=>o&&o!==c)&&Math.hypot(tx-q.x,tz-q.z)<q.r+.2))continue;
-    const onto=onBed(k,x,z);
-    if(onto<least[0])least=[onto,x,z];
+    if(GIFTS.some(o=>o!==self&&o.k!=='churu'&&
+      Math.hypot(x-o.x,z-o.z)<half+giftSize(o.k,o.owner)[0]+.18))continue;
+    // 물을 마시는 앞발까지 평평한 풀밭에 둔다. 베개 턱 위에 서면 컵 위로 발이 뜬다.
+    if(k==='bowl'&&CUSH.some(q=>!q.off&&Math.hypot(tx-q.x,(tz-q.z)*1.4)<q.r*1.58+.08))continue;
+    const onto=onBed(k,x,z,owner);
+    const fallback=r+Math.max(0,onto)*8+Math.hypot(tx-from[0],tz-from[1])*.65;
+    if(fallback<least[0])least=[fallback,x,z];
     if(onto>.02)continue;
     // 도착 중에는 서로 밀지 않는다. 마신 뒤 일어서도 옆 아이에게 밀려 컵에 닿지 않을 곳만 고른다.
     if(k==='bowl'&&cats.some(o=>o!==c&&o.onCush==null&&Math.hypot(tx-o.x,tz-o.z)<1.55))continue;
@@ -1081,17 +1090,20 @@ function giftSpot(k,c,self){
     // 다른 아이가 앉아 있거나 앉으러 가는 바닥에는 물건을 겹쳐 놓지 않는다.
     const under=cats.some(o=>{if(o===c||o.onCush!=null)return false;const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:[o.x,o.z],dx=ox-x,dz=oz-z;
       return Math.abs(dx*right.x+dz*right.z)<half+.7&&Math.abs(dz*right.x-dx*right.z)<(k==='house'?1.1:.8)});
-    const score=RND()*2+(under?30:0)+Math.max(0,r-bed.r-2.2)*.8+(covered>.05?20+covered*40:0)+(behind>.04?20+behind*60:0)+
-      beds.reduce((n,q)=>n+cover(box,bedBox(q))*40+cover(me,bedBox(q))*25,0)+
-      GIFTS.reduce((n,o)=>n+(o!==self&&Math.hypot(x-o.x,z-o.z)<(k==='house'||o.k==='house'?2.4:1.1)?6:0),0)+
+    const walk=Math.hypot(tx-from[0],tz-from[1]);
+    const direct=clearSegment(blocks,...from,tx,tz)&&(k==='scratch'||clearSegment(placed,...from,tx,tz));
+    const safe=!under&&covered<=.05&&behind<=.04&&direct;
+    if(safe)closest=Math.min(closest,r);
+    const obscured=k==='house'?CUSH.filter(q=>!q.off&&!fixed(k,q)&&hides(k,x,z,q,owner)>.02).length:0;
+    const score=r+walk*.65+obscured*.8+(direct?0:3)+(under?30:0)+
+      (covered>.05?20+covered*40:0)+(behind>.04?20+behind*60:0)+
+      beds.reduce((n,q)=>n+cover(box,bedBox(q))*40+(q.z>tz?cover(me,bedBox(q))*25:0),0)+
       cats.reduce((n,o)=>n+(o!==c&&o.onCush==null?cover(box,seen(o.x,o.z,...BODY))*12+cover(me,seen(o.x,o.z,...BODY))*12:0),0);
     found.push([score,x,z,tx,tz]);
   }
   found.sort((a,b)=>a[0]-b[0]);
-  // 자는 아이를 지나지 않고 갈 수 있는 자리부터 고른다.
-  const from=c&&(c.onCush!=null?sidePos(CUSH[c.onCush],c.slot):[c.x,c.z]);
-  const spot=from&&found.slice(0,12).find(([,,,tx,tz])=>route(...from,tx,tz,c).cost<2)||found[0];
-  return spot?[spot[1],spot[2]]:least.length>1?least.slice(1):[k==='peanut'&&portraitLayout?-1.2:0,portraitLayout?1.5:3];
+  const spot=c&&found.slice(0,12).find(([,,,tx,tz])=>route(...from,tx,tz,c).cost<2)||found[0];
+  return spot?[spot[1],spot[2]]:least.length>1?least.slice(1):null;
 }
 function placeGift(k,c){
   if(!c||!Object.hasOwn(gifts,k))return;
@@ -1101,7 +1113,9 @@ function placeGift(k,c){
     if(!c.owner.startsWith('guest-private-'))sharedGifts.give(k,c);
     return true;
   }
-  const [x,z]=giftSpot(k,c);
+  const spot=giftSpot(k,c);
+  if(!spot){meadowNote('선물을 놓을 자리가 좁아요. 잠시 뒤 다시 시도해 주세요.');return false}
+  const [x,z]=spot;
   const g=makeGift(k,x,z,Math.atan2(camera.position.x-x,camera.position.z-z),undefined,c.owner);
   if(c.want)c.want.busy=null;
   c.want=g;g.busy=c;
@@ -1118,9 +1132,8 @@ function placeGift(k,c){
 }
 /* 츄르는 다가가지 않고 있던 자리에서 먹는다(12-21). 걷던 아이는 자는 아이나 쉬는 아이를 가리지 않는 곳까지만 더 간다 */
 function roomToEat(c){
-  if(c.onCush!=null)return true;
+  if(c.onCush!=null||c.state==='idle')return true;   /* 쉬던 아이는 화면 가장자리에서도 그 자리 */
   if(!inView(c.x,c.z,.75)||c.lastTray)return false;
-  if(c.state==='idle')return true;   /* 쉬던 아이는 언제나 그 자리 */
   if(CUSH.some(k=>!k.off&&Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.2))return false;
   const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
   if(CUSH.some(k=>!k.off&&k.z>c.z&&cover(bedBox(k),me)>.12))return false;   /* 방석 뒤에서는 먹는 모습이 안 보인다 */
@@ -1159,7 +1172,9 @@ function goGift(c,g){
   let spot=standingPoint(g,c);
   if(!spot){
     if(!g.busy)return false;
-    const [x,z]=giftSpot(g.k,c,g);
+    const next=giftSpot(g.k,c,g);
+    if(!next){g.busy=null;return false}
+    const [x,z]=next;
     g.x=g.tx=x;g.z=g.tz=z;
     spot=standingPoint(g,c);
     if(!spot){g.busy=null;return false}
@@ -1308,11 +1323,12 @@ function composeOpening(){
   // 전에 둔 선물이 화면 밖이나 방석 뒤에 있거나 아이와 다른 선물을 가리면 보이는 곳으로 옮긴다.
   aimAngles();
   for(const g of GIFTS){
-    const [half,high]=giftSize(g.k);
-    if(!inView(g.x,g.z,Math.min(half,1.9),high)||onBed(g.k,g.x,g.z)>.02||
+    const [half,high]=giftSize(g.k,g.owner);
+    if(!inView(g.x,g.z,Math.min(half,1.9),high)||onBed(g.k,g.x,g.z,g.owner)>.02||
       cats.some(c=>c.z<g.z&&share(giftBox(g),seen(c.x,c.z,...WALK))>.08)||
       GIFTS.some(o=>o!==g&&o.z<g.z&&share(giftBox(g),giftBox(o))>.15)){
-      const [x,z]=giftSpot(g.k,null,g);g.x=g.tx=x;g.z=g.tz=z;
+      const next=giftSpot(g.k,null,g);
+      if(next){g.x=g.tx=next[0];g.z=g.tz=next[1]}
     }
   }
   clearBeds();
@@ -1355,7 +1371,9 @@ const sharedGifts=bindSharedGifts({
   // 다른 사람이 둔 츄르. 보고 있던 화면은 움직이지 않는다.
   visit(c,g){c.want=g;g.busy=c;approachGift(c,false)},
   place(gift,c){
-    const [x,z]=giftSpot(gift.kind,c);
+    const spot=giftSpot(gift.kind,c);
+    if(!spot)return;  // 다음 동기화 때 빈자리를 다시 찾는다.
+    const [x,z]=spot;
     Object.assign(makeGift(gift.kind,x,z,Math.atan2(camera.position.x-x,camera.position.z-z),gift.variant,c.owner),{id:gift.id,at:gift.at});
     clearBeds();saveGifts();
   },

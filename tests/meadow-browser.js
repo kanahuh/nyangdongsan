@@ -208,6 +208,7 @@ async function exercise(){
           if(kind==='bowl'){
             check(g.m.visible&&g.e===variant&&g.m.material.map===map&&c.frame===12,'물그릇 변경');
             if(c.mesh.material.uniforms.lap.value>.98){
+              check(Math.abs(c.y-groundH(c.x,c.z))<.001,'베개 턱에 걸린 채 물 마시기');
               checkSip(c,g);
               tip++;
             }
@@ -231,6 +232,8 @@ async function exercise(){
       }
       check(reached&&!c.act,kind+' 시작·종료 '+index);
       if(kind==='mouse'){
+        // 합성 시계를 한 번에 돌려도 새 방향의 앉기 그림을 풀 브라우저 프레임이 필요하다.
+        await waitUntil(()=>drawCat(c,uTime.value)!==9&&c.mesh.scale.x>0,'쥐돌이 뒤 앉기');
         check(mouseHit&&c.mesh.scale.x>0,'쥐돌이 접촉·복귀');
         if(c.art.id==='gon'||c.art.id==='ses')check([36,37,38,39,23,8,10,9].every(n=>mouseFrames.has(n)),'쥐돌이 웅크림부터 착지까지 '+c.owner);
       }
