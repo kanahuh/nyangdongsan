@@ -94,6 +94,6 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #petBtn:active {transform:scale(.97)}
 @media (hover:hover) {#petBtn:hover {background:#f5cbc3}}
 #petTotal {margin:8px 0 0;font-weight:700;color:#cf5f54}
-.heart {position:fixed;z-index:6;margin-left:-14px;font-size:29px;line-height:1;color:#ee8276;pointer-events:none;--x:0px;animation:heart 1.3s ease-out forwards}
+.heart {position:fixed;z-index:6;margin-left:-22px;font-size:44px;line-height:1;color:#ee8276;pointer-events:none;--x:0px;animation:heart 1.3s ease-out forwards}
 @keyframes heart {0% {opacity:0;transform:translate(var(--x),14px) scale(.6)} 25% {opacity:1} 100% {opacity:0;transform:translate(var(--x),-46px) scale(1.1)}}
 @media (prefers-reduced-motion:reduce) {.heart {animation-name:heart-still} @keyframes heart-still {0%,70% {opacity:1;transform:translate(var(--x),-16px)} 100% {opacity:0;transform:translate(var(--x),-16px)}}}

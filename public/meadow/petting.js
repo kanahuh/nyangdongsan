@@ -62,14 +62,14 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     const [x0,y0,x1,y1] = box;
     const face = faceBox(cat.art.id,cat.frame,!!cat.art.still,x0,y0,x1-x0,y1-y0);
     const cx = (face[0]+face[2])/2, cy = Math.max(102,(face[1]+face[3])/2);
-    const spread = Math.max(63,(face[2]-face[0])/2+24);
+    const spread = Math.max(72,(face[2]-face[0])/2+32);
     for (const [i,[delay,side,dx,dy]] of hearts.entries()) {
       if (!calm.matches && elapsed < delay) break;
       const mark = burst[i] ??= heart(cx,cy);
       if (!mark.isConnected) continue;
       const x = cx+side*(spread+dx);
-      mark.style.left = Math.min(innerWidth-16,Math.max(16,x))+'px';
-      mark.style.top = cy-26-dy+'px';
+      mark.style.left = Math.min(innerWidth-24,Math.max(24,x))+'px';
+      mark.style.top = cy-40-dy+'px';
     }
   }
   function begin(target) {
@@ -108,7 +108,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     const mark = Object.assign(document.createElement('span'),{className:'heart',textContent:'♥\uFE0E'});
     mark.setAttribute('aria-hidden','true');
     mark.style.left = x + 'px';
-    mark.style.top = y-26 + 'px';
+    mark.style.top = y-40 + 'px';
     mark.onanimationend = mark.onanimationcancel = () => mark.remove();
     document.body.append(mark);
     return mark;
