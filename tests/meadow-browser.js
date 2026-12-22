@@ -30,6 +30,29 @@ function checkSip(c,g){
   const x=width*(.5+(g.m.scale.x*g.m.userData.wave.position.x-mesh.position.x)/mesh.scale.x);
   check(Math.abs(tip-surface)<.013 && x>=left && x<=left+w,'혀와 물 사이 거리');
 }
+// Check the shadow just below the painted outline, including both raised ends.
+function checkCushionContact(){
+  const {width:w,height:h}=cushion.image;
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(cushion.image,0,0);
+  const pixels=ctx.getImageData(0,0,w,h).data,probe=new THREE.Raycaster();
+  for(const [i,{m,shade}] of CUSH.entries()){
+    const img=shade.material.map.image;
+    const shadow=img.getContext('2d').getImageData(0,0,img.width,img.height).data;
+    for(const u of [.1,.2,.5,.8,.9]){
+      const x=Math.round((w-1)*u);
+      let y=h-1;
+      while(y>0&&pixels[4*(y*w+x)+3]<100)y--;
+      const edge=m.localToWorld(new THREE.Vector3(u-.5,.5-(y+2)/h,0));
+      probe.setFromCamera(edge.project(camera),camera);
+      const uv=probe.intersectObject(shade)[0]?.uv;
+      const n=uv&&Math.floor(uv.x*img.width)+Math.floor((1-uv.y)*img.height)*img.width;
+      check(shade.visible&&uv&&shadow[4*n+3]*shade.material.opacity>30,'구름베개 밑선과 그림자 분리 '+i+' / '+u);
+    }
+  }
+}
 async function exercise(){
   await waitUntil(()=>window.__ok,'초원 시작');
   if(query('#welcome')?.open)click('#welcome .visit');
@@ -37,6 +60,7 @@ async function exercise(){
   await waitUntil(()=>cushion.image&&field.material.uniforms.picture.value.image,'초원 그림');
   check(cats.every(c=>c.state==='walk'&&c.onCush==null&&c.cush==null)&&CUSH.every(k=>k.slots.length===1&&!k.slots[0]),'첫 장면 각자 걷기');
   tick();
+  checkCushionContact();
   check(!query('#clock')&&!query('#give')&&document.querySelectorAll('#dock button').length===2,'하단 버튼');
   for(const t of [0,6.2,12,18.3,22,12]){
     hour=t;applyTime();tick();

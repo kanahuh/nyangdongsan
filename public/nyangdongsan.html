@@ -414,14 +414,33 @@ function updateSky(t){
   });
 }
 const cushion=painting('cushion.webp');
+// 베개 원화의 아래 윤곽을 따라 짧은 접촉 그림자와 옅은 바깥 그림자를 한 번만 만든다.
+const bedShadow=new THREE.Texture();
+const bedMask={w:520,h:252,padX:40,padY:24};
+function makeBedShadow(image){
+  const sheet=document.createElement('canvas');
+  const {w,h,padX,padY}=bedMask;
+  sheet.width=w+2*padX;sheet.height=h+2*padY;
+  const ctx=sheet.getContext('2d');
+  for(const [blur,down,alpha] of [[24,6,.58],[7,3,.92]]){
+    ctx.shadowBlur=blur;ctx.shadowOffsetY=down;ctx.shadowColor='rgba(0,0,0,'+alpha+')';
+    ctx.drawImage(image,padX,padY,w,h);
+  }
+  ctx.shadowColor='transparent';
+  ctx.globalCompositeOperation='source-in';
+  const tint=ctx.createLinearGradient(0,124,0,235);
+  tint.addColorStop(0,'rgba(46,48,26,0)');tint.addColorStop(1,'rgba(46,48,26,.64)');
+  ctx.fillStyle=tint;ctx.fillRect(0,0,sheet.width,sheet.height);
+  bedShadow.image=sheet;bedShadow.colorSpace=THREE.SRGBColorSpace;bedShadow.needsUpdate=true;
+}
 const portraitLayout=innerWidth<innerHeight;
 const CUSHP=portraitLayout?[[.95,-1.4],[-1.75,-5.2],[2.3,-7.6]]:[[2.3,1.1],[-7,-3.2],[7,-3.4],[-.7,-6.2]],BED=.66;   /* 가까운 것부터. 크기는 같고 멀수록 작게 보인다. BED는 원래 그림에 대한 크기 */
 const CUSH=CUSHP.map(([x,z])=>{
   const m=paper(cushion,2);
   m.scale.set(4.6*BED,2.23*BED,1);
   m.material.alphaTest=.08;
-  const shade=paper(shadowTexForBed(),0);
-  shade.position.set(x,.012,z);shade.rotation.x=-Math.PI/2;shade.scale.set(5.1*BED,2.1*BED,1);
+  const shade=paper(bedShadow,0);
+  shade.scale.x=m.scale.x*(1+2*bedMask.padX/bedMask.w);
   shade.visible=false;   /* 땅 그림과 함께 나타난다 */
   return {x,z,r:2*BED,top:.75*BED,flat:1,slots:[null],m,shade};
 });
@@ -437,12 +456,21 @@ function under(shade,x,z,depth){
 /* 방석은 비스듬히 내려다본 그림 한 장이다. 멀수록 더 낮게 내려다보이므로 그만큼 납작해야 뒤쪽이 들려 보이지 않는다 */
 const lowness=k=>{const e=Math.atan2(opening.position.y,opening.position.z-k.z);return Math.sin(e)+.15*Math.cos(e)};
 function updateCushions(){
+  if(cushion.image&&!bedShadow.image)makeBedShadow(cushion.image);
   for(const k of CUSH){
     k.flat=Math.min(1,lowness(k)/lowness(CUSH[0]));k.top=.75*BED*k.flat;
     k.m.material.color.setRGB(1,1,1).lerp(TOD.t,.45);
     k.m.quaternion.copy(camera.quaternion);
-    k.m.position.set(k.x,0,k.z);k.m.scale.y=2.23*BED*k.flat;k.m.translateY(1.04*BED*k.flat);
-    k.shade.scale.set(5.3*BED,2.5*BED,1);under(k.shade,k.x,k.z,1.7*BED);
+    // 그림 밑선의 기울기(폭 5~95%에서 약 0.84도)를 거리별 세로 배율에 맞춰 바로잡는다.
+    const h=BED*k.flat;
+    k.m.scale.y=2.23*h;
+    k.m.position.set(k.x,groundH(k.x,k.z),k.z);
+    k.m.translateY(1.04*h);
+    k.m.rotateZ(-.0146*k.flat);
+    // 회전·줌에도 베개와 그림자가 같은 위치와 기울기를 쓴다. 그림자 여백만 더한다.
+    k.shade.position.copy(k.m.position);
+    k.shade.quaternion.copy(k.m.quaternion);
+    k.shade.scale.y=k.m.scale.y*(1+2*bedMask.padY/bedMask.h);
     k.m.visible=!k.off;k.shade.visible=field.visible&&!k.off;
   }
 }
