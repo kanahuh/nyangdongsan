@@ -9,7 +9,12 @@ const inline=name=>cat(dir+name+'.js').replace(/^(?:import|export \{).*$/gm,'').
 const art=inline('art').replace("const root = '/meadow/';","").replaceAll("loader.loadAsync(root + key + '.webp')","loader.loadAsync(assets[key+'.webp'])")
 const dialog=name=>inline(name).replaceAll(/'\/meadow\/' \+ (src|look) \+ '\.webp'/g,"assets[$1+'.webp']")
 const api=cat('public/nyangdongsan.html').match(/import (\{[^}]+\}) from "\/meadow\/art.js";/)[1]
-const embed='const assets='+JSON.stringify(assets)+';\nconst '+api+'=(()=>{\n'+inline('frames')+'\nconst {seatPoses,seatedMotion,seatedRig}=(()=>{\n'+inline('seat-poses')+'\n'+inline('seated')+'\nreturn {seatPoses,seatedMotion,seatedRig}})();\nconst {drawChuru,drawScratch,drawLaps,drawNut,drawHunt}=(()=>{\n'+inline('gift-acts')+'\nreturn {drawChuru,drawScratch,drawLaps,drawNut,drawHunt}})();\n'+art+'\nreturn '+api+'})();\n'+'const {petTotal,refreshPets,bindPetting}=(()=>{\n'+inline('petting').replace("location.protocol === 'file:'",'true')+'\nreturn {petTotal,refreshPets,bindPetting}})();\n'+dialog('park')+'\nconst {originalAppearance,readCoat,drawPortrait}=(()=>{\n'+dialog('portrait')+'\nreturn {originalAppearance,readCoat,drawPortrait}})();\n'+'\n'+inline('breeds')+'\n'+dialog('arrival')+'\nconst bindWelcome=(()=>{\n'+inline('welcome')+'\nreturn bindWelcome})();\nconst {privateGuests,saveGuest,watchGuests,previewOnly,claimLocalLock}=(()=>{\n'+inline('guests').replace("location.protocol === 'file:'","true")+'\nreturn {privateGuests,saveGuest,watchGuests,previewOnly,claimLocalLock}})();\n'
+const gonModules=['gon-walk','gon-pet','gon-scratch'].map(name=>{
+  const source=inline(name).replace("'/meadow/gon-scratch-'+file+'.webp'","assets['gon-scratch-'+file+'.webp']");
+  const api=cat(dir+'art.js').split('\n').find(line=>line.endsWith("from './"+name+".js';")).match(/\{[^}]+\}/)[0];
+  return 'const '+api+'=(()=>{\n'+source+'\nreturn '+api+'})();\n';
+}).join('');
+const embed='const assets='+JSON.stringify(assets)+';\nconst '+api+'=(()=>{\n'+inline('frames')+'\nconst {seatPoses,seatedMotion,seatedRig}=(()=>{\n'+inline('seat-poses')+'\n'+inline('seated')+'\nreturn {seatPoses,seatedMotion,seatedRig}})();\nconst {drawChuru,drawScratch,drawLaps,drawNut,drawHunt}=(()=>{\n'+inline('gift-acts')+'\nreturn {drawChuru,drawScratch,drawLaps,drawNut,drawHunt}})();\n'+gonModules+art+'\nreturn '+api+'})();\n'+'const {petTotal,refreshPets,bindPetting}=(()=>{\n'+inline('petting').replace("location.protocol === 'file:'",'true')+'\nreturn {petTotal,refreshPets,bindPetting}})();\n'+dialog('park')+'\nconst {originalAppearance,readCoat,drawPortrait}=(()=>{\n'+dialog('portrait')+'\nreturn {originalAppearance,readCoat,drawPortrait}})();\n'+'\n'+inline('breeds')+'\n'+dialog('arrival')+'\nconst bindWelcome=(()=>{\n'+inline('welcome')+'\nreturn bindWelcome})();\nconst {privateGuests,saveGuest,watchGuests,previewOnly,claimLocalLock}=(()=>{\n'+inline('guests').replace("location.protocol === 'file:'","true")+'\nreturn {privateGuests,saveGuest,watchGuests,previewOnly,claimLocalLock}})();\n'
 const html=cat('public/nyangdongsan.html').replace('냥동산 · 고양이별 근황','냥동산 · 디자인 미리보기')
 .replace('/favicon.ico?v=pat-1',url('app/favicon.ico','x-icon'))
 .replace('/meadow/paw.webp',assets['paw.webp'])
@@ -19,6 +24,7 @@ const html=cat('public/nyangdongsan.html').replace('냥동산 · 고양이별 �
 .replace(/^import .*from "\/meadow\/guest-motion.js";$/m,()=>inline('guest-poses')+'\nconst {createGuestMotion}=(()=>{\n'+inline('guest-motion')+'\nreturn {createGuestMotion}})();')
 .replace(/^import .*from "\/meadow\/shared-gifts.js";$/m,()=> 'const {alive,bindSharedGifts}=(()=>{\n'+inline('shared-gifts')+'\nreturn {alive,bindSharedGifts}})();')
 .replace(/^import .*from "\/meadow\/art.js";$/m,()=>embed)
+.replace(/^import .*from "\/meadow\/paths.js";$/m,()=>inline('paths'))
 .replace(/^import .*from "\/meadow\/tags.js";$/m,()=> 'const {faceBox,placeTags}=(()=>{\n'+inline('tags')+'\nreturn {faceBox,placeTags}})();')
 .replace(/^import .*from "\/meadow\/(?:park|petting|arrival|welcome|guests|portrait).js";$/gm,'')
 .replace("scenery.load('/meadow/'+url)","scenery.load(assets[url])")

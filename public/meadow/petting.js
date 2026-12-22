@@ -99,6 +99,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     totals.set(owner,petTotal(cat)+1);
     waiting.set(owner,(waiting.get(owner) || 0)+1);
     cat.petted = 2.6;
+    if(cat.art?.id==='gon' && cat.petFront==null)cat.petRequested=true;
     if (x == null && box) [x,y] = [(box[0]+box[2])/2,box[1]+(box[3]-box[1])*.35];
     if (x != null) heart(x+Math.random()*36-18,y);
     clearTimeout(resting);
@@ -153,6 +154,19 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
       const held = c === cat;
       c.petted = Math.max(0,(c.petted || 0)-dt);
       let lid = 0;
+      if(c.art.id==='gon'){
+        const front=c.state==='idle' && c.pose==='sit' && c.frame===71 && !c.transition?.length && !c.goal && !c.want && !(c.groomT>0);
+        if(!front)c.petFront=null;
+        if(!c.petted)c.petRequested=false;
+        if(front && c.petRequested && c.art.petImage){
+          c.petRequested=false;
+          c.petFront=0;
+        }else if(c.petFront!=null){
+          c.petFront+=dt;
+          if(c.petFront>=4.12)c.petFront=null;
+        }
+        if(c.petFront!=null)c.t=Math.max(c.t,4.12-c.petFront+.2);
+      }
       if (held && c.state === 'walk' && !c.goal && !c.want) sit(c);
       if (held && c.state === 'idle') c.t = Math.max(c.t,2.5);
       if (c.petted && c.state === 'idle' && !c.transition?.length) {
@@ -164,7 +178,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
         }
         if (held && !c.art.still && !(c.groomT > 0)) {
           c.petTime = (c.petTime || 0)+dt;
-          if (c.pose === 'sit' && c.petTime > 5) { setPose(c,'loaf'); c.petTime = 0; }
+          if (c.pose === 'sit' && c.petTime > 5 && c.petFront==null) { setPose(c,'loaf'); c.petTime = 0; }
           else if (c.pose === 'loaf' && c.petTime > 7) { setPose(c,'curl'); c.petTime = 0; }
         }
       }

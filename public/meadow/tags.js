@@ -12,7 +12,9 @@ const faces = Object.fromEntries([
 ]);
 // 앉은 정면이 기본인 두 아이와, 누운 방향이 반대인 잼잼.
 const own = {
-  gon:Object.fromEntries(spot([.69,.4,.2],13)),
+  gon:Object.fromEntries([...spot([.69,.4,.2],13),...spot(leftWalk,101),...spot(rightWalk,100),
+    ...spot([.5,.2,.36],117),...spot([.69,.37,.19],87,88,89),...spot([.75,.67,.21],90,91),
+    ...spot([.31,.37,.19],92,93,94),...spot([.25,.67,.21],95,96)]),
   ral:Object.fromEntries(spot([.44,.18,.2],0,16)),
   jam:Object.fromEntries([...spot([.45,.18,.24],0,16,45,46,47,48),...spot(right,83,84,85,86),
     ...spot([.17,.33,.18],1,17),...spot([.82,.33,.18],80,81),...spot([.24,.55,.24],2),...spot([.72,.55,.24],82),

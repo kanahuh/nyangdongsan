@@ -85,6 +85,10 @@ async function exercise(){
   const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
   const rows=dirs.map(v=>walkingView(...v,right));
   const outsideCurl=new Map();
+  await waitUntil(()=>cats.find(c=>c.art.id==='gon').art.walk2?.image,'곤지 옆걸음과 뒤 걸음');
+  // Pixel bounds of the two independent approved profiles. Compare the visible
+  // bodies, excluding the intentionally different margins around the tails.
+  const gonWidths=[1051,1051,1051,1051,1051,1051,1051,1051,1090,1068,1068,1068,1087,1068,1068,1068];
   // Hold time (ears and tail) and the drawing fixed. A fractional change in
   // step used to rotate and translate the head even within the same drawing.
   const poseInputs=c=>JSON.stringify(Object.values(c.mesh.material.uniforms)
@@ -113,15 +117,28 @@ async function exercise(){
         check(c.mesh.material.uniforms.useWalkRig.value,'쎄쎄 귀·꼬리 움직임 #'+c.frame);
       }
       drawn.add(c.frame);
-      if(n===100)left+=c.mesh.scale.x;
-      if(n===40)rightWidth+=c.mesh.scale.x;
-      check(c.mesh.scale.x>0&&Math.abs(c.mesh.position.y)<.06,'발 위치와 좌우 방향');
+      let visibleWidth=c.mesh.scale.x, foot=c.mesh.position.y;
+      if(c.art.id==='gon'){
+        const row=(c.frame-120)>>3;
+        const [w,h]=c.mesh.material.uniforms.gaitCell.value.toArray();
+        check(c.mesh.material.uniforms.useWalkRig.value && w>0 && h>0,'곤지 귀·꼬리 움직임');
+        foot+=[62,49,97,57,134,42][row]*c.mesh.scale.y/h;
+        check(Math.abs(foot)<.00001,'곤지 발선 #'+c.frame);
+        if(row<2)visibleWidth*=gonWidths[c.frame-120]/w;
+      }
+      if(n===100)left+=visibleWidth;
+      if(n===40)rightWidth+=visibleWidth;
+      check(c.mesh.scale.x>0&&Math.abs(foot)<.06,'발 위치와 좌우 방향');
     }
     Object.assign(c,{step,view,transition});
     check(drawn.size===48,'여섯 방향의 걷기 여덟 장');
     check(Math.abs(rightWidth/left-1)<.03,"좌우 평균 몸 길이");
     await savePose(c,2);
-    outsideCurl.set(c,c.mesh.scale.clone());
+    outsideCurl.set(c,{2:c.mesh.scale.clone()});
+    if(c.art.id==='gon'){
+      await savePose(c,82);
+      outsideCurl.get(c)[82]=c.mesh.scale.clone();
+    }
     drawCat(c,0);
   }
   playback.renderFrame=false;
@@ -154,12 +171,15 @@ async function exercise(){
         if(c.art.pending)await c.art.pending;
         tick();
         if(c.state==='walk'&&c.onCush==null){
-          // Walking across an empty cushion raises the contact surface.
-          const surface=CUSH.reduce((y,k)=>{
-            if(k.off)return y;
-            const distance=Math.hypot(c.x-k.x,1.4*(c.z-k.z));
-            return y+k.top*THREE.MathUtils.clamp((k.r+.2-distance)/.6,0,1);
-          },groundH(c.x,c.z));
+          // On an unoccupied surface the rim is already at full height.
+          let surface=groundH(c.x,c.z);
+          for(const obj of [...CUSH,...GIFTS.filter(g=>g.k==='scratch'&&g.m.userData.ready)]){
+            const tray=obj.k==='scratch',owner=tray?obj.busy:obj.slots[0];
+            if(obj.off || owner&&owner!==c)continue;
+            const d=Math.hypot((c.x-obj.x)/(tray?1.16:obj.r),(c.z-obj.z)/(tray?.65:obj.r/1.4));
+            const top=tray?2.32*45/256:obj.top;
+            surface=Math.max(surface,groundH(c.x,c.z)+top*(1-THREE.MathUtils.smoothstep(d,1,1.58)));
+          }
           check(Math.abs(c.y-surface)<.001,'발 높이 '+c.owner+' '+kind+' 실제 '+c.y+' 지면 '+surface);
         }
         if(c.act?.g===g&&!c.transition?.length){
@@ -203,7 +223,8 @@ async function exercise(){
           }
           if(kind==='churu')check(!g.m.visible&&(c.act.t>=6||c.frame===13&&c.composite),'엎드려 앞발로 쥐고 먹기');
           if(kind==='house'){
-            check(c.mesh.visible&&c.frame===2&&c.mesh.scale.equals(outsideCurl.get(c)),'숨숨집 안팎 체구');
+            const curl=g.m.userData.entryRight?82:2;
+            check(c.mesh.visible&&c.frame===curl&&c.mesh.scale.equals(outsideCurl.get(c)[curl]),'숨숨집 안팎 체구');
           }
         }
         if(reached&&!c.act)break;

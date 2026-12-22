@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { gonWalkMotion, gonWalkVertex } from './gon-walk.js';
+import { drawGonPet } from './gon-pet.js';
+import { prepareGonScratch, drawGonScratch, gonScratchDuration } from './gon-scratch.js';
+export { gonScratchDuration };
 import { sheets } from './frames.js';
 import { seatPoses, seatedMotion, seatedRig } from './seated.js';
 import { drawChuru, drawScratch, drawLaps, drawNut, drawHunt } from './gift-acts.js';
@@ -15,7 +19,7 @@ function load(key) {
     const task = loader.loadAsync(root + key + '.webp').then(map => {
       if(key.startsWith('gifts/')) map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 2;
-      if(/^hunt$|-(daily|walk2?|rest|loaf|seat|play|hunt)$/.test(key))large.set(map,{used:0,cells:new Map()});
+      if(/^hunt$|-(daily|walk2?|stretch2?|rest|loaf|seat|play|hunt)$/.test(key))large.set(map,{used:0,cells:new Map()});
       if(inPieces(key))map.userData.pieces=map.premultiplyAlpha=true;
       return map;
     }).catch(error => { textureCache.delete(key); throw error; });
@@ -86,7 +90,7 @@ function resident(map,time) {
 // The sheet that holds a drawing. A redrawn sheet comes before the older one.
 function sheetFor(art,frame) {
   const has = name => art[name] && sheets[art.id + '-' + name]?.frames[frame];
-  return ['hunt','play','walk2'].find(has) ?? (frame >= 100 && art.walk ? 'walk'
+  return ['hunt','play','walk2','stretch','stretch2'].find(has) ?? (frame >= 100 && art.walk ? 'walk'
     : ['seat','loaf','rest'].find(has) ?? 'daily');
 }
 // Unpack what the cat is about to do while it is still on its way.
@@ -98,6 +102,18 @@ function lookAhead(c,time) {
   if (c.pose === 'loaf') next.push(1,80);
   if (c.state === 'idle' && c.t < 1.5) next.push(105);
   if (next.includes(105) || c.state === 'walk') next.push(113,120);   // a turn may need the other walking sheet
+  if (art.id==='gon' && !art.still) {
+    if (!c.stretchFailed && (c.pose==='stretch' || c.pose==='curl' || c.pose==='loaf')) {
+      const name=c.restSide===105?'stretch2':'stretch';
+      if(!art[name]){
+        const target=art[name]=later('gon-'+name,firstScreen);
+        large.get(target).arriving.catch(()=>{if(art[name]===target)art[name]=null;});
+      }
+      if(c.pose==='stretch')resident(art[name],time);
+    }
+    if(c.state==='idle' && c.pose==='sit' && !art.pet)
+      art.pet=load('gon-pet').then(map=>{art.petImage=map.image;}).catch(()=>{art.pet=null;});
+  }
   if (gift) next.push(...giftFrames[gift.k] ?? []);
   if (gift?.k==='mouse'||gift?.k==='toy') {
     if (art.id==='jam'||art.id==='ral') next.push(105,art.id==='jam'?1:80);
@@ -162,7 +178,7 @@ export async function coat(id) {
     // Sitting comes first after a walk, then lying down, then the older sheet of everything else.
     let after = firstScreen;
     for (const names of [['seat','rest'],['loaf','hunt'],['daily']]) {
-      const group = names.filter(name => sheets[id + '-' + name]).map(name => {
+      const group = names.filter(name => !(id==='gon' && name==='rest') && sheets[id + '-' + name]).map(name => {
         const map = art[name] = later(id + '-' + name,after);
         // Without the sheet the cat falls back to an older drawing of the same pose.
         return large.get(map).arriving.catch(async () => {
@@ -182,6 +198,7 @@ export async function coat(id) {
 
 // Load the larger set only for a cat that is about to use a gift.
 export function preparePlay(c, kind) {
+  if(kind==='scratch' && c.art.id==='gon')return prepareGonScratch(c);
   const play = sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
     : kind === 'mouse' || kind === 'toy' ? [sheets[c.art.id+'-hunt'] ? 'hunt' : 'daily']
@@ -258,7 +275,12 @@ function restingPose(c) {
   if(cuts?.length&&c.restQueue!==cuts){
     c.restQueue=cuts;
     const steps=[];
-    if(pose==='stretch'){
+    const profile=art.id==='gon' && art.walk2 && ({40:100,100:101,116:117})[c.view];
+    if(pose==='stretch' && art.id==='gon'){
+      // Keep the side on which Gonji woke. Each side has its own five poses.
+      cuts.splice(0,cuts.length,...(cuts[0][0]===1 ? [[loaf,cuts[0][1]]] : [[side,.12]]));
+      c.view=side===leftStep?104:108;
+    }else if(pose==='stretch'){
       // Rise from the painted side, turn right, then stretch.
       if(cuts[0][0]===1){
         cuts[0][0]=loaf;
@@ -269,12 +291,14 @@ function restingPose(c) {
       }
       c.view=108;
     }else if(state==='idle' && c.restMoving){
+      if(profile)steps.push([profile,.12]);
       if(art.walk)turn(steps,lateral??face,face);
       if(pose==='curl')steps.push([loaf,.28]);
       cuts.splice(0,cuts.length,...steps);
     }else if(moving && (low||c.restFacing!=null)){
       if(pose==='curl')steps.push([loaf,.25]);
       if(art.walk)turn(steps,low?side:c.restFacing,lateral??frontStep);
+      if(profile)steps.push([profile,.12]);
       cuts.splice(0,cuts.length,...steps);
     }else if(cuts[0][0]===1){
       cuts[0][0]=loaf;
@@ -299,6 +323,7 @@ export function frameFor(c, time) {
   if (c.transition?.length) return c.transition[0][0];
   const a = c.act;
   const kind = a?.g.k;
+  if(kind==='house' && c.art.id==='gon')return a.g.m.userData.entryRight ? 82 : 2;
   if (a && c.art.play) {
     const t = a.t;
     if (kind === 'churu' && t < 6) return 13;   // Only until the licking drawing has loaded.
@@ -316,7 +341,9 @@ export function frameFor(c, time) {
     if (mouse && a.dash) {
       if (t<1.4) return c.art.id==='jam'?1:80;
       if (t<1.6) return 105;
-      return eightSteps[a.view]+Math.min(7,Math.floor((t-1.6)*8/.7));
+      const start=eightSteps[a.view];
+      if(!c.art.walk2 && !sheets[c.art.id+'-walk']?.frames[start])return a.view===100?105:109;
+      return start+Math.min(7,Math.floor((t-1.6)*8/.7));
     }
     if (t < 1.6) return [36,37,38,37,36,37,39,38][Math.floor(t / .2)];
     if (t < 2.9) return t < 1.75 ? 23 : t < 2.16 ? 8 : t < 2.3 ? 10 : 9;
@@ -333,13 +360,23 @@ export function frameFor(c, time) {
   if (c.state === 'idle' && c.groomT > 0) {
     const t = c.groomT % 2.1;
     const first=rest?.wash??45;
+    if(c.art.id==='gon'){
+      const elapsed=2.1-t; // groomT counts down
+      return first+(elapsed<.50 || elapsed>=1.74 ? 0 : elapsed<.79 || elapsed>=1.53 ? 1 : elapsed<1.01 || elapsed>=1.33 ? 2 : 3);
+    }
     return first+(t < .36 || t >= 1.6 ? 0 : t < .57 || t >= 1.31 ? 1 : t < .77 || t >= 1.09 ? 2 : 3);
   }
   const phase = (time + c.index * .81) % 5;
+  if (c.pose === 'stretch' && c.art.id==='gon'){
+    const left=c.restSide===leftStep;
+    const ms=Math.round((2.4-c.t)*1000);
+    const i=[700,835,935,1070,2050,2175,2275].filter(end=>end<=ms).length;
+    return (left?92:87)+[0,1,2,3,4,3,2,1][i];
+  }
   if (c.pose === 'stretch') return c.t > .7 ? 11 : 27;
   if (c.pose === 'curl') return rest?.curl ?? 2;
   if (c.pose === 'loaf') return rest?.loaf ?? 1;
-  if(rest?.sit)return rest.sit;
+  if(rest?.sit || c.art.id==='gon')return rest?.sit ?? 0;
   return phase > 1.5 && phase < 3.8 ? 16 : 0;
 }
 
@@ -472,7 +509,9 @@ export function catMaterial(id,tint) {
       uniform vec2 tailSide;
       uniform vec4 tailBand;   // the tail in front of the head, seen from behind
       float ease(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
+      ${gonWalkVertex}
       vec2 walkRig(vec2 p){
+        if(gaitCell.z<0.)return gonWalkRig(p);
         bool m=gaitCell.z>.5;
         if(m)p.x=gaitCell.x-p.x;
         vec2 q=p;
@@ -622,6 +661,7 @@ const walkRigs={ses:{
 }};
 const none=[0,0,0,0];
 function walkMotion(c,time,frame,w,h) {
+  if(c.art.id==='gon')return gonWalkMotion(c,time,frame,w,h);
   const u=c.mesh.material.uniforms, stepping=frame>=120;
   const rig=walkRigs[c.art.id]?.[stepping ? frame&~7 : {105:136,109:144,113:152}[frame]];
   u.useWalkRig.value=!!rig&&!c.act;
@@ -710,6 +750,17 @@ function seatedPage(c, time, frame, atlas, cell) {
     if(kept.length>2)kept.shift().page.dispose();
   }
   const {rig,page}=c.seated;
+  if(key==='gon71' && c.art.petImage){
+    if(c.petFront!=null){
+      drawGonPet(c.seated,c.art.petImage,c.petFront);
+      return page;
+    }
+    if(c.seated.petFrame!=null){
+      drawGonPet(c.seated,c.art.petImage,0);
+      c.seated.petFrame=null;
+      c.seatedStart=null;
+    }
+  }
   // Share the meadow clock across arrivals and head tilts. The longest
   // blink lasts .809 s, so the four residents' .9 s offsets never overlap.
   const motion=seatedMotion(time-(c.index%4)*.9);
@@ -776,15 +827,27 @@ export function drawCat(c, time) {
   // Step off the scratch pose into the right-facing seat. Prepare both head angles if it alternates.
   if(c.act?.g.k==='scratch' && c.act.t>=c.act.dur-1 && !c.act.seatQueued){
     c.act.seatQueued=true;
-    const sit=seats[c.art.id]?.[rightStep]?.[0];
+    const sit=seats[c.art.id]?.[c.art.scratch?.view===104?leftStep:rightStep]?.[0];
     for(const n of sit ? [sit] : [0,16]){
       const name=sheetFor(c.art,n), map=c.art[name], cell=sheets[c.art.id+"-"+name]?.frames[n];
       if(map && cell && !c.seats?.some(p=>p.key===c.art.id+n && p.atlas===map))cutOut(map,cell,true);
     }
   }
-  if(drawChuru(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
+  if(drawChuru(c) || drawGonScratch(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
   const {mesh,art}=c, id=art.id;
   let requested=frameFor(c,time);
+  if(id==='gon' && c.stretchFailed && requested>=87 && requested<=96)requested=requested>=92?105:109;
+  if(id==='gon' && requested>=87 && requested<=96){
+    const name=requested>=92?'stretch2':'stretch';
+    const target=art[name]??=later(id+'-'+name,firstScreen);
+    if(!resident(target,time)){
+      if(c.stretchWait!==target){
+        c.stretchWait=target;
+        warm(target).catch(()=>{if(c.stretchWait===target){c.stretchFailed=true;art[name]=null;c.stretchWait=null;}});
+      }
+      requested=requested>=92?105:109;
+    }
+  }
   // Never fall back to an old hunt buried in a loaf sheet. Keep an available
   // standing or resting pose if a full-size sheet did not load.
   if(!sheets[id+'-daily']){
@@ -798,14 +861,15 @@ export function drawCat(c, time) {
   const play=!hunt && sheets[id+'-play']?.frames[requested] && art.play;
   const walk2=sheets[id+'-walk2']?.frames[requested] && art.walk2;
   const walk=walk2 || requested>=100 && art.walk;
+  const stretching=!hunt && id==='gon' && requested>=87 && requested<=96 && (requested>=92?'stretch2':'stretch');
   const facing=!hunt && sheets[id+'-seat']?.frames[requested] && art.seat;
   const lying=!hunt && !facing && sheets[id+'-loaf']?.frames[requested] && art.loaf;
   const rest=!hunt && !facing && !lying && sheets[id+'-rest']?.frames[requested] && art.rest;
-  const sheet=sheets[id+(hunt ? '-hunt' : walk2 ? '-walk2' : walk ? '-walk' : play ? '-play' : facing ? '-seat' : lying ? '-loaf' : rest ? '-rest' : '-daily')];
-  const portrait=!hunt && !play && !walk && !facing && !lying && !rest && !art.daily;
+  const sheet=sheets[id+(stretching ? '-'+stretching : hunt ? '-hunt' : walk2 ? '-walk2' : walk ? '-walk' : play ? '-play' : facing ? '-seat' : lying ? '-loaf' : rest ? '-rest' : '-daily')];
+  const portrait=!stretching && !hunt && !play && !walk && !facing && !lying && !rest && !art.daily;
   const frame=portrait ? 0 : requested;
   const [x,y,w,h,bw,bh,delta,joined]=sheet.frames[frame];
-  const atlas=hunt || walk || play || facing || (lying && art.loaf) || rest || art.daily || art.portrait;
+  const atlas=(stretching && art[stretching]) || hunt || walk || play || facing || (lying && art.loaf) || rest || art.daily || art.portrait;
   const seated=!portrait && seatedPage(c,time,frame,atlas,sheet.frames[frame]);
   lookAhead(c,time);
   sweep(time);
@@ -850,7 +914,7 @@ export function drawCat(c, time) {
     }
     c.frame=frame;
   }
-  const house=c.act?.g.k==='house' && frame===2;
+  const house=c.act?.g.k==='house' && (frame===2 || frame===82);
   c.tongue.visible=false;u.turn.value=0;
   const kicking=frame>=53&&frame<=56;
   const scale=actorScale(id,frame);
@@ -880,7 +944,13 @@ export function drawCat(c, time) {
     // of the cat, so the body keeps its size and tucks in behind it.
     const shell=c.act.g.m.scale;
     dx=-.156*shell.x;
-    dy=.105*shell.y;   // every tail rests on the pad, whatever the height of the curl
+    dy=.105*shell.y;
+    if(id==='gon'){
+      // Centres and bottom edges on the two approved 2304 × 2106 compositions.
+      // The shell alone is mirrored. The curled bodies are separate paintings.
+      dx=((frame===82?1612:744.5)/2304-.5)*Math.abs(shell.x);
+      dy=(1-(frame===82?1815:1816)/2106-61/1199)*shell.y;
+    }
   }
   swayTail(c,time,frame,mesh.scale.x,w,h);
   mesh.position.set(dx,dy,house?.025:0);
@@ -907,9 +977,10 @@ export const gifts = {
   bowl: ['전용 물그릇', .56, 'cup-cat', 'cup-dog']
 };
 
-export function giftArt(k, variant) {
+export function giftArt(k, variant, gonHouse=false, entryRight=false) {
   // Keep previously saved toy entries readable.
-  const [,width,...files] = gifts[k === 'toy' ? 'mouse' : k];
+  const [,usualWidth,...files] = gifts[k === 'toy' ? 'mouse' : k];
+  const width=gonHouse ? 575.194/155.4578516885812 : usualWidth;
   const file = files[variant % files.length];
   const material = new THREE.MeshBasicMaterial({transparent:true, alphaTest:.1, toneMapped:false});
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0), material);
@@ -927,11 +998,12 @@ export function giftArt(k, variant) {
     mesh.renderOrder=9998;
     material.depthWrite=false;
   }
+  mesh.userData.entryRight=gonHouse && entryRight;
   mesh.visible = false;
   load('gifts/' + file).then(map => {
     material.map = map;
     material.needsUpdate = true;
-    mesh.scale.set(width, width * map.image.height / map.image.width, 1);
+    mesh.scale.set(mesh.userData.entryRight?-width:width, width * map.image.height / map.image.width, 1);
     if(k==='house'){
       const c=document.createElement('canvas'),w=c.width=map.image.width,h=c.height=map.image.height,x=c.getContext('2d');
       x.drawImage(map.image,0,0);x.globalCompositeOperation='destination-out';x.filter='blur(2px)';
