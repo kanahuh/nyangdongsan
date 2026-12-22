@@ -46,7 +46,7 @@ function later(key,after) {
 // the main thread, and free the ones no cat has used for a while. The sheet object
 // in c.art never changes: only its copy on the graphics card comes and goes.
 const large = new Map(), roomMB = 80, idleSeconds = 3;
-let swept = 0, toyMap;
+let swept = 0;
 const packed = async (map,sheet) => {
   await sheet.arriving;
   return sheet.blob ??= await (await fetch(map.image.src,{cache:'force-cache'})).blob();
@@ -99,6 +99,10 @@ function lookAhead(c,time) {
   if (c.state === 'idle' && c.t < 1.5) next.push(105);
   if (next.includes(105) || c.state === 'walk') next.push(113,120);   // a turn may need the other walking sheet
   if (gift) next.push(...giftFrames[gift.k] ?? []);
+  if (gift?.k==='mouse'||gift?.k==='toy') {
+    if (art.id==='jam'||art.id==='ral') next.push(105,art.id==='jam'?1:80);
+    if (c.act) next.push(seats[art.id][sideFor(c.view)??frontStep][0]);
+  }
   for (const name of new Set(next.map(frame => sheetFor(art,frame)))) if (art[name]) resident(art[name],time);
   // The meadow starts a gift only when nothing is pending, so a cat never
   // stands inside the house in its walking pose.
@@ -180,31 +184,17 @@ export async function coat(id) {
 export function preparePlay(c, kind) {
   const play = sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
-    : kind === 'mouse' || kind === 'toy' ? ['hunt']
+    : kind === 'mouse' || kind === 'toy' ? [sheets[c.art.id+'-hunt'] ? 'hunt' : 'daily']
     : kind === 'churu' || kind === 'scratch' || kind === 'bowl' ? [...play, kind] : play;
-  // Four cats share the toy sheet, and it may have been freed since the last game.
-  const own = sheets[c.art.id + '-hunt'];   // a redrawn hunt has its own sheet
-  const missing = needed.filter(name => !c.art[name] || name === 'hunt' && !own && c.art.hunt !== large.get(toyMap)?.page);
-  const early = own && needed.includes('hunt') && c.art.hunt;   // asked for after the first screen, perhaps not here yet
-  if (!missing.length && !early) return;
-  const tasks = missing.map(name => {
-    const shared = name === 'hunt' && !own;
-    const key = shared ? 'hunt' : c.art.id + '-' + name;
-    return load(key).then(async map => {
-      if (!shared) {
-        // The act copies these into a canvas, so have them unpacked by then.
-        if (name === 'hunt') await warm(map);
-        else if (!large.has(map)) await map.image.decode?.().catch(() => {});
-        c.art[name] = map;
-        return;
-      }
-      toyMap = map;
-      await warm(map);
-      c.art.hunt = large.get(map).page;
-    });
+  // Use one intact sequence per cat. The shared hunt atlas has cut-out necks
+  // and should never replace the daily drawings halfway through a jump.
+  const tasks = needed.filter(name => !c.art[name] || name==='hunt' || name==='daily').map(async name => {
+    const map = c.art[name] || await load(c.art.id + '-' + name);
+    if (name==='hunt' || name==='daily') await warm(map);
+    else if (!large.has(map)) await map.image.decode?.().catch(() => {});
+    c.art[name] = map;
   });
-  if (early) tasks.push(warm(early));
-  // A new choice can arrive while the first gift is still loading.
+  if (!tasks.length) return;
   if (c.art.pending) tasks.push(c.art.pending);
   const pending = Promise.allSettled(tasks).then(() => {
     if (c.art.pending === pending) c.art.pending = null;
@@ -315,9 +305,19 @@ export function frameFor(c, time) {
     if (kind === 'bowl') return 12;
     if (kind === 'scratch') return [49,50,65,52][Math.floor(t / .15) % 4];
   }
-  const hunt = c.hunt || (kind === 'mouse' || kind === 'toy' ? a : null);
+  const mouse = kind === 'mouse' || kind === 'toy';
+  const hunt = c.hunt || (mouse ? a : null);
   if (hunt) {
     const t = hunt.t;
+    if (mouse && t>=2.9) {
+      const face = sideFor(c.view) ?? frontStep;
+      return c.art.seat||c.art.rest ? seats[c.art.id][face][0] : 0;
+    }
+    if (mouse && a.dash) {
+      if (t<1.4) return c.art.id==='jam'?1:80;
+      if (t<1.6) return 105;
+      return eightSteps[a.view]+Math.min(7,Math.floor((t-1.6)*8/.7));
+    }
     if (t < 1.6) return [36,37,38,37,36,37,39,38][Math.floor(t / .2)];
     if (t < 2.9) return t < 1.75 ? 23 : t < 2.16 ? 8 : t < 2.3 ? 10 : 9;
   }
@@ -773,7 +773,6 @@ export function drawCat(c, time) {
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
   if(c.art.still)return drawStill(c,time);
-  if(toyMap && ['mouse','toy'].includes(c.goal?.k))resident(toyMap,time);
   // Step off the scratch pose into the right-facing seat. Prepare both head angles if it alternates.
   if(c.act?.g.k==='scratch' && c.act.t>=c.act.dur-1 && !c.act.seatQueued){
     c.act.seatQueued=true;
@@ -783,7 +782,7 @@ export function drawCat(c, time) {
       if(map && cell && !c.seats?.some(p=>p.key===c.art.id+n && p.atlas===map))cutOut(map,cell,true);
     }
   }
-  if(drawChuru(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets) || drawHunt(c))return c.frame;
+  if(drawChuru(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
   const {mesh,art}=c, id=art.id;
   let requested=frameFor(c,time);
   // Never fall back to an old hunt buried in a loaf sheet. Keep an available
@@ -885,6 +884,7 @@ export function drawCat(c, time) {
   }
   swayTail(c,time,frame,mesh.scale.x,w,h);
   mesh.position.set(dx,dy,house?.025:0);
+  drawHunt(c);
   c.composite=!!play && frame!==12;
   return frame;
 }

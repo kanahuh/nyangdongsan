@@ -346,34 +346,11 @@ export function drawNut(c, sheets) {
   return true;
 }
 
-// The mouse remains a separate object. Butterfly hunting keeps its existing animation.
-const huntRects = {
-  jam: [[2,2,345,139,-0.12221962283424248,-0.03859567036870815],[512,2,344,139,-0.11900331697018347,-0.03859567036870815],[1022,2,343,139,-0.11578701110612445,-0.03859567036870815],[1532,2,359,239,0.0064326117281180255,-0.03859567036870815],[2,317,417,231,0,-0.03859567036870815],[512,317,418,189,0.009648917592177038,-0.032163058640590124],[1022,317,324,245,-0.032163058640590124,-0.03859567036870815]],
-  gon: [[2,632,373,167,-0.07075872900929828,-0.03859567036870815],[512,632,373,167,-0.07075872900929828,-0.03859567036870815],[1022,632,372,167,-0.06754242314523927,-0.03859567036870815],[1532,632,412,275,0.009648917592177038,-0.032163058640590124],[2,947,444,226,0.009648917592177038,-0.03859567036870815],[512,947,444,223,0.009648917592177038,-0.032163058640590124],[1022,947,358,277,0.0064326117281180255,-0.032163058640590124]],
-  ses: [[2,1262,332,138,-0.09005656419365235,-0.03859567036870815],[512,1262,331,138,-0.08684025832959334,-0.03859567036870815],[1022,1262,333,138,-0.09327287005771137,-0.03859567036870815],[1532,1262,322,236,0.0064326117281180255,-0.03859567036870815],[2,1577,376,214,0.0064326117281180255,-0.03859567036870815],[512,1577,376,184,0.0064326117281180255,-0.032163058640590124],[1022,1577,263,240,0.019297835184354076,-0.03859567036870815]],
-  ral: [[2,1892,313,132,-0.07075872900929828,-0.03859567036870815],[512,1892,312,132,-0.06754242314523927,-0.03859567036870815],[1022,1892,314,132,-0.0739750348733573,-0.03859567036870815],[1532,1892,313,229,0.0032163058640590127,-0.03859567036870815],[2,2207,376,215,0.0064326117281180255,-0.03859567036870815],[512,2207,376,195,0.0064326117281180255,-0.03859567036870815],[1022,2207,294,251,-0.05467719968900322,-0.045028282096826175]]
-};
+// Only the side-on pounce is drawn facing right. Directional steps, the
+// turn into the hunt, and the seat afterwards all have their own artwork.
 export function drawHunt(c) {
-  const a=c.act, k=a?.g?.k, {id,hunt}=c.art;
-  if ((k!=='mouse' && k!=='toy') || a.t>=2.9 || c.transition?.length || !hunt?.image || !huntRects[id]) return false;
-  const t=a.t;
-  // The new crouches still show a cut at the tail. Use the regular crouch until they are redrawn.
-  // Ssesse's whole hunt has been redrawn from the reference and lives in her own sheet.
-  if (t<1.6 || id==='ses') return false;
-  const frame=t<1.6 ? [0,1,0,2][Math.floor(t/.2)%4] : t<1.75 ? 3 : t<2.07 ? 4 : t<2.3 ? 5 : 6;
-  const [x,y,w,h,dx,dy]=huntRects[id][frame];
-  show(c,hunt,hunt.image.width,hunt.image.height);
-  c.mesh.material.uniforms.rect.value.set(x,y,w,h);
-  c.mesh.scale.set(w/unit,h/unit,1);
-  let dip=0, pull=0;
-  if (frame===5) {
-    const ease=THREE.MathUtils.smoothstep;
-    const reach=ease(t,2.07,2.155)*(1-ease(t,2.20,2.3));
-    dip=reach*Math.min(0,.135-(c.jy||0));
-    pull=reach*({jam:-.04,gon:-.14,ses:.04,ral:.04}[id]);
-  }
-  c.mesh.position.set(dx+pull,dy+dip,0);
-  c.frame=[36,37,38,23,8,10,9][frame];
-  c.composite=false;
-  return true;
+  const a=c.act;
+  if (!a || a.dash || a.t>=2.9 || c.transition?.length ||
+      (a.g.k!=='mouse' && a.g.k!=='toy')) return;
+  if (c.dir<0) c.mesh.scale.x*=-1;
 }

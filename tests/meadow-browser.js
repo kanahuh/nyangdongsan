@@ -90,6 +90,14 @@ async function exercise(){
   const poseInputs=c=>JSON.stringify(Object.values(c.mesh.material.uniforms)
     .map(({value})=>value?.isTexture ? value.uuid : value));
   check(rows.join(',')==='112,104,108,100,40,116','6방향 선택');
+  // Use one mouse and move the cat around it. Testing only random gift
+  // placement missed the hard-coded approach from the left.
+  for(const kind of ['mouse','toy'])for(const [dx,dz] of [...dirs,[-1,-1],[1,-1]]){
+    const cat={x:dx*3,z:dz*3,dir:1};
+    const spot=standingPoint({x:0,z:0,k:kind},cat);
+    check(spot&&(!dx||spot[0]*dx>0)&&(!dz||spot[1]*dz>0),'쥐돌이 진입 방향 '+[dx,dz]);
+    check(Math.hypot(...spot)>=1.139&&Math.hypot(...spot)<=2.101,'쥐돌이와 노리는 자리 간격');
+  }
   for(const c of cats){
     let left=0,rightWidth=0;
     const drawn=new Set(),{step,view,transition}=c;
@@ -138,6 +146,8 @@ async function exercise(){
       const saved=JSON.parse(localStorage.getItem(GKEY)).at(-1);
       check(saved.owner===c.owner&&saved.e===variant&&saved.k===kind,'저장된 선물 주인과 모양');
       let reached=false,anchor,tip=0;
+      const mouseFrames=new Set();
+      let mouseDir,mouseHit=false;
       const from=[c.x,c.z],still=c.state==='idle';
       for(let frame=0;frame<1800;frame++){
         // A bed exit can start the request after the first animation frame.
@@ -155,6 +165,26 @@ async function exercise(){
         if(c.act?.g===g&&!c.transition?.length){
           if(!reached)renderer.render(scene,camera);
           reached=true;
+          if(kind==='mouse'){
+            const a=c.act;
+            mouseDir??=Math.sign((g.x-a.x0)*a.rx+(g.z-a.z0)*a.rz);
+            check(c.dir===mouseDir,'쥐돌이를 등지는 방향 '+c.owner);
+            if(a.hit){
+              check(a.t>=2.27,'앞발보다 먼저 움직인 쥐돌이');
+              mouseHit=true;
+            }
+            if(a.t<2.9&&!a.dash){
+              if(c.frame<40){
+                mouseFrames.add(c.frame);
+                check(Math.sign(c.mesh.scale.x)===mouseDir,'쥐돌이 도약 좌우 반전');
+              }
+              if(c.frame===9&&c.art.id==='gon'){
+                // A second #9 in hunt.webp cuts a notch through the neck.
+                const u=c.mesh.material.uniforms;
+                check(u.page.value.image===c.art.daily.image&&u.rect.value.toArray().join(',')==='635,568,295,228','곤지 착지 얼굴·목이 끊긴 그림');
+              }
+            }
+          }
           if(kind==='bowl'){
             check(g.m.visible&&g.e===variant&&g.m.material.map===map&&c.frame===12,'물그릇 변경');
             if(c.mesh.material.uniforms.lap.value>.98){
@@ -179,6 +209,10 @@ async function exercise(){
         if(reached&&!c.act)break;
       }
       check(reached&&!c.act,kind+' 시작·종료 '+index);
+      if(kind==='mouse'){
+        check(mouseHit&&c.mesh.scale.x>0,'쥐돌이 접촉·복귀');
+        if(c.art.id==='gon'||c.art.id==='ses')check([36,37,38,39,23,8,10,9].every(n=>mouseFrames.has(n)),'쥐돌이 웅크림부터 착지까지 '+c.owner);
+      }
       if(kind==='churu')check(!still||c.x===from[0]&&c.z===from[1],'쉬던 아이가 츄르를 먹으러 움직임');
       if(kind==='peanut')check(kicks>kicksBefore,'땅콩 발차기 '+index);
       if(kind==='bowl'){

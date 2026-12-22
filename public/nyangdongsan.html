@@ -653,7 +653,7 @@ const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];retu
 /* 선물을 쓰러 가거나 쓰는 다른 아이를 이 자리의 아이가 앞에서 가리는 정도 */
 const blocksPlay=(x,z,c)=>{let most=0;
   for(const o of cats){const g=o.act?.g||o.goal;if(o===c||!g||o.art.still)continue;
-    const [px,pz]=o.act?[o.x,o.z]:standingPoint(g);
+    const [px,pz]=o.act?[o.x,o.z]:isMouse(g.k)?[o.tx,o.tz]:standingPoint(g);
     if(z>pz+.05)most=Math.max(most,share(seen(x,z,...BODY),seen(px,pz,...BODY)));
     if(g.k!=='bowl'&&g.k!=='churu'&&z>g.z+.05)most=Math.max(most,share(seen(x,z,...BODY),giftBox(g)));}
   return most};
@@ -748,7 +748,13 @@ function transition(c,previous,pose){
   if(c.transition?.length||!(c.art.daily||c.art.id==='ses'&&c.art.walk))return;
   const fromWalk=previous==='walk'||previous==='hop';
   if(previous==='act'&&c.lastTray){c.view=108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
-  if(c.state==='act'&&['churu','scratch','bowl','peanut','mouse','toy'].includes(c.act?.g.k)&&fromWalk&&c.art.walk){
+  if(c.state==='act'&&isMouse(c.act?.g.k)&&fromWalk&&c.art.walk){
+    const turn=c.dir<0?105:109;
+    const crossing=turn===109 ? c.view===100||c.view===104 : c.view===40||c.view===108;
+    c.transition=crossing?[[113,.1],[turn,.14]]:[[turn,.14]];
+    c.view=c.act.view;return;
+  }
+  if(c.state==='act'&&['churu','scratch','bowl','peanut'].includes(c.act?.g.k)&&fromWalk&&c.art.walk){
     /* 선물 쪽(오른쪽)으로 돌아서서 바로 먹거나 긁는다 */
     c.transition=[...(c.view===100||c.view===104?[[105,.1],[113,.1]]:c.view===112?[[113,.1]]:[]),[109,.14]];
     c.view=108;return;
@@ -951,11 +957,33 @@ try{
       Object.assign(makeGift(o.k,o.x,o.z,o.ry,o.e,o.owner),{id:o.id,at:o.at});
   }
 }catch{}
-// All interactive drawings face screen right. Approach the same side of
-// the prop regardless of the direction the cat had been walking.
-function standingPoint(g){
+function isMouse(k){return k==='mouse'||k==='toy'}
+// Approach from the owner's side. If directly in front or behind, allow
+// room for a paw beside the mouse so it stays in sight during the crouch.
+function mousePoint(g,c){
+  const [x0,z0]=c?.onCush!=null?sidePos(CUSH[c.onCush],c.slot):c?[c.x,c.z]:[g.x-right.x,g.z-right.z];
+  const dx=x0-g.x,dz=z0-g.z;
+  const lateral=dx*right.x+dz*right.z,depth=dz*right.x-dx*right.z;
+  const side=Math.abs(lateral)<.01?-(c?.dir||1):Math.sign(lateral);
+  const angle=Math.atan2(depth,Math.abs(lateral));
+  // Keep the bearing first. In portrait the run-up can be shorter than
+  // the normal 2.1 units. A crouching cat needs less room than a leap.
+  const limit=Math.acos(1.24/2.1);
+  const nearest=THREE.MathUtils.clamp(angle,-limit,limit);
+  const tight=THREE.MathUtils.clamp(angle,-.62,.62);
+  const points=[[2.1,nearest],[1.7,nearest],[1.32,tight],[1.14,tight],
+    [2.1,0],[2.1,limit],[2.1,-limit],[1.18,-.55],[1.18,.55]];
+  for(const sign of [side,-side])for(const [r,a] of points){
+    const across=r*sign*Math.cos(a),away=r*Math.sin(a);
+    const x=g.x+right.x*across-right.z*away,z=g.z+right.z*across+right.x*away;
+    if(inView(x,z,r<1.8?1.06:1.48)&&!CUSH.some(q=>q.slots.some(o=>o&&o!==c)&&Math.hypot(x-q.x,z-q.z)<q.r+.2))return [x,z];
+  }
+  return null;
+}
+function standingPoint(g,c){
+  if(isMouse(g.k))return mousePoint(g,c);
   // 물 마시기는 컵에 맞춰 따로 그린다. 전후 보행에서는 앞발과 컵 사이를 비운다.
-  const offset={bowl:1.04,house:.68,mouse:2.1,toy:2.1,peanut:1.02,scratch:0,churu:.65}[g.k];
+  const offset={bowl:1.04,house:.68,peanut:1.02,scratch:0,churu:.65}[g.k];
   const front=g.k==='house'?.42:0;
   return [g.x-right.x*offset-right.z*front,g.z-right.z*offset+right.x*front];
 }
@@ -971,8 +999,10 @@ function giftSpot(k,c,self){
     const last=i-((k==='house'?900:400)-64),fallback=last>=0&&!found.length;
     const a=(fallback?(last*.61803398875)%1:RND())*Math.PI*2;
     const r=bed.r+.6+(fallback?(last%8+.5)/8:RND())*(k==='house'?8:portraitLayout?5.5:4);
-    const x=bed.x+Math.cos(a)*r,z=bed.z+Math.sin(a)*r,[tx,tz]=standingPoint({x,z,k});
-    if(!inView(x,z,Math.min(half,1.9),high)||!inView(tx,tz,k==='mouse'||k==='toy'?1.78:k==='peanut'?1.58:k==='bowl'?.88:.75))continue;
+    const x=bed.x+Math.cos(a)*r,z=bed.z+Math.sin(a)*r,spot=standingPoint({x,z,k},c);
+    if(!spot)continue;
+    const [tx,tz]=spot;
+    if(!inView(x,z,Math.min(half,1.9),high)||!inView(tx,tz,isMouse(k)?1.06:k==='peanut'?1.58:k==='bowl'?.88:.75))continue;
     // 땅콩은 치고 껴안는 동안 오른쪽으로 1.441만큼 나아간다. 마지막 자리의 몸과 물건까지 본다.
     if(k==='peanut'&&!inView(tx+right.x*1.965,tz+right.z*1.965,1.15))continue;
     const box=seen(x,z,half,high),me=seen(tx,tz,...BODY),beds=CUSH.filter(q=>fixed(k,q));
@@ -1068,7 +1098,16 @@ function approachGift(c,look=true){
 }
 function goGift(c,g){
   if(!g||g.owner!==c.owner||(g.busy&&g.busy!==c)||c.onCush!=null)return false;
-  const [tx,tz]=standingPoint(g);
+  let spot=standingPoint(g,c);
+  if(!spot){
+    if(!g.busy)return false;
+    const [x,z]=giftSpot(g.k,c,g);
+    g.x=g.tx=x;g.z=g.tz=z;
+    spot=standingPoint(g,c);
+    if(!spot){g.busy=null;return false}
+    saveGifts();
+  }
+  const [tx,tz]=spot;
   const path=route(c.x,c.z,tx,tz,c);
   if(!g.busy&&path.cost>=2)return false;
   if(['scratch','peanut','churu','bowl','mouse','toy'].includes(g.k))preparePlay(c,g.k);
@@ -1082,15 +1121,32 @@ function startAct(c){
   const g=c.goal;
   if(g.m.userData.ready===false){g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=3;return;}
   if(c.art.pending||!g.m.userData.ready)return;
-  const needed={peanut:'nut',mouse:'hunt',toy:'hunt',bowl:'bowl',scratch:'scratch',churu:'churu'}[g.k];
-  if(needed&&!c.art[needed]){
+  const needed={peanut:'nut',bowl:'bowl',scratch:'scratch',churu:'churu'}[g.k];
+  if(needed&&!c.art[needed] || isMouse(g.k)&&!(c.art.hunt||c.art.daily)?.image){
     g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=3;return;
   }
-  c.dir=1;c.state='act';c.jy=0;c.late=false;
+  c.state='act';c.jy=0;c.late=false;
+  if(!isMouse(g.k))c.dir=1;
   const a=c.act={g,t:0,x0:c.x,z0:c.z,rx:right.x,rz:right.z},k=g.k;
   if(k==='churu'){setPose(c,'loaf');a.dur=9}
   else if(k==='house'){a.dur=rr(12,22)*PROF[periodOf(TOD.h)].rest;setPose(c,'curl');a.purr=1;c.sayTxt='쏙'}
-  else if(k==='toy'||k==='mouse'){a.dur=6}
+  else if(isMouse(k)){
+    a.dur=6;
+    const dx=g.x-c.x,dz=g.z-c.z;
+    // The launch direction and target are fixed before the mouse can move.
+    const d=Math.hypot(dx,dz)||1;
+    c.dir=dx*right.x+dz*right.z<0?-1:1;
+    a.ux=dx/d;a.uz=dz/d;
+    const side=Math.abs(a.ux*right.x+a.uz*right.z)>.92;
+    a.view=c.dir<0?(side?100:104):(side?40:108);
+    // Left-facing Jamjam and Ral have a different heel and eye patch.
+    // Keep their own left-facing stalk and dash instead of reversing them.
+    a.dash=c.dir<0&&!!c.art.walk&&(c.art.id==='jam'||c.art.id==='ral');
+    const reach=a.dash ? (side ? .5 : .36) : c.art.id==='ral' ? .59 : .7;
+    a.lx=g.x-right.x*c.dir*reach;a.lz=g.z-right.z*c.dir*reach;
+    // The arrival tick already draws the cat. Queue its turn before that draw.
+    transition(c,'walk',c.pose);
+  }
   else if(k==='peanut'){setPose(c,'curl');a.dur=8.4;c.sayTxt='뒹굴뒹굴'}
   else if(k==='scratch'){setPose(c,'sit');a.dur=5;c.sayTxt='벅벅 벅벅'}
   else{setPose(c,'loaf');a.dur=drinkDuration;c.sayTxt='할짝할짝'}}
@@ -1105,13 +1161,26 @@ function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
   if(!GIFTS.includes(g)&&g.k!=='churu'){endAct(c);return}
   if(g.k==='churu'){   /* 핥아 먹고(6초) → 츄르는 사라지고 → 앉아서 골골 */
     if(a.t<6)c.sayTxt='냠냠 할짝';else{if(!a.ate){a.ate=1;removeGift(g);c.transition=[[c.art.id==='jam'?80:1,.3]];setPose(c,'sit');c.sayTxt=null;a.purr=1}}}
-  else if((g.k==='toy'||g.k==='mouse')){   /* 웅크려 씰룩씰룩 → 폴짝! → 쥐돌이는 톡 굴러감 */
-    if(a.t<1.6){a.wig=1;setPose(c,Math.floor(a.t/.2)%2?'crouchB':'crouchA')}
-    else if(a.t<2.3||(c.art.id==='ses'&&!a.hit&&a.t-dt<2.3)){a.wig=0;const u=Math.min(1,(a.t-1.6)/.7);setPose(c,u===1?'crouchA':'leap');const L=Math.max(0,Math.hypot(g.x-a.x0,g.z-a.z0)-.7),d=Math.hypot(g.x-a.x0,g.z-a.z0)||1;
-      c.x=a.x0+(g.x-a.x0)/d*L*u;c.z=a.z0+(g.z-a.z0)/d*L*u;c.jy=Math.sin(Math.PI*u)*.6;
-      if((c.art.id==='ses'?u>=.96:u>.8)&&!a.hit){a.hit=1;g.shake=1;if(g.k==='mouse'){const ux=(g.x-a.x0)/d,uz=(g.z-a.z0)/d,nx=g.x+ux*1.1,nz=g.z+uz*1.1;
-        if(inView(nx,nz,.5,.6)&&CUSH.every(q=>cover(seen(nx,nz,.45,.6),bedBox(q))<.12)){g.tx=nx;g.tz=nz}}}}
-    else if(a.t<2.9){c.jy=0;setPose(c,'crouchA')}
+  else if(isMouse(g.k)){
+    if(a.t<1.6){a.wig=!a.dash;setPose(c,Math.floor(a.t/.2)%2?'crouchB':'crouchA')}
+    else if(!a.hit||a.t<2.3){
+      a.wig=0;
+      const u=THREE.MathUtils.clamp((a.t-1.6)/.7,0,1);
+      setPose(c,u===1?'crouchA':'leap');
+      const progress=a.dash?THREE.MathUtils.smoothstep(u,0,1):u;
+      c.x=a.x0+(a.lx-a.x0)*progress;c.z=a.z0+(a.lz-a.z0)*progress;
+      c.jy=a.dash?0:Math.sin(Math.PI*u)*.6;
+      if(!a.hit&&u>=(c.art.id==='ses' ? .96 : 1)){
+        a.hit=1;g.shake=1;
+        for(const s of [1.1,.8,.5,.3]){
+          const nx=g.x+a.ux*s,nz=g.z+a.uz*s;
+          if(inView(nx,nz,.5,.6)&&CUSH.every(q=>q.off||cover(seen(nx,nz,.45,.6),bedBox(q))<.12)){
+            g.tx=nx;g.tz=nz;break;
+          }
+        }
+      }
+    }
+    else if(a.t<2.9){c.x=a.lx;c.z=a.lz;c.jy=0;setPose(c,'crouchA')}
     else{setPose(c,'sit');c.sayTxt=g.k==='mouse'?'잡았다':'톡톡'}}
   else if(g.k==='house'){if(a.t>1.6)c.sayTxt=null}   /* '쏙' 들어간 뒤엔 안에서 골골 */
   else if(g.k==='scratch'&&!(c.art.id==='ses'?c.art.scratch:c.art.play))g.shake=Math.max(g.shake,.6);
@@ -1491,7 +1560,7 @@ function tick(){
     const shift=c.mesh.position.x;
     c.sh.position.y=gy+.008;under(c.sh,x+right.x*shift,z+right.z*shift,.36);
     c.sh.rotation.z=-controls.getAzimuthalAngle();
-    c.sh.scale.set(THREE.MathUtils.clamp(c.mesh.scale.x*.96,.92,2.4),.56,1);
+    c.sh.scale.set(THREE.MathUtils.clamp(Math.abs(c.mesh.scale.x)*.96,.92,2.4),.56,1);
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
   if(petting.look(dt))field.material.uniforms.home.value=false;
@@ -1515,6 +1584,7 @@ function tick(){
       const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);
       if(!c.tagW&&document.fonts.status==="loaded")c.tagW=[c.tag.offsetWidth,c.tag.querySelector('.pl').offsetWidth,c.tag.offsetHeight];
       const face=faceBox(c.art.id,c.frame,!!c.art.still,Math.min(x0,x1),y0,Math.abs(x1-x0),y1-y0);
+      if(x1<x0)[face[0],face[2]]=[x0+x1-face[2],x0+x1-face[0]];
       c.tagHome=(face[0]+face[2])/2-sx;
       /* 세운 꼬리가 머리보다 훨씬 높으면 이름표는 꼬리 끝이 아니라 머리 위에 단다 */
       const drop=face[1]-y0;c.tagDrop=c.frame>=100&&drop>(y1-y0)*.15?drop:0;
