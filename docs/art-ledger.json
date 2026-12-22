@@ -2250,21 +2250,21 @@
  },
  "ses-seat#71": {
   "state": "통과",
-  "by": "t6y",
-  "proof": "output/12-17-검수/머리크기-1221/쎄쎄-세방향/README.md",
-  "proofSha": "0c5212a72a1f33af",
-  "playback": "3d1d46d4dbf1379d",
-  "parts": "output/12-17-검수/38-머리와-몸/쎄쎄-정면-HD/결맞춤/앉기-부위.json",
-  "partsSha": "a1fb8f49123ce2fe",
+  "by": "t73",
+  "proof": "docs/ses-front-1222/README.md",
+  "proofSha": "f5231f4094aa13fb",
+  "playback": "a8b63380d7d20479",
+  "parts": "docs/ses-front-1222/parts.json",
+  "partsSha": "d434784ff59e967b",
   "measured": {
-   "file": "output/12-17-검수/38-머리와-몸/쎄쎄-정면-HD/결맞춤/ses-71.png",
-   "sha": "685ef8a943469b40",
+   "file": "docs/ses-front-1222/ses-71.png",
+   "sha": "3b40457c20bd9fc4",
    "shape": "[784,1106,110.32372132415854,155.63524972515222,0.997,null,34,[0,0,0,0,0,0,0,0,0]]",
-   "pose": "6e6b77a48b6c21ce"
+   "pose": "3b34ece7b5cc4d74"
   },
-  "sha": "656a9b8501de6fa0",
+  "sha": "e5a15e4f93b0d055",
   "base": "6781939b1bf3e960",
-  "on": "2026-12-21"
+  "on": "2026-12-22"
  },
  "ses-seat#73": {
   "state": "통과",
