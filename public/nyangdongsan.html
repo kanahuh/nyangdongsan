@@ -647,7 +647,7 @@ function nextLeg(c,blocks,dt){
   return false;
 }
 /* 선물에 다 와서 자리를 맞추는 마지막 걸음. 이때만 비켜 가기와 밀려나기를 멈춘다 */
-const arriving=c=>!!c.goal&&!c.via&&Math.hypot(c.tx-c.x,c.tz-c.z)<1;
+const arriving=c=>!!c.goal&&(c.late||!c.via&&Math.hypot(c.tx-c.x,c.tz-c.z)<1);
 function walkTo(c,x,z,path=route(c.x,c.z,x,z,c)){
   Object.assign(c,{state:'walk',walkT:0,tx:x,tz:z,via:path.via,turns:path.turns??[],waitPath:0,blockedFor:0,prD:null,prT:0});
 }
@@ -1170,7 +1170,8 @@ function goGift(c,g){
   if(!g.busy&&path.cost>=2)return false;
   if(g.k==='scratch' && c.art.id==='gon')c.scratchView=walkingView(tx-c.x,tz-c.z,right);
   if(['scratch','peanut','churu','bowl','mouse','toy'].includes(g.k))preparePlay(c,g.k);
-  walkTo(c,tx,tz,path);c.goal=g;
+  // 재시도 때는 다른 아이가 차지한 경유지를 버리고 현재 위치에서 다시 출발한다.
+  walkTo(c,tx,tz,c.late?{via:null}:path);c.goal=g;
   g.busy=c;
   /* 앞을 가리는 아이는 도착하기 전에 비켜 준다 */
   for(const o of cats)if(o!==c&&!o.art.still&&o.state==='idle'&&o.onCush==null&&!o.act&&blocksPlay(o.x,o.z,o)>.15)Object.assign(o,{t:Math.min(o.t,.6),groomT:0});
@@ -1526,6 +1527,14 @@ function tick(){
       if(c.transition[0][1]<=0)c.transition.shift();
     }else if(c.state==='walk'){c.walkT+=dt;
       const blocks=obstacles(c,GIFTS,CUSH);
+      if(c.goal && c.late){
+        // 양보하다 늦어진 아이도 쉬는 친구를 뚫고 갈 수 없다. 좁은 길에서는
+        // 밀어내는 대신 친구의 몸통을 장애물처럼 돌아간다.
+        for(const o of cats)if(o!==c && o.onCush==null && o.state==='idle'){
+          const r=Math.min(.9,Math.hypot(c.tx-o.x,c.tz-o.z)-.03);
+          if(r>.5)blocks.push({x:o.x,z:o.z,rx:r,rz:r});
+        }
+      }
       if(!nextLeg(c,blocks,dt)){
         c.blockedFor=(c.blockedFor||0)+dt;
         if(c.blockedFor>(c.goal?2.5:1)){
