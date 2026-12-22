@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { todayLines } from '../public/meadow/shared-gifts.js';
+import { alive } from '../public/meadow/shared-gifts.js';
 
 const url = process.env.NYANG_TEST_URL;
 const post = (path,data,cookie='',origin=url) => fetch(url+path, {
@@ -69,12 +69,11 @@ test('shared gifts on an empty, isolated server', {skip:!url}, async () => {
   assert.equal(petted.find(p=>p.owner==='resident-ral').count,240);
 });
 
-test('today, in the cat\'s own words', () => {
-  const now=new Date(2026,11,21,12).getTime(), min=60000;
-  const g=(kind,ago)=>({kind,at:now-ago*min});
-  assert.deepEqual(todayLines('보리',[g('churu',5)],now),['보리가 선물로 받은 츄르를 먹었어요']);
-  assert.deepEqual(todayLines('잼잼',[g('churu',1),g('churu',9)],now),['잼잼이 선물로 받은 츄르를 먹었어요']);
-  assert.deepEqual(todayLines('랄',[g('house',1),g('house',50),g('bowl',30)],now),
-    ['랄이 숨숨집을 선물로 받았어요','랄이 전용 물그릇을 선물로 받았어요']);
-  assert.deepEqual(todayLines('보리',[g('churu',1),g('house',13*60)],now),[]);
+test('선물은 보낸 사람과 관계없이 츄르 3분, 나머지 7일 동안 보인다', () => {
+  const at=Date.UTC(2026,11,21,23,59);
+  for (const kind of ['churu','house','scratch','mouse','bowl','peanut']) {
+    const end=at+(kind==='churu'?3:7*24*60)*60000;
+    assert.equal(alive({kind,at},end-1),true);
+    assert.equal(alive({kind,at},end),false);
+  }
 });

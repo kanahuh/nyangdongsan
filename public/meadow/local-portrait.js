@@ -110,10 +110,10 @@ export async function localPortrait(){
     const alert='<p role="alert"></p>';
     function failure(limit=false){
       show('그림을 완성하지 못했어요',`
-        <p>${limit?'이 기기의 그림 생성 시험 횟수를 모두 썼어요.':'사진을 다시 골라 시도하거나 닮은 모습을 직접 고를 수 있어요.'}</p>
+        <p>${limit?'이 기기의 그림 생성 시험 횟수를 모두 썼어요.':'사진을 바꿔 다시 시도하거나 비슷한 생김새를 선택할 수 있어요.'}</p>
         <div class="portrait-actions">${alert}
           <button class="next portrait-retry" ${limit?'hidden':''}>다시 시도하기</button>
-          <button class="portrait-manual">사진 없이 직접 고르기</button>
+          <button class="portrait-manual">비슷한 생김새 선택하기</button>
         </div>`);
       find('.portrait-retry').onclick=()=>again(introduce);
       find('.portrait-manual').onclick=()=>again(browse);

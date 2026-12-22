@@ -4,6 +4,8 @@ import {originalAppearance,drawPortrait} from './portrait.js';
 
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const photoLimit = 8;
+const chooseAppearance = '비슷한 생김새 선택하기';
+const reselectAppearance = '생김새 다시 선택하기';
 function submissionId() {
   if(crypto.randomUUID)return crypto.randomUUID();
   const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -83,9 +85,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     const tiles=items=>items.map(({look,label})=>
       `<button type="button" data-look="${look}" aria-pressed="${chosen?.look===look}"><img src="${portrait(look)}" alt="">${label}</button>`).join('');
     const choices=()=>`
-      <h3>${breeds[0].name} · 코숏</h3>
       <div class="looks">${tiles(breeds[0].coats)}</div>
-      <h3>다른 품종</h3>
       <div class="looks breeds">${tiles(breeds.slice(1).flatMap(b=>b.coats))}</div>`;
     let submitting=false;
     dialog.oncancel = e => { if(submitting)e.preventDefault(); };
@@ -114,7 +114,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     }
 
     function browse() {
-      show('무늬·품종 고르기',choices(),introduce);
+      show(chooseAppearance,choices(),introduce);
       find('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
       for(const button of dialog.querySelectorAll('[data-look]'))button.onclick=()=>{
         if(confirmedLook?.look!==button.dataset.look)confirmedLook=null;
@@ -141,7 +141,6 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
             <button type="button" class="manual">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.6 10 3 3.5q0-1.4 1.3-.6L9 6a14 14 0 0 1 6 0l4.7-3.1q1.3-.8 1.3.6l-.6 6.5C25 25-1 25 3.6 10Z"/><path d="M8 12v1m8-1v1m-5 2h2l-1 1Z"/></svg>
               <span></span>
-              <small>코숏 무늬·품종 선택</small>
             </button>
           </div>
           <input hidden type="file" id="files" accept="${photoTypes.join(',')}" multiple>
@@ -187,14 +186,14 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
         const full = photos.length === photoLimit;
         const mode=photos.length?'photos':chosen?'manual':'empty';
         find('.appearance-options').dataset.mode=mode;
-        find('#photo-label span').textContent=chosen?'직접 고른 모습':photos.length?`고른 사진 ${photos.length}/${photoLimit}장`:'아이의 모습';
+        find('#photo-label span').textContent=chosen?'선택한 생김새':photos.length?`고른 사진 ${photos.length}/${photoLimit}장`:'아이의 모습';
         find('#photo-label small').hidden=mode!=='empty';
         find('#upload span').textContent = busy?'사진을 여는 중…':full?'8장 선택 완료':photos.length?'사진 더 고르기':chosen?'사진으로 바꾸기':'사진으로 만들기';
         upload.disabled = busy || full;
         find('.picked').innerHTML=chosen?`<img alt="${chosen.label}"><strong>${chosen.label}</strong>`:'';
         if(chosen)find('.picked img').src=confirmedLook?.src || portrait(chosen.look);
         find('.manual').disabled=busy;
-        find('.manual span').textContent=chosen?'무늬·품종 바꾸기':'비슷한 아이 고르기';
+        find('.manual span').textContent=chosen?reselectAppearance:chooseAppearance;
         find('#photo-note').hidden=!session||!!chosen;
         next.hidden=!photos.length&&!chosen;
         next.disabled=busy||next.hidden;
@@ -310,7 +309,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
         },()=>{
           if(!dialog.open || !next.isConnected)return;
           next.disabled=false;
-          find('.form-error').textContent='다른 창에서 만들고 있는지 확인할 수 없어요. 잠시 뒤 다시 시도하거나 사진 없이 직접 골라 주세요.';
+          find('.form-error').textContent='다른 창에서 만들고 있는지 확인할 수 없어요. 잠시 뒤 다시 시도하거나 사진 없이 비슷한 생김새를 선택해 주세요.';
         });
       };
     }
@@ -335,7 +334,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
             <label>콧등<select data-part="blaze"><option value="original">기본</option><option value="fine">가늘게</option><option value="wide">넓게</option><option value="left">왼쪽으로</option><option value="right">오른쪽으로</option></select></label>
           </div>
         <details class="custom">
-          <summary>무늬·품종 바꾸기</summary>
+          <summary>${reselectAppearance}</summary>
           ${choices()}
         </details>`}
         <div class="arrive">
@@ -386,7 +385,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
         } catch {
           if(!current() || run!==generation)return;
           if(generated)return session.failure();
-          progress.textContent='그림을 열지 못했어요. 연결을 확인하고 무늬를 다시 골라 주세요.';
+          progress.textContent='그림을 열지 못했어요. 연결을 확인하고 생김새를 다시 선택해 주세요.';
           custom.open=true;
         }
       };

@@ -451,9 +451,8 @@ export function catMaterial(id,tint) {
       body:{value:new THREE.Vector2()},lap:{value:-1},turn:{value:0},
       breath:{value:new THREE.Vector4()},chest:{value:new THREE.Vector4()},belly:{value:new THREE.Vector2()},
       tail:{value:new THREE.Vector3()},sway:{value:new THREE.Vector2()},
-      gait:{value:new THREE.Vector4()},gaitTail:{value:new THREE.Vector4()},gaitCell:{value:new THREE.Vector3()},
+      useWalkRig:{value:false},gaitTail:{value:new THREE.Vector4()},gaitCell:{value:new THREE.Vector3()},
       ear:{value:new THREE.Vector4(0,1,0,1)},flick:{value:0},
-      neck:{value:new THREE.Vector4()},neckSide:{value:new THREE.Vector2()},
       tailSide:{value:new THREE.Vector2()},tailBand:{value:new THREE.Vector4()},
       swish:{value:0},swishRoot:{value:new THREE.Vector4()},swishEdge:{value:new THREE.Vector4()},
       swishX:{value:new THREE.Vector4()},swishY:{value:new THREE.Vector4()}
@@ -464,31 +463,24 @@ export function catMaterial(id,tint) {
       uniform float turn;
       uniform vec3 tail;   // root height, inner edge, side (1 right, -1 left, 0 the whole top)
       uniform vec2 sway;   // width at the tip in cell units, phase
-      // Walking head and tail, in pixels of the cell. See walkRigs.
-      uniform vec4 gait;       // head turn, sideways, down, on
+      // The walking drawings keep the head still. Only the ears and tail move.
+      uniform bool useWalkRig;
       uniform vec4 gaitTail;   // root row, tip row, reach, phase
       uniform vec3 gaitCell;   // width, height, 1 when the view is mirrored
       uniform vec4 ear;        // centre column, half width, tip row, root row
       uniform float flick;     // how far the tip goes, in pixels
-      uniform vec4 neck;       // pivot, the row where the head ends, the row where the body holds still
-      uniform vec2 neckSide,tailSide;
+      uniform vec2 tailSide;
       uniform vec4 tailBand;   // the tail in front of the head, seen from behind
       float ease(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
       vec2 walkRig(vec2 p){
         bool m=gaitCell.z>.5;
         if(m)p.x=gaitCell.x-p.x;
         vec2 q=p;
-        // The whole face shares one rigid turn. Only the neck bends.
-        float w=1.-ease(neck.z,neck.w,p.y);
-        if(neckSide.x!=neckSide.y)w*=ease(neckSide.x,neckSide.y,p.x);
-        float a=gait.x*w,c=cos(a),s=sin(a);
         if(flick!=0.){
           float e=clamp((ear.w-p.y)/(ear.w-ear.z),0.,1.1);
           e*=e*(1.-ease(ear.y*.6,ear.y*1.5,abs(p.x-ear.x)));
           q+=e*vec2(flick,.35*abs(flick));
         }
-        vec2 d=q-neck.xy;
-        q=neck.xy+vec2(c*d.x-s*d.y,s*d.x+c*d.y)+gait.yz*w;
         float h=max(0.,(gaitTail.x-p.y)/(gaitTail.x-gaitTail.y));
         float on=1.;
         if(tailSide.x!=tailSide.y)on=ease(tailSide.x,tailSide.y,p.x);
@@ -511,7 +503,7 @@ export function catMaterial(id,tint) {
           float on=tail.z==0. ? 1. : smoothstep(tail.y,tail.y+.08,at);
           q.x+=sway.x*on*h*h*(3.-h)*.5*sin(sway.y-1.3*h);
         }
-        if(gait.w>0.){
+        if(useWalkRig){
           vec2 p=local*gaitCell.xy,d=walkRig(p)-p;
           q.xy+=vec2(d.x,-d.y)/gaitCell.xy;
         }
@@ -617,36 +609,24 @@ export function catMaterial(id,tint) {
 // Where the raised tail leaves the body in each walking view. From the
 // front and back only the part above the ears is free to move.
 const tailRoots={jam:[.52,.72],gon:[.63,.92],ses:[.61,.91],ral:[.65,.92]};
-// Full-size walking views, in pixels of their cells: neck pivot and the rows the
-// neck bends over, the columns from chest to face, the tail from root to tip,
-// and each ear: centre, half width, tip row, root row.
+// Cell pixels: tail from root to tip and reach, then each ear's centre,
+// half width, tip row, root row and signed flick distance.
 // A cat gets its own rows only with its own full-size walk.
-const sideRig={neck:[850,440,425,590],neckSide:[640,755],tail:[450,30,46],tailSide:[620,325],
-  ears:[[885,65,92,270]]};
+const sideRig={tail:[450,30,46],tailSide:[620,325],ears:[[885,65,92,270,11]]};
 const walkRigs={ses:{
   120:sideRig,128:{...sideRig,mirrored:true},
-  136:{neck:[250,440,430,570],neckSide:[490,378],tail:[400,20,46],tailSide:[400,615],
-    ears:[[137,50,110,235],[318,62,108,245]]},
-  144:{neck:[670,450,455,590],neckSide:[430,545],tail:[430,30,46],tailSide:[550,370],
-    ears:[[603,62,135,275],[787,52,130,250]]},
-  152:{neck:[196,470,455,580],tail:[142,20,16],roll:true,ears:[[95,48,145,255],[290,50,145,255]]},
-  160:{neck:[196,400,385,500],tail:[520,20,30],band:[95,152,242,300],roll:true,ears:[[92,52,115,225],[300,55,115,225]]}
+  136:{tail:[400,20,46],tailSide:[400,615],ears:[[137,50,110,235,-11],[318,62,108,245,11]]},
+  144:{tail:[430,30,46],tailSide:[550,370],ears:[[603,62,135,275,-11],[787,52,130,250,11]]},
+  152:{tail:[142,20,16],ears:[[95,48,145,255,-11],[290,50,145,255,11]]},
+  160:{tail:[520,20,30],band:[95,152,242,300],ears:[[92,52,115,225,-11],[300,55,115,225,11]]}
 }};
 const none=[0,0,0,0];
 function walkMotion(c,time,frame,w,h) {
   const u=c.mesh.material.uniforms, stepping=frame>=120;
   const rig=walkRigs[c.art.id]?.[stepping ? frame&~7 : {105:136,109:144,113:152}[frame]];
-  if(!rig||c.act){u.gait.value.w=0;c.gaitOn=0;return false;}
-  // Ease in with the first step and out again while standing.
-  const dt=Math.min(.1,Math.max(0,time-(c.gaitAt??time)));
-  c.gaitAt=time;
-  c.gaitOn=THREE.MathUtils.clamp((c.gaitOn||0)+(stepping?dt:-dt)/.18,0,1);
-  const on=c.gaitOn, ph=c.step/.07467*Math.PI/4;   // one turn for every eight drawings
-  const side=Math.sin(ph), nod=Math.sin(ph*2);
-  u.gait.value.set((rig.roll ? .0314*side : .0332*Math.sin(ph*2+.6))*on,(rig.roll ? 6*side : 4*Math.sin(ph*2-.9))*on,6*nod*on,1);
+  u.useWalkRig.value=!!rig&&!c.act;
+  if(!u.useWalkRig.value)return false;
   u.gaitCell.value.set(w,h,rig.mirrored?1:0);
-  u.neck.value.fromArray(rig.neck);
-  u.neckSide.value.fromArray(rig.neckSide??none);
   u.gaitTail.value.set(...rig.tail,time*4.4+c.index*1.7);
   u.tailSide.value.fromArray(rig.tailSide??none);
   u.tailBand.value.fromArray(rig.band??none);
@@ -654,7 +634,7 @@ function walkMotion(c,time,frame,w,h) {
   const clock=time+c.index*3.1, first=seatedMotion(clock).ear, second=seatedMotion(clock+11.4).ear;
   const ear=rig.ears[second>first ? rig.ears.length-1 : 0];
   u.ear.value.fromArray(ear);
-  u.flick.value=Math.max(first,second)*(ear[0]<rig.neck[0] ? -11 : 11);
+  u.flick.value=Math.max(first,second)*ear[4];
   return true;
 }
 function swayTail(c,time,frame,width,w,h) {

@@ -59,7 +59,7 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
 <div id="meadow-note" role="status"></div>
 <dialog id="welcome" aria-labelledby="greeting" aria-describedby="why">
   <h2 id="greeting" tabindex="-1">여기는 냥동산이에요</h2>
-  <p id="why">고양이별로 떠난 아이들이<br>친구들과 뛰놀고 낮잠도 자는 곳이에요.</p>
+  <p id="why">고양이별로 떠난 아이들이<br>풀밭을 거닐고 낮잠도 자는 곳이에요.</p>
   <button class="visit">초원 둘러보기</button>
   <button class="join">우리 아이 데려다 주기</button>
   <button class="dismiss" aria-label="닫기">×</button>
@@ -69,7 +69,6 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
   <img id="face" alt="" hidden>
   <h2 id="cn"></h2>
   <p id="cd"></p>
-  <ul id="today" aria-label="오늘의 기록" hidden></ul>
   <div id="seek" hidden><input id="seekName" type="search" placeholder="이름으로 찾기" aria-label="아이 이름으로 찾기" autocomplete="off" enterkeyhint="search" maxlength="20"><p id="seekNone" role="status"></p></div>
   <div id="choices"></div>
   <button id="giftBtn">선물하기</button>
@@ -1210,7 +1209,7 @@ const petting=bindPetting({canvas:cv,camera,controls,setPose,
     const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return [(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]};
     const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);return [Math.min(x0,x1),y0,Math.max(x0,x1),y1];
   }});
-const park=bindPark({cats,gifts,placeGift,count,today:sharedGifts.today,startPetting:petting.begin});
+const park=bindPark({cats,gifts,placeGift,count,startPetting:petting.begin});
 const showCat=park.showCat;
 Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   CATS.forEach((def,i)=>makeCat(def,i,art[i]));

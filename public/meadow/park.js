@@ -1,9 +1,9 @@
-import {petTotal,pettedToday,refreshPets} from './petting.js';
+import {petTotal,refreshPets} from './petting.js';
 
-export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
+export function bindPark({cats,gifts,placeGift,count,startPetting}) {
   const byId = id => document.getElementById(id);
   const panel = byId('card'), face = byId('face'), title = byId('cn'), date = byId('cd');
-  const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn'), record = byId('today');
+  const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn');
   const seek = byId('seek'), seekName = byId('seekName'), seekNone = byId('seekNone');
   let active = null;
   const pet = Object.assign(document.createElement('button'),{id:'petBtn',textContent:'쓰다듬기'});
@@ -33,8 +33,8 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
     title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
     pet.hidden = false;
-    showToday();
-    refreshPets().then(()=>{ if (active === cat) showToday(); });
+    showHearts();
+    refreshPets().then(()=>{ if (active === cat) showHearts(); });
     for(const button of list.querySelectorAll('button')){
       button.hidden=!!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
     }
@@ -43,10 +43,7 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
     list.hidden = true;
     open();
   }
-  function showToday() {
-    const lines = [...pettedToday(active),...today(active)];
-    record.replaceChildren(...lines.map(line=>Object.assign(document.createElement('li'),{textContent:line})));
-    record.hidden = !lines.length;
+  function showHearts() {
     const total = petTotal(active);
     hearts.hidden = !total;
     hearts.textContent = '♥\uFE0E ' + total.toLocaleString('ko-KR');
@@ -62,7 +59,7 @@ export function bindPark({cats,gifts,placeGift,count,today,startPetting}) {
     title.textContent = '아이 찾기';
     date.textContent = '';
     choices.hidden = seek.hidden = false;
-    face.hidden = list.hidden = give.hidden = record.hidden = pet.hidden = hearts.hidden = true;
+    face.hidden = list.hidden = give.hidden = pet.hidden = hearts.hidden = true;
     seekName.value = '';
     listCats();
     open();

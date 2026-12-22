@@ -1,33 +1,13 @@
-// Gifts live on the server so every visitor sees the same ones (S14·S17·S22).
+// Gifts live on the server so every visitor sees the same ones (S14·S17).
 // Where a gift lies is this device's own choice; what it is and when it came is shared.
 const minute = 60000, eating = 3*minute, week = 7*24*60*minute;
-const names = {churu:'츄르', house:'숨숨집', scratch:'스크래쳐', mouse:'쥐돌이', peanut:'땅콩 캣잎', bowl:'전용 물그릇'};
-
 function newId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6]&15)|64; b[8] = (b[8]&63)|128;
   return Array.from(b,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
 }
-// 받침이 있으면 앞의 조사, 없으면 뒤의 조사
-const josa = (word,closed,open) => {
-  const code = word.charCodeAt(word.length-1) - 0xac00;
-  return word + (code >= 0 && code < 11172 && code % 28 ? closed : open);
-};
 export const alive = (gift,now=Date.now()) => now - gift.at < (gift.kind === 'churu' ? eating : week);
-
-// 오늘 있었던 일만, 선물 종류마다 한 줄. 횟수는 쓰지 않는다(Q12).
-export function todayLines(name,gifts,now=Date.now()) {
-  const midnight = new Date(now).setHours(0,0,0,0), seen = new Set(), who = josa(name,'이','가');
-  return gifts.filter(g => g.at >= midnight && names[g.kind] && (g.kind !== 'churu' || !alive(g,now)))
-    .sort((a,b) => b.at - a.at)
-    .filter(g => !seen.has(g.kind) && seen.add(g.kind))
-    .map(g => {
-      const thing = josa(names[g.kind],'을','를');
-      return g.kind === 'churu' ? `${who} 선물로 받은 ${thing} 먹었어요`
-        : `${who} ${thing} 선물로 받았어요`;
-    });
-}
 
 // place(gift,cat): 바닥에 놓기 · remove(g): 치우기 · visit(cat,g): 다가가기
 // offer(cat,gift): 바닥 선물을 쓰지 못하는 새 아이가 앉아서 받기. 받았으면 true
@@ -107,7 +87,6 @@ export function bindSharedGifts({cats,placed,max,place,remove,visit,offer,note,c
   }
   return {
     give, refresh, apply,
-    finish: g => { if (g.k === 'churu' && g.id) finished.add(g.id); },
-    today: cat => todayLines(cat.def.name,gifts.filter(g => g.owner === cat.owner))
+    finish: g => { if (g.k === 'churu' && g.id) finished.add(g.id); }
   };
 }

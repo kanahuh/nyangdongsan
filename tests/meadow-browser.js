@@ -61,6 +61,10 @@ async function exercise(){
   const dirs=[[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,-1]];
   const rows=dirs.map(v=>walkingView(...v,right));
   const outsideCurl=new Map();
+  // Hold time (ears and tail) and the drawing fixed. A fractional change in
+  // step used to rotate and translate the head even within the same drawing.
+  const poseInputs=c=>JSON.stringify(Object.values(c.mesh.material.uniforms)
+    .map(({value})=>value?.isTexture ? value.uuid : value));
   check(rows.join(',')==='112,104,108,100,40,116','6방향 선택');
   for(const c of cats){
     let left=0,rightWidth=0;
@@ -68,6 +72,14 @@ async function exercise(){
     for(const n of rows)for(let i=0;i<8;i++){
       c.transition=[];c.view=n;c.step=(i+.5)*.07467;
       drawCat(c,0);
+      if(c.art.id==='ses'){
+        drawCat(c,.3);
+        const pose=poseInputs(c);
+        c.step=(i+.8)*.07467;
+        drawCat(c,.3);
+        check(pose===poseInputs(c),'쎄쎄 걸음 사이 머리 흔들림 #'+c.frame);
+        check(c.mesh.material.uniforms.useWalkRig.value,'쎄쎄 귀·꼬리 움직임 #'+c.frame);
+      }
       drawn.add(c.frame);
       if(n===100)left+=c.mesh.scale.x;
       if(n===40)rightWidth+=c.mesh.scale.x;
@@ -194,14 +206,33 @@ async function exercise(){
   for(const [i,c] of cats.entries()){
     [c.x,c.z]=positions[i];c.state='idle';c.pose='sit';c.t=1e5;
   }
+  // One button press counts once, even when several hearts appear during zoom.
+  const ses=cats.find(c=>c.art.id==='ses');
+  Object.assign(ses,{view:112,transition:[],lastState:'idle',groomT:0});
+  const petsBefore=petTotal(ses);
+  click('#find');query('#choices').children[cats.indexOf(ses)].click();
+  check(!query('#today')&&!query('#card').textContent.includes('오늘의 기록'),'카드에 일별 기록이 남음');
+  click('#petBtn');
+  for(let j=0;j<18;j++)tick();
+  check(petTotal(ses)===petsBefore+1&&document.querySelectorAll('.heart').length===5,'쓰다듬기 한 번과 하트 연출');
+  check(ses.purrOn&&!controls.enabled,'쎄쎄 쓰다듬기와 골골');
+  dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  for(let j=0;j<96;j++)tick();
+  check(controls.enabled&&!query('.heart'),'쓰다듬기 복귀');
   click('#bring');
   check(!query('#upload').getClientRects().length && query('#files').disabled
     && !query('#photo-note').getClientRects().length && query('#arrival .next').hidden,
     '미리보기에서 사진 선택이나 생성 표시');
+  const checkAppearanceLabels=()=>check(!/코숏|품종|코리안 쇼트헤어/.test(query('#arrival').textContent),'등록 화면의 분류 문구');
+  checkAppearanceLabels();
+  check(query('#arrival .manual').textContent.trim()==='비슷한 생김새 선택하기','생김새 선택 버튼');
   click('#arrival .manual');
-  check(document.querySelectorAll('#arrival [data-look]').length===23,'직접 고르기 목록');
+  checkAppearanceLabels();
+  check(query('#arrival-title').textContent==='비슷한 생김새 선택하기','생김새 선택 제목');
+  check(document.querySelectorAll('#arrival [data-look]').length===23,'생김새 23종 유지');
   click('[data-look="coats/russian-blue"]');
   check(!query('#petname').value&&query('#arrival .picked img').getAttribute('alt')==='러시안 블루','이름 없이 품종 선택');
+  check(query('#arrival .manual').textContent.trim()==='생김새 다시 선택하기','생김새 재선택 버튼');
   click('#arrival .manual');
   click('[data-look="coats/ksh-09"]');
   check(query('#arrival .picked img').alt==='턱시도' && !query('#upload').getClientRects().length
@@ -214,6 +245,8 @@ async function exercise(){
   query('#petname').value='검증';
   click('#arrival .next');
   await waitUntil(()=>query('.public-card:not([hidden])') && !query('#arrival .next').disabled,'첫 모습');
+  checkAppearanceLabels();
+  check(query('#arrival .custom summary').textContent==='생김새 다시 선택하기','확인 화면에서 생김새 재선택');
   check(query('.who b').textContent==='검증'&&!query('.who span').textContent,'공개 전 이름과 날짜 공란');
   check(cats.length===4 && !query('.public-card img[src^="blob:"]'),'등록 전 비공개');
   const eyes=query('#arrival [data-part="eyes"]');

@@ -88,7 +88,6 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #welcome .dismiss {position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;background:#f3eedf;font:24px/1 sans-serif}
 @media (max-height:540px) {#welcome {margin-top:16px}}
 
-#today {list-style:none;margin:14px 0 0;padding:11px 14px;border-radius:18px;background:#f5f1e4;font-size:15px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
 #gifts p {grid-column:1/-1;margin:4px 0 0;color:#73604b;font-size:14px;line-height:1.5;word-break:keep-all}
 
 #petBtn {border-radius:40px;padding:13px 25px;font-weight:700;margin:19px 8px 0 0;background:#f8dcd6}

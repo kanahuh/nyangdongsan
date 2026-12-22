@@ -1,39 +1,48 @@
 // Petting (S21·S26). The meadow leans in, a finger strokes the cat and the cat
-// answers in its own pose. A sleeping cat never wakes. One heart is one stroke.
-const saved = new Map(), totals = new Map(), waiting = new Map();
+// answers in its own pose. A sleeping cat never wakes. Only strokes count towards the card total.
+import {faceBox} from './tags.js';
+
+const totals = new Map(), waiting = new Map(), saving = new Set();
+let writeVersion = 0;
 const local = location.protocol === 'file:';
 const known = /^(resident-[a-z]+|guest-[0-9a-f]{8}-[0-9a-f-]{27})$/;
 
 export async function refreshPets() {
   if (local) return;
   try {
+    // A read that overlaps a save could either miss that batch or count it twice.
+    // Wait for its result and discard any snapshot taken before a newer write.
+    while (saving.size) await Promise.all(saving);
+    const version = writeVersion;
     const response = await fetch('/api/pets',{cache:'no-store',signal:AbortSignal.timeout(10000)});
     if (!response.ok) return;
-    const now = Date.now();
-    for (const {owner,age,count} of (await response.json()).pets) {
-      saved.set(owner,Math.max(saved.get(owner) || 0,now-age*1000));
-      totals.set(owner,count + (waiting.get(owner) || 0));
+    const {pets} = await response.json();
+    if (version !== writeVersion) return;
+    for (const {owner,count} of pets) {
+      totals.set(owner,Math.max(totals.get(owner) || 0,count + (waiting.get(owner) || 0)));
     }
   } catch { /* Keep what is here. The next card tries again. */ }
 }
 export const petTotal = cat => totals.get(cat.owner) || 0;
-export function pettedToday(cat,now=Date.now()) {
-  const {name} = cat.def, code = name.charCodeAt(name.length-1) - 0xac00;
-  const closed = code >= 0 && code < 11172 && code % 28;
-  return saved.get(cat.owner) >= new Date(now).setHours(0,0,0,0)
-    ? [`쓰다듬어 주니 ${name}${closed ? '이' : '가'} 골골했어요`] : [];
-}
 // Strokes are kept together and sent once the hand rests.
-async function send(owner) {
+function send(owner) {
   const times = Math.min(30,waiting.get(owner) || 0);
   if (!times || local || !known.test(owner)) return;
   waiting.set(owner,waiting.get(owner)-times);
+  writeVersion++;
+  const request = saveBatch(owner,times);
+  saving.add(request);
+  request.finally(()=>saving.delete(request));
+}
+async function saveBatch(owner,times) {
   try {
     const response = await fetch('/api/pets',{
       method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
       body:JSON.stringify({owner,times}),signal:AbortSignal.timeout(12000)
     });
     if (!response.ok) throw new Error('unavailable');
+    // A successful HTTP response may still mean the per-minute limit was reached.
+    if (!(await response.json()).created) totals.set(owner,totals.get(owner)-times);
   } catch { waiting.set(owner,(waiting.get(owner) || 0)+times); return; }
   if (waiting.get(owner) > 0) send(owner);
 }
@@ -43,9 +52,34 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   let cat = null, zoom = 1, at = null, finger = null, clock = 0, box = null, resting;
 
+  // Staggered pairs float beside the face. Track it during the zoom.
+  const hearts = [[0,-1,0,0],[.1,1,4,10],[.22,-1,24,22],[.34,1,29,-5],[.46,-1,3,-22]];
+  let elapsed = 0;
+  const burst = [];
+  function flourish(dt) {
+    elapsed += dt;
+    if (elapsed > 2 && burst.length === hearts.length) return;
+    const [x0,y0,x1,y1] = box;
+    const face = faceBox(cat.art.id,cat.frame,!!cat.art.still,x0,y0,x1-x0,y1-y0);
+    const cx = (face[0]+face[2])/2, cy = Math.max(102,(face[1]+face[3])/2);
+    const spread = Math.max(63,(face[2]-face[0])/2+24);
+    for (const [i,[delay,side,dx,dy]] of hearts.entries()) {
+      if (!calm.matches && elapsed < delay) break;
+      const mark = burst[i] ??= heart(cx,cy);
+      if (!mark.isConnected) continue;
+      const x = cx+side*(spread+dx);
+      mark.style.left = Math.min(innerWidth-16,Math.max(16,x))+'px';
+      mark.style.top = cy-26-dy+'px';
+    }
+  }
   function begin(target) {
     end();
     cat = target;
+    box = null;
+    elapsed = 0;
+    // Closing the card returns focus to Find. Space should stroke the cat.
+    canvas.tabIndex = -1;
+    canvas.focus({preventScroll:true});
     cat.petTime = 0;
     controls.enabled = false;
     // The first stroke answers the button, so it is clear what a finger does.
@@ -55,6 +89,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     if (!cat) return;
     clearTimeout(resting);
     send(cat.owner);
+    for (const mark of burst.splice(0)) mark.remove();
     if (cat.state === 'idle') cat.t = Math.max(cat.t,4);
     cat = finger = null;
     controls.enabled = true;
@@ -63,20 +98,20 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     const {owner} = cat;
     totals.set(owner,petTotal(cat)+1);
     waiting.set(owner,(waiting.get(owner) || 0)+1);
-    saved.set(owner,Date.now());
     cat.petted = 2.6;
     if (x == null && box) [x,y] = [(box[0]+box[2])/2,box[1]+(box[3]-box[1])*.35];
-    if (x != null) heart(x,y);
+    if (x != null) heart(x+Math.random()*36-18,y);
     clearTimeout(resting);
     resting = setTimeout(()=>send(owner),1500);
   }
   function heart(x,y) {
     const mark = Object.assign(document.createElement('span'),{className:'heart',textContent:'♥\uFE0E'});
     mark.setAttribute('aria-hidden','true');
-    mark.style.left = x + Math.random()*36-18 + 'px';
+    mark.style.left = x + 'px';
     mark.style.top = y-26 + 'px';
-    mark.onanimationend = () => mark.remove();
+    mark.onanimationend = mark.onanimationcancel = () => mark.remove();
     document.body.append(mark);
+    return mark;
   }
   const on = e => box && e.clientX > box[0]-24 && e.clientX < box[2]+24 && e.clientY > box[1]-24 && e.clientY < box[3]+24;
   canvas.addEventListener('pointermove',e => {
@@ -152,6 +187,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
       const left = Math.min(width-w,Math.max(0,at[0]*width-w/2)), top = Math.min(height-h,Math.max(0,at[1]*height-h/2));
       camera.setViewOffset(width,height,left,top,w,h);
       box = cat && project(cat);
+      if (box) flourish(dt);
       return true;
     }
   };
