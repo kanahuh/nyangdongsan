@@ -500,11 +500,11 @@ function under(shade,x,z,depth){
   shade.position.x=x+back.x*depth*.4;shade.position.z=z+back.z*depth*.4;
 }
 /* 방석은 비스듬히 내려다본 그림 한 장이다. 멀수록 더 낮게 내려다보이므로 그만큼 납작해야 뒤쪽이 들려 보이지 않는다 */
-const lowness=k=>{const e=Math.atan2(opening.position.y,opening.position.z-k.z);return Math.sin(e)+.15*Math.cos(e)};
+const lowness=(k,eye=opening.position)=>{const e=Math.atan2(eye.y,Math.max(.5,Math.hypot(eye.x-k.x,eye.z-k.z)));return Math.sin(e)+.15*Math.cos(e)};
 function updateCushions(){
   if(cushion.image&&!bedShadow.image)makeBedShadow(cushion.image);
   for(const k of CUSH){
-    k.flat=Math.min(1,lowness(k)/lowness(CUSH[0]));k.top=.75*BED*k.flat;
+    k.flat=Math.min(1,lowness(k,camera.position)/lowness(CUSH[0]));k.home=Math.min(1,lowness(k)/lowness(CUSH[0]));k.deep=2.16*BED*k.flat/lowness(k,camera.position);   /* 낮게 볼수록 납작하게. deep은 그림이 땅에서 차지하는 앞뒤 길이 */k.top=.75*BED*k.flat;
     k.m.material.color.setRGB(1,1,1).lerp(TOD.t,.45);
     k.m.quaternion.copy(camera.quaternion);
     // 그림 밑선의 기울기(폭 5~95%에서 약 0.84도)를 거리별 세로 배율에 맞춰 바로잡는다.
@@ -610,7 +610,7 @@ function inView(x,z,half=BODY[0],high=BODY[1]){
   const [l,b,r]=seen(x,z,half,high);
   return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
 }
-const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.flat||1),0,view);
+const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.home||1),0,view);
 const nests=owner=>owner==='resident-gon'||!!cats.find(o=>o.owner===owner)?.art.rig?.nest;
 const giftSize=(k,owner)=>{const width=k==='house'&&nests(owner)?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
 /* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
@@ -729,7 +729,10 @@ const hidden=(x,z,skip,half=BODY[0],high=BODY[1])=>{
   return GIFTS.reduce((n,g)=>g!==skip&&g.z>z?n+share(giftBox(g),me):n,0);
 };
 /* 방석에 가려지거나 방석을 밟는 자리, 자는 아이를 가리는 자리만 막는다. 빈 방석 앞에 앉는 것은 괜찮다 */
-const bedBlocks=(x,z,limit,c)=>{const me=seen(x,z,...BODY);
+const behindBed=(x,z)=>{const low=seen(x,z,.95,1.05);
+  return CUSH.some(k=>{if(k.off)return false;const deep=2.16*BED*(k.home||1)/lowness(k),u=(x-k.x)/(2.2*BED);
+    return k.z-z>deep*(.5+.5*Math.sqrt(Math.max(0,1-u*u)))-.15&&share(bedBox(k),low)>.12})};
+const bedBlocks=(x,z,limit,c)=>{if(behindBed(x,z))return true;const me=seen(x,z,...BODY);
   return CUSH.some(k=>!k.off&&cover(me,bedBox(k))>limit&&(k.slots.some(o=>o&&o!==c)||z<k.z+.6||Math.hypot(x-k.x,(z-k.z)*1.4)<k.r+.7));};
 /* 앞의 아이가 뒤의 아이를 가리는 정도. 뒤의 아이가 웅크리거나 엎드려 낮아져도 보이는지 본다 */
 const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];return share(seen(fx,fz,...BODY),seen(bx,bz,.95,1.05))};
@@ -783,7 +786,7 @@ function leastCrowded(c){
   let best=Infinity,spot=[0,1];
   for(let i=0;i<400;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(!inView(x,z))continue;
-    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6;
+    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6+(behindBed(x,z)?6:0);
     if(n<best){best=n;spot=[x,z]}}
   return spot;
 }
@@ -795,16 +798,21 @@ document.fonts.addEventListener('loadingdone',()=>{for(const c of cats)c.tagW=nu
 function sortDrawings(){
   camera.getWorldDirection(ahead);
   const far=(x,z)=>(x-camera.position.x)*ahead.x+(z-camera.position.z)*ahead.z;
+  const side=Math.hypot(ahead.x,ahead.z)||1,ax=ahead.x/side,az=ahead.z/side;
+  const spot=(x,z)=>{let d=far(x,z);
+    for(const k of CUSH)if(!k.off){const dx=x-k.x,dz=z-k.z,back=(dx*ax+dz*az)/k.deep,u=(dz*ax-dx*az)/(2.2*BED),edge=.5+.5*Math.sqrt(Math.max(0,1-u*u));
+      if(back>0&&back<edge){const front=far(k.x,k.z);d=Math.min(d,front-.009+(far(x,z)-front)*.0009)}}   /* 서로의 앞뒤는 그대로 두고 베개 위에서 자는 아이보다는 뒤 */
+    return d};
   const list=[];
   for(const k of CUSH){
     list.push([far(k.x,k.z),k.m]);
   }
   // 컵은 앞쪽 테두리까지 부피가 있다. 혀가 실제로 물에 닿는 동안만 아이를 앞으로 그린다.
-  const giftDepth=g=>far(g.x,g.z)-(g.k==='bowl'?g.m.scale.x/2:0);
+  const giftDepth=g=>spot(g.x,g.z)-(g.k==='bowl'?g.m.scale.x/2:0);
   for(const g of GIFTS)list.push([giftDepth(g),g.m]);
   for(const b of BFLY)list.push([far(b.x,b.z),b.m]);
   for(const c of cats){
-    let d=far(c.x,c.z);
+    let d=spot(c.x,c.z);
     if(c.act&&(c.act.g.k!=='bowl'||c.frame===12))d=Math.min(d,giftDepth(c.act.g)-.01);
     if(c.crossTray)d=Math.min(d,far(c.crossTray.x,c.crossTray.z)-.01);
     for(const g of GIFTS)if(g.k!=='bowl'&&g.k!=='house'&&Math.hypot(c.x-g.x,c.z-g.z)<(g.k==='scratch'&&(g===c.goal||g===c.lastTray)?1.32:.9))d=Math.min(d,far(g.x,g.z)-.01);   /* 다 쓰고 그 위에 앉아 있을 때 */
@@ -980,7 +988,7 @@ const clearLeap=(c,lx,lz)=>{const {sleeping}=others(c);
     return sleeping.every(b=>cover(me,b)<.1)})};
 function pick(c,first){
   if(c.art.rig&&!first){   /* 코드로 걷는 새 아이: 앉아 쉬다가 빈자리로 걸어간다 */
-    if(c.state!=='walk'||!c.laps&&crowded(c)&&!willDo(c)){c.laps=c.state==='walk'?1:0;   // 앉은 자리가 겹치면 한 번만 더 비키고 쉰다
+    const hid=behindBed(c.x,c.z);if(c.state!=='walk'||(c.laps||0)<(hid?5:1)&&crowded(c)&&!willDo(c)){c.laps=c.state==='walk'?(c.laps||0)+1:0;   // 앉은 자리가 겹치면 한 번만 더 비키고 쉰다. 베개 뒤에 가려지면 다섯 번까지 찾는다
       let best=null;for(let i=0;i<6;i++){const to=findSpot(c,40);if(!to)break;const path=route(c.x,c.z,...to,c);if(!best||path.cost<best[1].cost)best=[to,path];if(!path.cost)break}
       if(!best||best[1].cost>=passing){   // 빈자리가 없으면 한 바퀴 돌고 온다. 두 번 못 나갔거나 남을 가리고 있으면 쉬는 아이 앞을 지나서라도 다녀온다. 자는 아이는 피한다
         const full=crowded(c)&&!willDo(c),end=full?leastCrowded(c):[c.x,c.z],round=stroll(c,end,full||c.stuck>1);best=round&&[end,round]}
@@ -1214,7 +1222,7 @@ function placeGift(k,c){
 }
 /* 츄르는 다가가지 않고 있던 자리에서 먹는다(12-21). 걷던 아이는 자는 아이나 쉬는 아이를 가리지 않는 곳까지만 더 간다 */
 function roomToEat(c){
-  if(c.onCush!=null||c.state==='idle')return true;   /* 쉬던 아이는 화면 가장자리에서도 그 자리 */
+  if(c.onCush!=null||c.state==='idle')return true;if(behindBed(c.x,c.z))return false;   /* 쉬던 아이는 화면 가장자리에서도 그 자리 */
   if(!inView(c.x,c.z,.75)||c.lastTray)return false;
   if(CUSH.some(k=>!k.off&&Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.2))return false;
   const me=seen(c.x,c.z,...BODY),{sleeping,resting}=others(c);
