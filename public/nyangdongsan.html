@@ -112,17 +112,18 @@ const opening=camera.clone();
 opening.lookAt(controls.target);opening.updateMatrixWorld(true);
 const homeDistance=opening.position.distanceTo(controls.target);
 const homePolar=Math.acos((opening.position.y-controls.target.y)/homeDistance);
-controls.minDistance=10;controls.maxDistance=15;
+controls.minDistance=10;controls.maxDistance=homeDistance*1.5;
 /* 위로 24도까지 올라가 내려다본다. 뒤에 있는 아이가 앞의 아이에게 가리지 않는다. 더 올리면 옆에서 본 그림인 아이들이 떠 보인다. */
 const highest=.42;
 controls.minPolarAngle=homePolar-highest;controls.maxPolarAngle=homePolar+.08;
-controls.minAzimuthAngle=-.157;controls.maxAzimuthAngle=.157;controls.rotateSpeed=.26;controls.zoomSpeed=.45;
+const side=25*Math.PI/180,near=a=>.157*Math.tanh(a/.157);   /* near: 9도까지는 전과 같이 초점을 옮기고 그 뒤로는 거의 옮기지 않는다 */
+controls.minAzimuthAngle=-side;controls.maxAzimuthAngle=side;controls.rotateSpeed=.26;controls.zoomSpeed=.45;
 controls.autoRotate=false;
 
 /* 회전과 줌에서 초점도 함께 이동해 가까운 바닥의 원근 왜곡을 줄인다.
    이전 보정량을 뺀 뒤 사용자의 끌기만 제한해야 매 프레임 밀리지 않는다. */
 let focusX=0,focusZ=0;
-const zoom={off:new THREE.Vector3(),offTo:new THREE.Vector3(),farTo:null,base:new THREE.Vector3(),depth:12,moved:false,time:0,
+const zoom={off:new THREE.Vector3(),offTo:new THREE.Vector3(),farTo:null,base:new THREE.Vector3(),depth:12,moved:false,time:0,turn:0,
   get on(){return this.offTo.lengthSq()>0},home(){this.offTo.set(0,0,0)}};
 /* 가장 가까운 거리: 3.2배 그림(앉은키 960px)이 화면에서 늘어나지 않는 곳까지 */
 const nearest=()=>THREE.MathUtils.clamp(innerHeight*resolution()*1.93/960/(2*Math.tan(camera.fov*Math.PI/360)),3.2,6.5);
@@ -140,26 +141,33 @@ function updateView(){
     const v=camera.position.clone().sub(controls.target),d=v.length(),left=(zoom.farTo-d)*Math.exp(-Math.min(.05,(performance.now()-zoom.time)/1000)*30);
     camera.position.copy(controls.target).add(v.setLength(zoom.farTo-(Math.abs(left)<.003?0:left)));if(Math.abs(left)<.003)zoom.farTo=null;
   }
+  let spun=0,eye=null,spot=null;
+  if(zoom.turn){   /* 옆으로 돌리기. 확대했을 때는 보고 있던 곳을 가운데 두고 돈다 */
+    const at=camera.position.clone().sub(controls.target),now=Math.atan2(at.x,at.z);spun=THREE.MathUtils.clamp(now+zoom.turn,-side,side)-now;zoom.turn=0;
+    if(zoom.on){eye=camera.position.clone().add(zoom.offTo);spot=eye.clone().addScaledVector(at.clone().normalize(),-zoom.depth)}
+    camera.position.copy(controls.target).add(at.applyAxisAngle(camera.up,spun));
+  }
   controls.update();
   const target=controls.target,d=controls.getDistance();
-  const panX=THREE.MathUtils.clamp(target.x-focusX,-.45,.45);
-  const panZ=THREE.MathUtils.clamp(target.z-focusZ,-.2,.2);
+  const panX=THREE.MathUtils.clamp(target.x-focusX,-1.5,1.5);
+  const panZ=THREE.MathUtils.clamp(target.z-focusZ,-.6,1.6);
   const delta=d-homeDistance,azimuth=controls.getAzimuthalAngle();
   if(portraitLayout){
     // 앞줄의 두 아이와 뒷줄의 방석을 좁은 폭 안에 함께 담는다.
-    const turn=azimuth/controls.maxAzimuthAngle;
-    focusZ=-.84*delta+.76*turn*turn;
-    focusX=-(4.05-focusZ)*Math.tan(azimuth);
+    const turn=near(azimuth)/.157;
+    focusZ=-(delta>0?.2:.84)*delta+.76*turn*turn;
+    focusX=-(4.05-focusZ)*Math.tan(near(azimuth));
   }else{
     // 거리 10~15에서 양옆 방석이 첫 구도 안으로 들어오지 않게 한다.
-    focusX=-(5.5+.15*(d-10))*Math.sin(azimuth);
-    focusZ=-delta*(.57+.037*delta);
+    focusX=-(5.5+.15*(d-10))*Math.sin(near(azimuth));
+    focusZ=delta>0?-.2*delta:-delta*(.57+.037*delta);   /* 물러날 때 초점이 앞으로 따라오지 않아 실제로 멀어진다 */
   }
   camera.position.sub(target);
   /* 올라갈수록 화면 가운데를 낮춰 앞줄 아이가 아래 버튼에 가리지 않게 한다. */
   const lift=THREE.MathUtils.clamp((homePolar-controls.getPolarAngle())/highest,0,1);
   target.set(panX+focusX,2.1-1.3*lift,panZ+focusZ);
   camera.position.add(target);
+  if(eye&&spun){eye.sub(spot).applyAxisAngle(camera.up,spun).add(spot);zoom.base.copy(camera.position);zoom.offTo.copy(eye).sub(camera.position);keepIn();zoom.off.copy(zoom.offTo)}
   applyZoom();
   camera.updateMatrixWorld();
 }
@@ -331,14 +339,17 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
       if(p.y>1.){
         // 무지개보다 높은 하늘의 붓결만 옮긴다.
         vec2 sky=vec2(p.x,p.y-.177);
+        float seam=abs(p.x-.5)-.45,turns=max(0.,floor(seam/.4));
+        sky.x+=(p.x<.5 ? .4 : -.4)*turns;
         vec3 blue=patchColor(sky);
-        float seam=abs(p.x-.5)-.45;
         if(seam>0.){
           sky.x+=p.x<.5 ? .4 : -.4;
-          blue=mix(blue,patchColor(sky),smoothstep(0.,.05,seam));
+          blue=mix(blue,patchColor(sky),smoothstep(0.,.05,seam-turns*.4));
         }
         // 가져온 부분과 맨 위의 평균 색 차이(RGB 6, 6, 4)를 이음새에서만 맞춘다.
         blue-=vec3(6.,6.,4.)/255.*(1.-smoothstep(1.,1.16,p.y));
+        float out_=max(-p.x,p.x-1.);
+        if(out_>0.) original=mix(original,sideStrip(vec2(p.x,1.),out_),smoothstep(0.,.016,out_));
         return mix(original,blue,smoothstep(1.,1.011,p.y));
       }
       float side=max(-p.x,p.x-1.);
@@ -377,7 +388,7 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
       if(p.x<0. || p.x>1. || p.y<0. || p.y>1.) art=extendField(p,art);
       // The paper sky picks up the changing dusk colours and stars.
       float skyMask=smoothstep(-.06,.07,art.b-art.g)*smoothstep(.55,.65,p.y);
-      vec3 shade=texture2D(gradient,vec2(.75+(source.x-.5)*.25,.506+max(0.,p.y-.58)*.28)).rgb;
+      vec3 shade=texture2D(gradient,vec2(1.-abs(.25-(source.x-.5)*.25),.506+max(0.,p.y-.58)*.28)).rgb;
       gl_FragColor=vec4(mix(art,shade,skyMask*change),1.);
     }`
 }));
@@ -393,7 +404,7 @@ const paper=(map,order)=>{
    두 겹으로, 겹마다 같은 간격과 빠르기로 이어져 하늘이 비는 때가 없다. */
 const cloudArt=['left','right'].map(side=>painting('cloud-'+side+'.webp'));
 const clouds=[];
-const skyTurn=.16/(2*opening.aspect*Math.tan(opening.fov*Math.PI/360));
+const skyHalf=opening.aspect*Math.tan(opening.fov*Math.PI/360),skyTurn=(Math.tan(Math.atan(skyHalf)+side)-skyHalf+.36)/(2*skyHalf);   /* 끝까지 돌리고 옆으로 옮겨 가도 구름이 이어지는 폭 */
 const skyWidth=Math.min(.42,opening.aspect*.46);
 // [사이 간격, 빠르기, 그리는 순서, [높이, 크기] 돌려쓰기]
 for(const [gap,speed,order,looks] of [
@@ -410,7 +421,8 @@ for(const [gap,speed,order,looks] of [
 /* 새 네 마리: [그림, 방향, 처음 자리, 높이, 크기, 건너는 시간(초)] */
 const birdArt=['bird-leaf-','bird-'].map(prefix=>[1,2,3,4].map(n=>painting(prefix+n+'.svg')));
 const BIRDS=[[0,1,.16,.105,.1,27],[1,-1,.30,.175,.075,31],[1,1,.62,.215,.06,38],[0,-1,.80,.14,.07,34]]
-  .map(([art,dir,start,v,size,time])=>({m:paper(birdArt[art][0],-5),frames:birdArt[art],dir,start,v,size,time}));
+  .flatMap(([art,dir,start,v,size,time])=>{   /* 길이 길어진 만큼 시간을 늘려 빠르기를 지키고, 둘씩 띄워 보이는 수를 지킨다 */
+    const old=.16/(2*skyHalf),was=1.22+2*old,now=1.22+2*skyTurn;return [0,.5].map(k=>({m:paper(birdArt[art][0],-5),frames:birdArt[art],dir,start:(start*was+skyTurn-old)/now+k,v,size,time:time*now/was}))});
 async function flyingBird(prefix){
   const svg=await Promise.all([1,2,3,4].map(n=>fetch('/meadow/'+prefix+n+'.svg').then(r=>r.text())));
   const wing=/<path fill="url\(#wing\)" d="([^"]+)"\/>/g,nums=s=>s.match(/-?\d*\.?\d+/g).map(Number);
@@ -443,6 +455,7 @@ function skyPlane(m,u,v,width,ratio,dir=1){
   m.position.set((u-.5)*h*opening.aspect,(.5-v)*h,-60).applyQuaternion(opening.quaternion).add(opening.position);
   m.scale.set(dir*width*h,width*h*ratio,1);
 }
+const birdAt=new THREE.Vector3();
 function updateSky(t){
   const uniforms=field.material.uniforms;
   uniforms.home.value=camera.position.distanceToSquared(opening.position)<1e-12 &&
@@ -456,7 +469,7 @@ function updateSky(t){
     const u=((t/time+start)%1)*(1.22+2*turn)-.11-turn;
     // The source beak points right. Reversing flight changes only the horizontal axis.
     skyPlane(m,dir>0?u:1-u,v+.017*Math.sin(t*.86+i*1.7),size,.8,dir);
-    if(!fly)m.material.map=frames[Math.floor(t*7+i*2)%4];else if(u>-.1&&u<1.1)fly.draw((t*7+i*2)%4);
+    if(!fly)m.material.map=frames[Math.floor(t*7+i*2)%4];else if(Math.abs(birdAt.copy(m.position).project(camera).x)<1.3)fly.draw((t*7+i*2)%4);
   });
 }
 const cushion=painting('cushion.webp');
@@ -615,7 +628,7 @@ const nests=owner=>owner==='resident-gon'||!!cats.find(o=>o.owner===owner)?.art.
 const giftSize=(k,owner)=>{const width=k==='house'&&nests(owner)?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
 /* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
 const homeTarget=controls.target.clone();
-const angles=[-Math.PI/20,0,Math.PI/20].flatMap(turn=>[controls.minDistance,0,controls.maxDistance].map(far=>({turn,far,view:opening.clone()})));
+const angles=[-Math.PI/20,0,Math.PI/20].flatMap(turn=>[controls.minDistance,0,15].map(far=>({turn,far,view:opening.clone()})));
 function aimAngles(){
   for(const {turn,far,view} of angles){
     view.copy(opening);view.position.sub(homeTarget).applyAxisAngle(view.up,turn);
@@ -1573,10 +1586,10 @@ function catAt(px,py){
   return null;
 }
 /* 휠·두 손가락 확대와, 확대한 채 끌어서 둘러보기 */
-const fingers=new Map();let spread=0;
+const fingers=new Map();let spread=0,twist=null;
 const keepIn=()=>{   /* 초원 밖이나 땅속으로 나가지 않는다 */
   const wide=portraitLayout?2.6:5.5,c=zoom.base.clone().add(zoom.offTo);
-  c.set(THREE.MathUtils.clamp(c.x,-wide,wide),THREE.MathUtils.clamp(c.y,1.1,zoom.base.y+.6),THREE.MathUtils.clamp(c.z,.4,zoom.base.z));zoom.offTo.copy(c).sub(zoom.base);
+  c.set(THREE.MathUtils.clamp(c.x,-wide,wide),THREE.MathUtils.clamp(c.y,1.1,zoom.base.y+.6),THREE.MathUtils.clamp(c.z,.4,Math.max(zoom.base.z,homeDistance+2)));zoom.offTo.copy(c).sub(zoom.base);
 };
 /* 카메라를 커서가 가리킨 방향으로만 곧게 옮긴다. 그래야 가리킨 곳이 화면의 그 자리에 머문 채 커진다 */
 function zoomBy(step,px,py){
@@ -1592,7 +1605,13 @@ function zoomBy(step,px,py){
   keepIn();
 }
 const closing=step=>step>0?controls.getDistance()<=homeDistance+.02||zoom.on:zoom.on||zoom.off.length()>.1;
+const dock=document.getElementById('dock');let dockTimer;
+document.head.appendChild(document.createElement('style')).textContent='#dock{transition:transform .25s ease,opacity .25s ease}#dock.away{transform:translate(-50%,calc(100% + 40px));opacity:0;pointer-events:none}@media (prefers-reduced-motion:reduce){#dock{transition:none}}';
+dock.addEventListener('focusin',()=>dock.classList.remove('away'));   /* 자판으로 고를 때는 바로 돌아온다 */
+function stepAside(){dock.classList.add('away');clearTimeout(dockTimer);dockTimer=setTimeout(function back(){if(fingers.size)dockTimer=setTimeout(back,300);else dock.classList.remove('away')},900)}   /* 손을 떼고 0.9초 뒤 돌아온다 */
 cv.addEventListener('wheel',e=>{
+  stepAside();
+  if(!e.ctrlKey&&Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();e.stopImmediatePropagation();zoom.turn+=THREE.MathUtils.clamp(e.deltaX*.0011,-.08,.08);return}   /* 트랙패드를 옆으로 쓸면 돈다 */
   const step=THREE.MathUtils.clamp(-e.deltaY*(e.deltaMode===1?16:1)*(e.ctrlKey?.012:.00067),e.ctrlKey?-.2:-.067,e.ctrlKey?.2:.067);   /* 휠은 열다섯 칸쯤에 끝까지. 트랙패드 두 손가락은 벌린 만큼 */
   e.preventDefault();e.stopImmediatePropagation();leaveZoom();
   if(!closing(step)){zoom.farTo=THREE.MathUtils.clamp((zoom.farTo??controls.getDistance())*Math.pow(nearest()/homeDistance,step),Math.min(homeDistance,controls.getDistance()),controls.maxDistance);return updateView()}
@@ -1600,24 +1619,27 @@ cv.addEventListener('wheel',e=>{
 },{capture:true,passive:false});
 cv.addEventListener('pointermove',e=>{
   const was=fingers.get(e.pointerId);if(!was)return;
+  if(Math.hypot(e.clientX-(downAt?.[0]??e.clientX),e.clientY-(downAt?.[1]??e.clientY))>6||fingers.size>1)stepAside();
   fingers.set(e.pointerId,[e.clientX,e.clientY]);
   if(fingers.size===2){
-    const [a,b]=[...fingers.values()],wide=Math.hypot(a[0]-b[0],a[1]-b[1]),step=spread?Math.log(wide/spread)*1.1:0;spread=wide;
+    const [a,b]=[...fingers.values()],tilt=Math.atan2(b[1]-a[1],b[0]-a[0]);if(twist!==null)zoom.turn+=Math.atan2(Math.sin(tilt-twist),Math.cos(tilt-twist));twist=tilt;
+    const wide=Math.hypot(a[0]-b[0],a[1]-b[1]),step=spread?Math.log(wide/spread)*1.1:0;spread=wide;
     leaveZoom();const own=closing(step);updateView();if(own&&step){controls.enableZoom=controls.enablePan=false;zoomBy(step,(a[0]+b[0])/2,(a[1]+b[1])/2)}
+  }else if(zoom.on&&(e.buttons&2||e.shiftKey)){zoom.turn-=(e.clientX-was[0])*.004;   /* 확대한 채 오른쪽 버튼이나 Shift로 끌면 돈다 */
   }else if(zoom.on&&fingers.size===1){
     const unit=2*Math.tan(camera.fov*Math.PI/360)*zoom.depth/innerHeight;
     zoom.offTo.x-=(e.clientX-was[0])*unit;zoom.offTo.z-=(e.clientY-was[1])*unit*2.5;keepIn();
   }
 },{capture:true});
 document.getElementById('find').addEventListener('click',()=>zoom.home());   /* 찾는 아이가 화면 밖에 남지 않게 */
-for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0});
+for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0;twist=null});
 /* 한 번 누르면 카드, 같은 자리를 이어서 두 번 누르면 쓰다듬기. 아이가 걷는 중이어도 처음 누른 아이를 쓰다듬는다 */
 let tap=null;
 const forgetTap=()=>{clearTimeout(tap?.timer);tap=null};
 cv.addEventListener('pointercancel',forgetTap);
 cv.addEventListener('pointerdown',e=>{
   if(tap){clearTimeout(tap.timer);tap.again=true;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>32)tap=null}
-  downAt=petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0}});
+  downAt=e.button!==2&&petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0;twist=null}});
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return forgetTap();
   if(tap?.again){const {cat}=tap;tap=null;return petting.begin(cat)}
   const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{tap=null;showCat(hit)},280)}});
@@ -1652,6 +1674,15 @@ addEventListener('resize',resize);resize();
   const filled=new Map(),cell=(x,z)=>Math.floor(x)+','+Math.floor(z);spots.forEach(([x,z])=>filled.set(cell(x,z),(filled.get(cell(x,z))||0)+1));
   let s2=1223;const r2=()=>(s2=s2*16807%2147483647)/2147483647,wide=portraitLayout?8:13;
   for(let x=-wide;x<wide;x++)for(let z=-5;z<10;z++)for(let i=filled.get(cell(x,z))||0,want=z<3?2+r2()*3:9+r2()*7;i<want;i++)spots.push([x+r2(),z+r2(),.034+r2()*.03,r2()*6.283,paints[r2()*paints.length|0]]);
+  {let s3=1224;const r3=()=>(s3=s3*16807%2147483647)/2147483647,paint=()=>paints[r3()*paints.length|0],[from,to]=portraitLayout?[1.8,6]:[1.35,3.8];
+    for(let i=0,more=n/from*(to-from);i<more;i++){   // 처음 화면 바깥의 양옆
+      const u=(from+r3()*(to-from))*(r3()<.5?-1:1),v=.074-1.25*r3()**1.7;at.set(u,v,.5).unproject(opening).sub(opening.position);
+      const d=-opening.position.y/at.y,x=opening.position.x+at.x*d,z=opening.position.z+at.z*d;
+      if(r3()>=.45-.45*Math.sin(x*.9+z*.35)*Math.sin(z*.8-x*.3))spots.push([x,z,.034+r3()*.03,r3()*6.283,paint()]);
+    }
+    const full=new Map();spots.forEach(([x,z])=>full.set(cell(x,z),(full.get(cell(x,z))||0)+1));
+    for(let x=-wide-6;x<wide+6;x++)for(let z=-5;z<17;z++)if(z>=10||x<-wide||x>=wide)for(let i=full.get(cell(x,z))||0,want=z<3?2+r3()*3:9+r3()*7;i<want;i++)spots.push([x+r3(),z+r3(),.034+r3()*.03,r3()*6.283,paint()]);
+  }
   spots.sort((a,b)=>a[1]-b[1]);
   const g=new THREE.BufferGeometry(),add=(name,size,f)=>g.setAttribute(name,new THREE.Float32BufferAttribute(spots.flatMap(f),size));
   add('position',3,([x,z])=>[x,.03,z]);
@@ -1684,7 +1715,7 @@ addEventListener('resize',resize);resize();
       const p=4*(Math.floor((1-y)*h)*w+Math.floor((x-Math.floor(x))*w)),[R,G,B]=[px[p],px[p+1],px[p+2]];
       return G>B*1.12&&G>R&&R*.3+G*.59+B*.11>128;
     };
-    const tint=new THREE.Color('#b9c98f'),dots=[],want=portraitLayout?320:700;
+    let dots=[];const tint=new THREE.Color('#b9c98f'),want=portraitLayout?320:700;
     for(let i=0;i<want*30&&dots.length<want;i++){
       const x=r()*1.5-.25,y=.55+r()*.16;
       if(!hill(x,y)||!hill(x,y+.02)||!hill(x+.012,y)||!hill(x-.012,y))continue;
@@ -1692,6 +1723,16 @@ addEventListener('resize',resize);resize();
       const d=(u.backZ.value-opening.position.z)/at.z;
       dots.push([opening.position.x+at.x*d,opening.position.y+at.y*d,u.backZ.value,(.0011+r()*.0012)*d*at.length(),r()*6.283,paints[r()*4|0]]);
     }
+    let s4=1225;const r4=()=>(s4=s4*16807%2147483647)/2147483647;
+    for(let i=0,all=dots.length+want*1.2;i<want*36&&dots.length<all;i++){   // 옆으로 이어 붙인 언덕
+      const e=.25+r4()*.85,x=r4()<.5?-e:1+e,y=.55+r4()*.16;
+      if(!hill(x,y)||!hill(x,y+.02)||!hill(x+.012,y)||!hill(x-.012,y))continue;
+      at.set((x-.5)/u.crop.value*2,y*2-1,.5).unproject(opening).sub(opening.position);const d=(u.backZ.value-opening.position.z)/at.z;
+      dots.push([opening.position.x+at.x*d,opening.position.y+at.y*d,u.backZ.value,(.0011+r4()*.0012)*d*at.length(),r4()*6.283,paints[r4()*4|0]]);
+    }
+    // 옆으로 이어 붙인 언덕은 실제로 가져온 자리의 색을 다시 보아 수풀 위의 꽃을 뺀다
+    const strip=(x,y)=>{const e=THREE.MathUtils.smoothstep(y,.55,.66);return x<0?hill(x+.978,y-.0105+.0295*e):x>1?hill(x-.993,y+.013-.014*e):hill(x,y)};
+    dots=dots.filter(q=>{at.set(q[0],q[1],q[2]).project(opening);const x=.5+at.x/2*u.crop.value,y=(at.y+1)/2;return x>=0&&x<=1||[[0,0],[0,.02],[0,-.012],[.014,0],[-.014,0]].every(([a,b])=>strip(x+a,y+b))});
     const far=new THREE.BufferGeometry(),put=(name,size,f)=>far.setAttribute(name,new THREE.Float32BufferAttribute(dots.flatMap(f),size));
     put('position',3,p=>p.slice(0,3));put('look',2,p=>p.slice(3,5));
     put('paint',3,p=>{color.set(p[5]).lerp(tint,.42).convertLinearToSRGB();return [color.r,color.g,color.b]});
