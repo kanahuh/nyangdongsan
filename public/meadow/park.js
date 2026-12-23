@@ -18,7 +18,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
   }
   function open() {
     if (!panel.open) panel.showModal();
-    panel.scrollTop = 0;
+    panel.scrollTop = choices.scrollTop = 0;
     byId('closeBtn').focus({preventScroll:true});
   }
   function showCat(cat) {
@@ -64,7 +64,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
     choices.replaceChildren(...found.map(c=>item(c.def.name, c.def.look, ()=>showCat(c), c.def.portrait)));
     seekNone.textContent = found.length ? '' : '그 이름의 아이는 아직 없어요. 이름을 다시 확인해 주세요.';
   }
-  seekName.oninput = listCats;
+  seekName.oninput = () => { listCats(); choices.scrollTop = 0; };
   seekName.onkeydown = e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
