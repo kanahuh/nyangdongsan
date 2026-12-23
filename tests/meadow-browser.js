@@ -288,13 +288,15 @@ async function exercise(){
   for(const [i,c] of cats.entries()){
     [c.x,c.z]=positions[i];c.state='idle';c.pose='sit';c.t=1e5;
   }
-  // One button press counts once, even when several hearts appear during zoom.
+  // One double tap counts once, even when several hearts appear during zoom.
   const ses=cats.find(c=>c.art.id==='ses');
   Object.assign(ses,{view:112,transition:[],lastState:'idle',groomT:0});
   const petsBefore=petTotal(ses);
   click('#find');query('#choices').children[cats.indexOf(ses)].click();
   check(!query('#today')&&!query('#card').textContent.includes('오늘의 기록'),'카드에 일별 기록이 남음');
-  click('#petBtn');
+  check(!query('#petBtn'),'카드에 쓰다듬기 버튼이 남음');
+  click('#closeBtn');
+  petting.begin(ses);
   for(let j=0;j<18;j++)tick();
   check(petTotal(ses)===petsBefore+1&&document.querySelectorAll('.heart').length===5,'쓰다듬기 한 번과 하트 연출');
   check(ses.purrOn&&!controls.enabled,'쎄쎄 쓰다듬기와 골골');

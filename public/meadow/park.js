@@ -1,14 +1,12 @@
 import {petTotal,refreshPets} from './petting.js';
 
-export function bindPark({cats,gifts,placeGift,count,startPetting}) {
+export function bindPark({cats,gifts,placeGift,count}) {
   const byId = id => document.getElementById(id);
   const panel = byId('card'), face = byId('face'), title = byId('cn'), date = byId('cd');
   const choices = byId('choices'), list = byId('gifts'), give = byId('giftBtn');
   const seek = byId('seek'), seekName = byId('seekName'), seekNone = byId('seekNone');
   let active = null;
-  const pet = Object.assign(document.createElement('button'),{id:'petBtn',textContent:'쓰다듬기'});
   const hearts = Object.assign(document.createElement('p'),{id:'petTotal'});
-  give.before(pet);
   date.after(hearts);
   function item(label,src,choose,portrait) {
     const button = document.createElement('button'), image = new Image();
@@ -32,7 +30,6 @@ export function bindPark({cats,gifts,placeGift,count,startPetting}) {
     face.src = cat.def.portrait || '/meadow/' + look + '.webp';
     title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
-    pet.hidden = false;
     showHearts();
     refreshPets().then(()=>{ if (active === cat) showHearts(); });
     for(const button of list.querySelectorAll('button')){
@@ -49,17 +46,12 @@ export function bindPark({cats,gifts,placeGift,count,startPetting}) {
     hearts.textContent = '♥\uFE0E ' + total.toLocaleString('ko-KR');
     hearts.setAttribute('aria-label','쓰다듬은 하트 ' + total + '개');
   }
-  pet.onclick = () => {
-    const cat = active;
-    panel.close();
-    startPetting(cat);
-  };
   function chooseCat() {
     active = null;
     title.textContent = '아이 찾기';
     date.textContent = '';
     choices.hidden = seek.hidden = false;
-    face.hidden = list.hidden = give.hidden = pet.hidden = hearts.hidden = true;
+    face.hidden = list.hidden = give.hidden = hearts.hidden = true;
     seekName.value = '';
     listCats();
     open();
@@ -93,7 +85,7 @@ export function bindPark({cats,gifts,placeGift,count,startPetting}) {
   byId('find').onclick=chooseCat;
   byId('closeBtn').onclick=()=>panel.close();
   give.onclick=()=>{
-    give.hidden=pet.hidden=true;
+    give.hidden=true;
     list.hidden=false;
     list.querySelector('button:not([hidden])')?.focus();
   };

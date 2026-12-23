@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'Gowun Dodum',system-ui,sans-serif;color:#2a3550;-webkit-font-smoothing:antialiased}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 #load{position:fixed;right:16px;top:18px;background:rgba(255,255,255,.85);border-radius:99px;padding:7px 13px;font-size:12px;color:#5a5f74;transition:opacity .6s}
 /* 고롱고롱: 식빵·웅크려 자기·그루밍 중에 머리 위로 살랑 */
 .purr{position:fixed;left:0;top:0;pointer-events:none;font-family:'Jua',sans-serif;color:#fff;letter-spacing:.5px;white-space:nowrap;
@@ -1500,7 +1500,7 @@ const petting=bindPetting({canvas:cv,camera,controls,setPose,
     const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return [(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]};
     const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);return [Math.min(x0,x1),y0,Math.max(x0,x1),y1];
   }});
-const park=bindPark({cats,gifts,placeGift,count,startPetting:petting.begin});
+const park=bindPark({cats,gifts,placeGift,count});
 const showCat=park.showCat;
 Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
   CATS.forEach((def,i)=>makeCat(def,i,art[i]));
@@ -1602,9 +1602,16 @@ cv.addEventListener('pointermove',e=>{
 },{capture:true});
 document.getElementById('find').addEventListener('click',()=>zoom.home());   /* 찾는 아이가 화면 밖에 남지 않게 */
 for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0});
-cv.addEventListener('pointerdown',e=>{downAt=petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0}});
-cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
-  const hit=catAt(e.clientX,e.clientY);if(hit)showCat(hit)});
+/* 한 번 누르면 카드, 같은 자리를 이어서 두 번 누르면 쓰다듬기. 아이가 걷는 중이어도 처음 누른 아이를 쓰다듬는다 */
+let tap=null;
+const forgetTap=()=>{clearTimeout(tap?.timer);tap=null};
+cv.addEventListener('pointercancel',forgetTap);
+cv.addEventListener('pointerdown',e=>{
+  if(tap){clearTimeout(tap.timer);tap.again=true;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>32)tap=null}
+  downAt=petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0}});
+cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return forgetTap();
+  if(tap?.again){const {cat}=tap;tap=null;return petting.begin(cat)}
+  const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{tap=null;showCat(hit)},280)}});
 
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */

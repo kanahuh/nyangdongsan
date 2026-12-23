@@ -77,12 +77,12 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     cat = target;
     box = null;
     elapsed = 0;
-    // Closing the card returns focus to Find. Space should stroke the cat.
+    // Space should stroke the cat once petting has begun.
     canvas.tabIndex = -1;
     canvas.focus({preventScroll:true});
     cat.petTime = 0;
     controls.enabled = false;
-    // The first stroke answers the button, so it is clear what a finger does.
+    // The first stroke answers the double tap, so it is clear what a finger does.
     stroke();
   }
   function end() {
