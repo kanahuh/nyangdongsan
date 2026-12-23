@@ -121,7 +121,24 @@ controls.autoRotate=false;
 /* 회전과 줌에서 초점도 함께 이동해 가까운 바닥의 원근 왜곡을 줄인다.
    이전 보정량을 뺀 뒤 사용자의 끌기만 제한해야 매 프레임 밀리지 않는다. */
 let focusX=0,focusZ=0;
+const zoom={off:new THREE.Vector3(),offTo:new THREE.Vector3(),farTo:null,base:new THREE.Vector3(),depth:12,moved:false,time:0,
+  get on(){return this.offTo.lengthSq()>0},home(){this.offTo.set(0,0,0)}};
+/* 가장 가까운 거리: 3.2배 그림(앉은키 960px)이 화면에서 늘어나지 않는 곳까지 */
+const nearest=()=>THREE.MathUtils.clamp(innerHeight*resolution()*1.93/960/(2*Math.tan(camera.fov*Math.PI/360)),3.2,6.5);
+function leaveZoom(){if(zoom.moved){camera.position.copy(zoom.base);zoom.moved=false}}
+function applyZoom(){
+  const now=performance.now(),dt=Math.min(.05,(now-zoom.time)/1000);zoom.time=now;
+  zoom.off.lerp(zoom.offTo,1-Math.exp(-dt*30));if(zoom.off.distanceToSquared(zoom.offTo)<1e-6)zoom.off.copy(zoom.offTo);
+  controls.enableRotate=controls.enablePan=controls.enableZoom=!zoom.on&&zoom.off.length()<.1;
+  zoom.base.copy(camera.position);
+  if(zoom.off.lengthSq()){camera.position.add(zoom.off);zoom.moved=true}
+}
 function updateView(){
+  leaveZoom();
+  if(zoom.farTo!==null){   /* 처음 거리보다 멀리 물러나는 구간. 휠 한 칸의 폭을 확대할 때와 맞춘다 */
+    const v=camera.position.clone().sub(controls.target),d=v.length(),left=(zoom.farTo-d)*Math.exp(-Math.min(.05,(performance.now()-zoom.time)/1000)*30);
+    camera.position.copy(controls.target).add(v.setLength(zoom.farTo-(Math.abs(left)<.003?0:left)));if(Math.abs(left)<.003)zoom.farTo=null;
+  }
   controls.update();
   const target=controls.target,d=controls.getDistance();
   const panX=THREE.MathUtils.clamp(target.x-focusX,-.45,.45);
@@ -142,6 +159,7 @@ function updateView(){
   const lift=THREE.MathUtils.clamp((homePolar-controls.getPolarAngle())/highest,0,1);
   target.set(panX+focusX,2.1-1.3*lift,panZ+focusZ);
   camera.position.add(target);
+  applyZoom();
   camera.updateMatrixWorld();
 }
 /* 시드 난수 */
@@ -392,6 +410,32 @@ for(const [gap,speed,order,looks] of [
 const birdArt=['bird-leaf-','bird-'].map(prefix=>[1,2,3,4].map(n=>painting(prefix+n+'.svg')));
 const BIRDS=[[0,1,.16,.105,.1,27],[1,-1,.30,.175,.075,31],[1,1,.62,.215,.06,38],[0,-1,.80,.14,.07,34]]
   .map(([art,dir,start,v,size,time])=>({m:paper(birdArt[art][0],-5),frames:birdArt[art],dir,start,v,size,time}));
+async function flyingBird(prefix){
+  const svg=await Promise.all([1,2,3,4].map(n=>fetch('/meadow/'+prefix+n+'.svg').then(r=>r.text())));
+  const wing=/<path fill="url\(#wing\)" d="([^"]+)"\/>/g,nums=s=>s.match(/-?\d*\.?\d+/g).map(Number);
+  const keys=svg.map(s=>({wings:[...s.matchAll(wing)].map(m=>nums(m[1])),grad:nums(s.match(/id="wing" ([^>]+)>/)[1].replace(/[xy][12]=/g,''))}));
+  const w=keys[2].wings[1];keys[2].wings[1]=Array.from({length:w.length/2},(_,i)=>w.slice(w.length-2*i-2,w.length-2*i)).flat();   // 내린 날개만 점 순서가 반대라 뒤집어 맞춘다. 모양은 같다
+  const curve=[...svg[0].matchAll(wing)].map(m=>m[1].includes('C')),stops=[...svg[0].match(/id="wing"[^]*?<\/linearGradient>/)[0].matchAll(/<stop(?: offset="([^"]+)")? stop-color="([^"]+)"/g)].map(m=>[+(m[1]||0),m[2]]);
+  // 먼 날개 → 몸 → 가까운 날개 → 얼굴 순서로 겹친다
+  const at=[...svg[0].matchAll(wing)],head=svg[0].slice(0,at[0].index),image=async part=>{const i=new Image();i.src='data:image/svg+xml,'+encodeURIComponent(head+part+'</svg>');await i.decode();return i};
+  const body=await image(svg[0].slice(at[0].index+at[0][0].length,at[1].index)),face=await image(svg[0].slice(at[1].index+at[1][0].length).replace('</svg>',''));
+  const blend=(get,p)=>{const k=Math.floor(p),f=p-k,[a,b,c,d]=[3,0,1,2].map(n=>get(keys[(k+n)%4]));   // 네 모양을 끊김 없이 지나는 곡선
+    return b.map((v,i)=>v+.5*f*(c[i]-a[i]+f*(2*a[i]-5*v+4*c[i]-d[i]+f*(3*(v-c[i])+d[i]-a[i]))))};
+  // 가까운 날개는 어깨를 축으로 돌린다. 점을 곧게 옮기면 내리는 도중에 날개가 줄어든다. 어깨 둘레의 점만 곧게 옮긴다
+  const SX=158,SY=120,polar=keys.map(k=>k.wings[1].map((v,i,a)=>i%2?Math.atan2(v-SY,SX-a[i-1]):Math.hypot(v-SX,a[i+1]-SY)));
+  const root=polar[0].map((_,i)=>Math.min(...polar.map(a=>a[i-i%2]))<38);
+  const swing=p=>{const flat=blend(k=>k.wings[1],p),turn=blend(k=>polar[keys.indexOf(k)],p);
+    return flat.map((v,i)=>root[i]?v:i%2?SY+turn[i-1]*Math.sin(turn[i]):SX-turn[i]*Math.cos(turn[i+1]))};
+  return ()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=240;const x=canvas.getContext('2d'),map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+    const flap=(n,p)=>{const v=n?swing(p):blend(k=>k.wings[0],p),g=blend(k=>k.grad,p),step=curve[n]?6:4;let l=1e9,t=1e9,r=-1e9,b=-1e9,px=v[0],py=v[1];
+      x.beginPath();x.moveTo(px,py);
+      for(let i=2;i<v.length;i+=step){const q=v.slice(i,i+step);curve[n]?x.bezierCurveTo(...q):x.quadraticCurveTo(...q);
+        for(let j=0;j<=8;j++){const u=j/8,w=1-u,c=curve[n]?[w*w*w,3*w*w*u,3*w*u*u,u*u*u]:[w*w,2*w*u,u*u],P=[px,py,...q];let X=0,Y=0;c.forEach((m,h)=>{X+=m*P[h*2];Y+=m*P[h*2+1]});l=Math.min(l,X);r=Math.max(r,X);t=Math.min(t,Y);b=Math.max(b,Y)}
+        px=q.at(-2);py=q.at(-1)}
+      x.closePath();x.save();x.transform(r-l,0,0,b-t,l,t);const c=x.createLinearGradient(...g);stops.forEach(s=>c.addColorStop(...s));x.fillStyle=c;x.fill();x.restore()};
+    return {map,draw(p){x.clearRect(0,0,300,240);flap(0,p);x.drawImage(body,0,0);flap(1,p);x.drawImage(face,0,0);map.needsUpdate=true}}};
+}
+['bird-leaf-','bird-'].forEach((prefix,art)=>flyingBird(prefix).then(make=>BIRDS.forEach(b=>{if(b.frames===birdArt[art]){b.fly=make();b.m.material.map=b.fly.map}})).catch(()=>{}));   // 못 읽으면 원래 그림으로 난다
 function skyPlane(m,u,v,width,ratio,dir=1){
   const h=120*Math.tan(opening.fov*Math.PI/360);
   m.quaternion.copy(opening.quaternion);
@@ -407,11 +451,11 @@ function updateSky(t){
   const turn=skyTurn;
   for(const {m,at,v,size,speed,pad,span,i} of clouds)
     skyPlane(m,(at+t*speed)%span-pad,v+.005*Math.sin(t*.3+i*2.1),skyWidth*size,.455);
-  BIRDS.forEach(({m,frames,dir,start,v,size,time},i)=>{
+  BIRDS.forEach(({m,frames,dir,start,v,size,time,fly},i)=>{
     const u=((t/time+start)%1)*(1.22+2*turn)-.11-turn;
     // The source beak points right. Reversing flight changes only the horizontal axis.
     skyPlane(m,dir>0?u:1-u,v+.017*Math.sin(t*.86+i*1.7),size,.8,dir);
-    m.material.map=frames[Math.floor(t*7+i*2)%4];
+    if(!fly)m.material.map=frames[Math.floor(t*7+i*2)%4];else if(u>-.1&&u<1.1)fly.draw((t*7+i*2)%4);
   });
 }
 const cushion=painting('cushion.webp');
@@ -633,6 +677,16 @@ function route(x0,z0,x1,z1,c){
 }
 const walkable=(x,z)=>inView(x,z,.38);
 // 선물이 새로 놓이거나 다른 아이가 자리를 예약하면 다음 발을 떼기 전에 다시 찾는다.
+const restGap=(c,o)=>Math.min(c.tight?.9:1.5,Math.max(.9,Math.hypot(c.tx-o.x,c.tz-o.z)-.05));
+const resters=c=>cats.filter(o=>o!==c&&o.onCush==null&&o.state!=='walk'&&o.state!=='hop').map(o=>({x:o.x,z:o.z,r:restGap(c,o)+.03})).filter(b=>b.r>.3).map(({x,z,r})=>({x,z,rx:r,rz:r}));
+/* 가려던 자리가 쉬는 아이에게 너무 가까우면 바로 옆 빈 곳으로 옮긴다. 없으면 false */
+function shiftEnd(c,blocks){
+  const near=(x,z)=>cats.some(o=>o!==c&&o.onCush==null&&o.state!=='walk'&&o.state!=='hop'&&Math.hypot(x-o.x,z-o.z)<.95);
+  if(c.goal||c.cush!=null||c.yawn||!near(c.tx,c.tz))return true;
+  for(let r=.3;r<2.5;r+=.3)for(let i=0;i<12;i++){const x=c.tx+Math.cos(i*Math.PI/6)*r,z=c.tz+Math.sin(i*Math.PI/6)*r;
+    if(inView(x,z,.7)&&!near(x,z)&&clearSegment(blocks,x,z,x,z)){c.tx=x;c.tz=z;c.prD=null;return true}}
+  return false;
+}
 function nextLeg(c,blocks,dt){
   if(c.waitPath>0){c.waitPath-=dt;return false;}
   if(c.via && Math.hypot(c.x-c.via[0],c.z-c.via[1])<.055){
@@ -651,7 +705,7 @@ function nextLeg(c,blocks,dt){
 /* 선물에 다 와서 자리를 맞추는 마지막 걸음. 이때만 비켜 가기와 밀려나기를 멈춘다 */
 const arriving=c=>!!c.goal&&(c.late||!c.via&&Math.hypot(c.tx-c.x,c.tz-c.z)<1);
 function walkTo(c,x,z,path=route(c.x,c.z,x,z,c)){
-  Object.assign(c,{state:'walk',walkT:0,tx:x,tz:z,via:path.via,turns:path.turns??[],waitPath:0,blockedFor:0,prD:null,prT:0});
+  Object.assign(c,{state:'walk',walkT:0,tx:x,tz:z,via:path.via,turns:path.turns??[],waitPath:0,blockedFor:0,tight:false,prD:null,prT:0});
 }
 /* 한 방석은 예약부터 내려올 때까지 한 아이만 쓴다. slot은 오르내리는 방향이다. */
 function releaseBed(c){
@@ -1348,6 +1402,7 @@ function composeOpening(){
   clearBeds();
 }
 function focusOn(c){
+  leaveZoom();zoom.home();   /* 아이나 선물을 찾아갈 때는 처음 거리에서 보여 준다 */
   camera.position.sub(controls.target);
   controls.target.set(c.x,2.1,c.z);
   camera.position.add(controls.target);
@@ -1464,7 +1519,46 @@ function catAt(px,py){
   }
   return null;
 }
-cv.addEventListener('pointerdown',e=>{downAt=petting.down(e)?null:[e.clientX,e.clientY]});
+/* 휠·두 손가락 확대와, 확대한 채 끌어서 둘러보기 */
+const fingers=new Map();let spread=0;
+const keepIn=()=>{   /* 초원 밖이나 땅속으로 나가지 않는다 */
+  const wide=portraitLayout?2.6:5.5,c=zoom.base.clone().add(zoom.offTo);
+  c.set(THREE.MathUtils.clamp(c.x,-wide,wide),THREE.MathUtils.clamp(c.y,1.1,zoom.base.y+.6),THREE.MathUtils.clamp(c.z,.4,zoom.base.z));zoom.offTo.copy(c).sub(zoom.base);
+};
+/* 카메라를 커서가 가리킨 방향으로만 곧게 옮긴다. 그래야 가리킨 곳이 화면의 그 자리에 머문 채 커진다 */
+function zoomBy(step,px,py){
+  const hit=catAt(px,py),c=zoom.base.clone().add(zoom.offTo);
+  ptr.set(px/innerWidth*2-1,-py/innerHeight*2+1);ray.setFromCamera(ptr,camera);
+  const d=ray.ray.direction.clone(),f=camera.getWorldDirection(new THREE.Vector3());
+  let far=(-6-c.z)/Math.min(-.2,d.z);if(d.y<-.02)far=Math.min(far,-c.y/d.y);
+  if(hit){const t=new THREE.Vector3(hit.x,1,hit.z).sub(c).dot(f)/d.dot(f);if(t>0)far=t}
+  zoom.depth=Math.max(far,nearest());
+  const k=Math.pow(nearest()/homeDistance,Math.abs(step));
+  if(step>0)zoom.offTo.addScaledVector(d,Math.max(0,Math.min(far*(1-k),far-nearest())));
+  else{const length=zoom.offTo.length(),left=length-zoom.depth*(1/k-1);if(left<.05)return zoom.home();zoom.offTo.multiplyScalar(left/length)}
+  keepIn();
+}
+const closing=step=>step>0?controls.getDistance()<=homeDistance+.02||zoom.on:zoom.on||zoom.off.length()>.1;
+cv.addEventListener('wheel',e=>{
+  const step=THREE.MathUtils.clamp(-e.deltaY*(e.deltaMode===1?16:1)*(e.ctrlKey?.012:.00067),e.ctrlKey?-.2:-.067,e.ctrlKey?.2:.067);   /* 휠은 열다섯 칸쯤에 끝까지. 트랙패드 두 손가락은 벌린 만큼 */
+  e.preventDefault();e.stopImmediatePropagation();leaveZoom();
+  if(!closing(step)){zoom.farTo=THREE.MathUtils.clamp((zoom.farTo??controls.getDistance())*Math.pow(nearest()/homeDistance,step),Math.min(homeDistance,controls.getDistance()),controls.maxDistance);return updateView()}
+  updateView();zoomBy(step,e.clientX,e.clientY);
+},{capture:true,passive:false});
+cv.addEventListener('pointermove',e=>{
+  const was=fingers.get(e.pointerId);if(!was)return;
+  fingers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(fingers.size===2){
+    const [a,b]=[...fingers.values()],wide=Math.hypot(a[0]-b[0],a[1]-b[1]),step=spread?Math.log(wide/spread)*1.1:0;spread=wide;
+    leaveZoom();const own=closing(step);updateView();if(own&&step){controls.enableZoom=controls.enablePan=false;zoomBy(step,(a[0]+b[0])/2,(a[1]+b[1])/2)}
+  }else if(zoom.on&&fingers.size===1){
+    const unit=2*Math.tan(camera.fov*Math.PI/360)*zoom.depth/innerHeight;
+    zoom.offTo.x-=(e.clientX-was[0])*unit;zoom.offTo.z-=(e.clientY-was[1])*unit*2.5;keepIn();
+  }
+},{capture:true});
+document.getElementById('find').addEventListener('click',()=>zoom.home());   /* 찾는 아이가 화면 밖에 남지 않게 */
+for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0});
+cv.addEventListener('pointerdown',e=>{downAt=petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0}});
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
   const hit=catAt(e.clientX,e.clientY);if(hit)showCat(hit)});
 
@@ -1495,27 +1589,33 @@ addEventListener('resize',resize);resize();
     if(r()<.45-.45*Math.sin(x*.9+z*.35)*Math.sin(z*.8-x*.3))continue;
     spots.push([x,z,.034+r()*.03,r()*6.283,paints[r()*paints.length|0]]);
   }
+  const filled=new Map(),cell=(x,z)=>Math.floor(x)+','+Math.floor(z);spots.forEach(([x,z])=>filled.set(cell(x,z),(filled.get(cell(x,z))||0)+1));
+  let s2=1223;const r2=()=>(s2=s2*16807%2147483647)/2147483647,wide=portraitLayout?8:13;
+  for(let x=-wide;x<wide;x++)for(let z=-5;z<10;z++)for(let i=filled.get(cell(x,z))||0,want=z<3?2+r2()*3:9+r2()*7;i<want;i++)spots.push([x+r2(),z+r2(),.034+r2()*.03,r2()*6.283,paints[r2()*paints.length|0]]);
   spots.sort((a,b)=>a[1]-b[1]);
   const g=new THREE.BufferGeometry(),add=(name,size,f)=>g.setAttribute(name,new THREE.Float32BufferAttribute(spots.flatMap(f),size));
   add('position',3,([x,z])=>[x,.03,z]);
   add('look',2,([,,size,turn])=>[size,turn]);
   add('paint',3,p=>{color.set(p[4]).convertLinearToSRGB();return [color.r,color.g,color.b]});
   const m=new THREE.Points(g,new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
-    uniforms:{tall:{value:renderer.domElement.height}},
-    vertexShader:`attribute vec2 look;attribute vec3 paint;varying vec3 c;varying float turn,px;uniform float tall;
-      void main(){vec4 q=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*q;
-        px=look.x*projectionMatrix[1][1]*tall/-q.z;gl_PointSize=max(px,2.);c=paint;turn=look.y;}`,
-    fragmentShader:`varying vec3 c;varying float turn,px;
+    uniforms:{least:{value:5.5*renderer.getPixelRatio()},tall:{value:renderer.domElement.height},time:uTime,wind:{value:matchMedia('(prefers-reduced-motion:reduce)').matches?0:1}},
+    vertexShader:`attribute vec2 look;attribute vec3 paint;varying vec3 c;varying float turn,px;uniform float tall,time,wind,least;varying float grass;
+      void main(){vec4 q=modelViewMatrix*vec4(position,1.);
+        float gust=.55+.45*sin(time*.37-position.x*.22+position.z*.13);
+        float sway=wind*gust*sin(time*1.7-position.x*.55+look.y*.35);
+        q.x+=look.x*.6*sway;q.y-=look.x*.12*sway*sway;gl_Position=projectionMatrix*q;
+        px=look.x*projectionMatrix[1][1]*tall/-q.z;grass=step(position.y,.05);px=max(px,grass*least*(.8+look.x*6.));gl_PointSize=max(px,2.);c=paint;turn=look.y+.5*sway;}`,
+    fragmentShader:`varying vec3 c;varying float turn,px,grass;
       void main(){
         vec2 p=gl_PointCoord*2.-1.;p.y/=.72;              // 비스듬히 내려다본 꽃
         float d=length(p),edge=.78+.1*cos(5.*atan(p.y,p.x)+turn);
         float soft=clamp(3.4/px,.2,.6),a=1.-smoothstep(edge-soft,edge+soft*.4,d);
         if(a<.02)discard;
         vec3 paint=mix(c*mix(1.,.9,gl_PointCoord.y),vec3(.96,.78,.42),(1.-smoothstep(.12,.34,d))*.7*smoothstep(7.,14.,px));
-        gl_FragColor=vec4(paint,a*mix(.6,.82,smoothstep(2.,8.,px)));
+        gl_FragColor=vec4(paint,a*mix(mix(.6,.82,smoothstep(2.,8.,px)),.88,grass));
       }`}));
   m.frustumCulled=false;m.renderOrder=-50;m.visible=false;scene.add(m);FLOWERS.push(m);
-  addEventListener('resize',()=>{m.material.uniforms.tall.value=renderer.domElement.height});
+  addEventListener('resize',()=>{m.material.uniforms.tall.value=renderer.domElement.height;m.material.uniforms.least.value=5.5*renderer.getPixelRatio()});
   /* 먼 언덕: 배경 그림에서 언덕인 곳만 골라 아주 작은 꽃을 옅게 뿌린다. 하늘과 수풀은 비워 둔다 */
   bloomHills=image=>{
     const w=360,h=Math.round(w*image.height/image.width),c=document.createElement('canvas');c.width=w;c.height=h;
@@ -1567,12 +1667,15 @@ function tick(){
           if(r>.5)blocks.push({x:o.x,z:o.z,rx:r,rz:r});
         }
       }
-      if(!nextLeg(c,blocks,dt)){
+      const things=blocks.length,open=shiftEnd(c,blocks);if(!arriving(c))blocks.push(...resters(c));
+      let clear=open&&nextLeg(c,blocks,dt);
+      if(!clear&&open&&!c.tight&&!arriving(c)){c.tight=true;c.waitPath=0;blocks.length=things;blocks.push(...resters(c));clear=nextLeg(c,blocks,dt)}
+      if(!clear){
         c.blockedFor=(c.blockedFor||0)+dt;
         if(c.blockedFor>(c.goal?2.5:1)){
           if(c.cush!=null)releaseBed(c);
           if(c.goal){c.goal.busy=null;c.goal=null;}
-          c.state='idle';setPose(c,'sit');c.t=.55;
+          c.state='idle';setPose(c,'sit');c.t=c.late?.55:rr(2,4);
         }
         continue;
       }
@@ -1588,9 +1691,6 @@ function tick(){
           startHop(c,k.x,k.z,()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(10,18)*PROF[periodOf(TOD.h)].rest;c.dir=c.slot?-1:1;setPose(c,'curl')})}
         else pick(c)}
       else{let ux=dx/d,uz=dz/d;
-        /* 앞에 쉬는 냥이가 있으면 옆으로 비켜 돌아감 */
-        for(const o of cats){if(arriving(c)||o===c||o.state==='walk')continue;const rx=o.x-c.x,rz=o.z-c.z,od=Math.hypot(rx,rz);
-          if(od<1.9&&o.onCush==null&&rx*ux+rz*uz>0){const side=(ux*rz-uz*rx)>0?-1:1,w=(1.9-od)/1.9*1.6,px=-uz*side,pz=ux*side;ux+=px*w;uz+=pz*w;const l=Math.hypot(ux,uz);ux/=l;uz/=l}}
         /* 1.5초 동안 거의 못 가면(제자리걸음) 다른 곳으로 */
         c.prT=(c.prT||0)+dt;if(c.prD==null)c.prD=d;if(c.prT>1.5){const stuck=c.prD-d<.35;c.prT=0;c.prD=d;
           if(stuck&&!c.goal){c.prD=null;if(c.cush!=null)releaseBed(c);pick(c);continue}}
@@ -1643,7 +1743,7 @@ function tick(){
   for(const c of cats)if(movable(c)){c.safeX=c.x;c.safeZ=c.z;}
   for(let i=0;i<cats.length;i++)for(let j=i+1;j<cats.length;j++){const a=cats[i],b=cats[j];
     const wa=movable(a)?1:0,wb=movable(b)?1:0;if(!wa&&!wb)continue;
-    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.001,min=1.5;
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.001,min=wa&&wb?(a.pass>0||b.pass>0?.5:a.tight||b.tight?.9:1.5):wa?restGap(a,b):restGap(b,a);
     if(d<min){const push=(min-d)*.5,ux=dx/d,uz=dz/d,ma=wa/(wa+wb),mb=wb/(wa+wb);
       a.x-=ux*push*ma*2;a.z-=uz*push*ma*2;b.x+=ux*push*mb*2;b.z+=uz*push*mb*2;
       [[a,-1],[b,1]].forEach(([c,sg])=>{if(movable(c)){c.x+=-uz*sg*dt*.9;c.z+=ux*sg*dt*.9}})}}
@@ -1656,6 +1756,11 @@ function tick(){
     if((c.x!==c.safeX||c.z!==c.safeZ)&&!clearSegment(obstacles(c,GIFTS,CUSH),c.safeX,c.safeZ,c.x,c.z)){
       c.x=c.safeX;c.z=c.safeZ;
     }
+  }
+  for(const c of cats){
+    const went=Math.hypot(c.x-(c.wasX??c.x),c.z-(c.wasZ??c.z)),stepped=c.step-(c.wasStep??c.step);
+    c.held=c.state==="walk"&&stepped>1e-5&&went<stepped*.5?(c.held||0)+dt:0;if(c.held>.3)c.tight=true;c.pass=c.held>.6?1:Math.max(0,(c.pass||0)-dt);
+    c.wasX=c.x;c.wasZ=c.z;c.wasStep=c.step;
   }
   updateCushions();
   for(const c of cats){
