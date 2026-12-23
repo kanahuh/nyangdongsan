@@ -444,13 +444,13 @@
  },
  "gon-churu": {
   "state": "통과",
-  "by": "t78",
+  "by": "t7h",
   "proof": "docs/gon-churu/review.md",
-  "proofSha": "b7e29568918e8ed8",
-  "playback": "71b8536944384f4e",
+  "proofSha": "1de3c4ce3fe5d5af",
+  "playback": "71a9beef3cbaadd5",
   "measure": "docs/gon-churu/measure.json",
-  "measureSha": "79d7caed83b9c400",
-  "sha": "e494f153c9958470",
+  "measureSha": "afc56d0f8c2a161b",
+  "sha": "66dc068be59d4162",
   "base": "1c1313f62434aded",
   "on": "2026-12-23"
  },

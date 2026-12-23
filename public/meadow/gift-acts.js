@@ -58,51 +58,77 @@ const gonSnackFrames=[
   [7213,0]
 ];
 
-function drawGonChuru(c,image,loaf) {
-  const W=1312,H=704;
+// Both halves use their own full loaf and mouth anchor. No cat is flipped.
+// Coordinates refer to the source sheet at its native resolution.
+const snackLayout={
+  ses:{
+    w:1648,h:912,
+    1:{origin:[333,257],lip:[1040,500,144,120,912,11,0]},
+    80:{origin:[420,250],lip:[453,478,144,120,912,11,0]}
+  },
+  gon:{
+    w:1312,h:704,
+    1:{origin:[0,0],lip:[812,254,128,106,704,10,1],eye:[696,148,276,152,1234,4,1]},
+    80:{origin:[256,0],lip:[367,241,128,106,704,10,1],eye:[340,146,276,152,1234,4,1]}
+  }
+};
+function snackTile(id,seconds){
+  return id==='gon'?gonSnackFrames.findLast(([at])=>at<=seconds*1000+1e-6)[1]:mouth(seconds);
+}
+function paintSnack(page,id,n,tile){
+  const {image,pen}=page, layout=snackLayout[id],{w,h}=layout;
+  const offset=n===80?w:0;
+  if(page.pose!==n){
+    pen.clearRect(0,0,w,h);
+    pen.drawImage(image,offset,0,w,h,0,0,w,h);
+    page.pose=n;page.tile=0;
+  }
+  if(tile===page.tile)return;
+  const replace=(key,restore)=>{
+    const [x,y,tw,th,top,cols,first]=key>0?layout[n].lip:layout[n].eye;
+    const i=Math.abs(key)-first;
+    const sx=restore?x:i%cols*tw, sy=restore?y:top+Math.floor(i/cols)*th;
+    pen.clearRect(x,y,tw,th);
+    pen.drawImage(image,offset+sx,sy,tw,th,x,y,tw,th);
+  };
+  if(page.tile&&(!tile||tile*page.tile<0))replace(page.tile,true);
+  if(tile)replace(tile,false);
+  page.tile=tile;
+}
+function drawLoafSnack(c,image,loaf){
+  const id=c.art.id,n=c.act.snack;
+  const {w,h}=snackLayout[id],tile=snackTile(id,c.act.t);
   let page=c.churuPage;
   if(page?.image!==image){
     page?.texture.dispose();
     const canvas=document.createElement('canvas');
-    canvas.width=W;canvas.height=H;
-    const pen=canvas.getContext('2d'), texture=new THREE.CanvasTexture(canvas);
+    canvas.width=w;canvas.height=h;
+    const pen=canvas.getContext('2d'),texture=new THREE.CanvasTexture(canvas);
     texture.premultiplyAlpha=true;
-    pen.drawImage(image,0,0,W,H,0,0,W,H);
-    page=c.churuPage={image,pen,texture,tile:0};
+    page=c.churuPage={image,pen,texture};
   }
-  const ms=c.act.t*1000+1e-6;
-  const tile=gonSnackFrames.findLast(([at])=>at<=ms)[1];
-  if(page.tile!==tile){
-    // Restore the previous region first, even if a slow frame skipped the
-    // closed mouth between the final lick and the blink. The regions overlap.
-    const replace=(key,restore)=>{
-      const [x,y,w,h,top,columns]=key>0?[812,254,128,106,704,10]:[696,148,276,152,1234,4];
-      const i=Math.abs(key)-1;
-      const sx=restore?x:i%columns*w,sy=restore?y:top+Math.floor(i/columns)*h;
-      page.pen.clearRect(x,y,w,h);
-      page.pen.drawImage(image,sx,sy,w,h,x,y,w,h);
-    };
-    if(page.tile && (tile===0 || page.tile*tile<0))replace(page.tile,true);
-    if(tile)replace(tile,false);
-    page.tile=tile;
+  if(page.pose!==n||page.tile!==tile){
+    paintSnack(page,id,n,tile);
     page.texture.needsUpdate=true;
   }
-  show(c,page.texture,W,H);
+  show(c,page.texture,w,h);
   const u=c.mesh.material.uniforms;
   u.useWalkRig.value=false;u.swish.value=0;
-  // The packet adds 256 transparent-margin pixels at the right of loaf #1.
-  // Keep the cat centred over its feet, not the centre of the wider canvas.
-  const px=loaf.width/loaf.pixels;
-  c.mesh.scale.set(W*px,H*px,1);
-  c.mesh.position.set((W-loaf.pixels)*px/2,-loaf.inset*px,0);
+  const {px,w:cw,h:ch,inset}=loaf[id][n];
+  const [x,y]=snackLayout[id][n].origin;
+  c.mesh.scale.set(w*px,h*px,1);
+  c.mesh.position.set((w/2-x-cw/2)*px,-(h-y-ch+inset)*px,0);
   c.frame=13;c.composite=true;
   return true;
 }
 
 export function drawChuru(c,loaf) {
-  const a=c.act, image=c.art.churu?.image;
-  if(!image || a?.g.k!=='churu' || c.transition?.length)return false;
-  if(c.art.id==='gon')return drawGonChuru(c,image,loaf);
+  const a=c.act,image=c.art.churu?.image;
+  if(!image||a?.g.k!=='churu'||c.transition?.length)return false;
+  if(a.snack){
+    if(c.art.id==='ses'&&a.t>=6)return false;
+    return drawLoafSnack(c,image,loaf);
+  }
   if(a.t>=6)return false;
   const d=image.width/w;   // 저장 배율. 좌표는 모두 1배 기준이다.
   let page=c.churuPage;

@@ -326,9 +326,13 @@ export function frameFor(c, time) {
   const a = c.act;
   const kind = a?.g.k;
   if(kind==='house' && c.art.id==='gon')return a.g.m.userData.entryRight ? 82 : 2;
+  if(a?.snack){
+    if(!a.ate)return a.snack;
+    return seats[c.art.id][a.snack===80?leftStep:rightStep][0];
+  }
   if (a && c.art.play) {
     const t = a.t;
-    if (kind === 'churu' && t < 6) return c.art.id==='gon' ? 1 : 13;   // Only until the licking drawing has loaded.
+    if (kind === 'churu' && t < 6) return 13;   // Only until the licking drawing has loaded.
     if (kind === 'bowl') return 12;
     if (kind === 'scratch') return [49,50,65,52][Math.floor(t / .15) % 4];
   }
@@ -823,8 +827,14 @@ function drawStill(c, time) {
 }
 
 // The eating pose shares the upright head, foot line and scale of right loaf #1.
-const gonLoaf=sheets['gon-loaf'];
-const snackLoaf={width:gonLoaf.frames[1][4]*actorScale('gon',1),pixels:gonLoaf.frames[1][2],inset:gonLoaf.footInsets[1]};
+const snackLoaf={};
+for(const id of ['gon']){
+  const row=snackLoaf[id]={},sheet=sheets[id+'-loaf'];
+  for(const n of [1,80]){
+    const [,,w,h,bw]=sheet.frames[n];
+    row[n]={px:bw*actorScale(id,n)/w,w,h,inset:sheet.footInsets[n]};
+  }
+}
 export function drawCat(c, time) {
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
@@ -970,6 +980,7 @@ export function drawCat(c, time) {
   return frame;
 }
 
+const HOUSE_RIM=[.5276,.6410,.5260,.6596,.5231,.6780,.5189,.6959,.5136,.7133,.5072,.7302,.4994,.7462,.4909,.7617,.4815,.7764,.4711,.7902,.4597,.8030,.4476,.8151,.4344,.8254,.4204,.8343,.4058,.8420,.3907,.8483,.3750,.8528,.3592,.8560,.3430,.8578,.3267,.8574,.3106,.8552,.2947,.8513,.2789,.8461,.2636,.8394,.2488,.8311,.2345,.8215,.2211,.8103,.2086,.7976,.1973,.7835,.1872,.7682,.1783,.7518,.1711,.7344,.1655,.7163,.1612,.6978,.1582,.6790,.1568,.6600,.1570,.6410,.1588,.6222,.1619,.6038,.1661,.5858,.1714,.5682,.1776,.5512,.1851,.5348,.1937,.5191,.2033,.5045,.2141,.4908,.2258,.4783,.2384,.4669,.2516,.4566,.2655,.4474,.2801,.4396,.2953,.4336,.3110,.4295,.3269,.4264,.3430,.4244,.3593,.4241,.3756,.4256,.3917,.4292,.4075,.4346,.4228,.4415,.4377,.4499,.4518,.4600,.4650,.4716,.4771,.4847,.4881,.4992,.4980,.5146,.5068,.5308,.5140,.5481,.5200,.5659,.5244,.5844,.5269,.6032,.5280,.6221];
 export function waterRipple(g,t) {
   const wave=g.m.userData.wave;
   const cycle=lapPhase(t)-.40;
@@ -1017,8 +1028,11 @@ export function giftArt(k, variant, gonHouse=false, entryRight=false) {
     mesh.scale.set(mesh.userData.entryRight?-width:width, width * map.image.height / map.image.width, 1);
     if(k==='house'){
       const c=document.createElement('canvas'),w=c.width=map.image.width,h=c.height=map.image.height,x=c.getContext('2d');
+      // The opening is not a true ellipse. Follow the rim measured from the house drawing
+      // (scripts/cat-nest.cjs --rim), or a sliver of the inside shows beside the sleeper.
+      const hole=()=>{x.beginPath();for(let i=0;i<HOUSE_RIM.length;i+=2)x.lineTo(w*HOUSE_RIM[i],h*HOUSE_RIM[i+1]);x.closePath();};
       x.drawImage(map.image,0,0);x.globalCompositeOperation='destination-out';x.filter='blur(2px)';
-      x.beginPath();x.ellipse(w*.343,h*.641,w*.181,h*.211,0,0,Math.PI*2);x.fill();
+      hole();x.fill();
       const rim=new THREE.CanvasTexture(c);rim.colorSpace=THREE.SRGBColorSpace;rim.anisotropy=2;
       const front=new THREE.Mesh(mesh.geometry,new THREE.MeshBasicMaterial({map:rim,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
       front.visible=false;mesh.add(front);mesh.userData.front=front;

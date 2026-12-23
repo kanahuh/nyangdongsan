@@ -11,8 +11,8 @@ const {times}=await import('data:text/javascript,'+encodeURIComponent(src+'\nexp
 test('곤지 18번 확정 시트와 208프레임 순서, 핥기 10회, 눈인사와 복귀',async()=>{
   const image=read('gon-churu.webp');
   const {width,height}=await sharp(image).metadata();
-  assert.deepEqual([width,height],[1312,1842]);
-  assert.equal(createHash('sha256').update(image).digest('hex'),'e494f153c9958470b2741ce78735b1de4538088f626a22751800c8cd7753eb94');
+  assert.deepEqual([width,height],[2624,1842]);   // 왼쪽 반은 오른쪽 식빵 #1, 오른쪽 반은 왼쪽 식빵 #80
+  assert.equal(createHash('sha256').update(image).digest('hex'),'66dc068be59d41628c628c460406935b433edd1e1ee666f0bb549d09c956c02d');
   const hash=createHash('sha256');
   for(const [ms,tile] of times)hash.update(ms+':'+tile+'\n');
   assert.equal(hash.digest('hex'),'6a4b477d596bb409306495983ba3d3e0c0f23fc4cbb09a69f38664b5674b0c92');
