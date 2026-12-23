@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>새 아이 식빵</title>
+<style>body{margin:0;background:#f7f5ee;color:#3d3a33;font:16px/1.6 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 12px}
+#stage{position:relative;background:linear-gradient(#e6f0dc 0 78%,#c9dcb4 78%);border-radius:12px;overflow:hidden}canvas{display:block;width:100%}#top{position:absolute;inset:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button{font:inherit;min-height:44px;padding:0 16px;border:1px solid #b9b3a4;border-radius:10px;background:#fff;color:inherit}button[aria-pressed=true]{background:#3f6b4f;color:#fff;border-color:#3f6b4f}button:focus-visible{outline:3px solid #7fb08f}</style>
+<main><h1>새 아이 식빵</h1><div id="stage"><canvas id="gl" ></canvas><canvas id="top" ></canvas></div>
+<nav><button id="blink">눈 깜빡이기</button><button id="shut" aria-pressed="false">눈 감고 있기</button><button id="ear">귀 쫑긋</button></nav></main>
+<script>
+/*CODE*/
+const $=id=>document.getElementById(id),{W,H,K,X0,Y0,HY}=FIT,OX=0,OY=0,CW=W,CH=H;
+const ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+// 귀만 움직이는 그물. 머리·몸·꼬리·발은 제자리다
+const M=(()=>{const G=14,nx=Math.ceil(W/G),ny=Math.ceil(H/G),v=[],ix=[];for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const x=Math.min(W,i*G),y=Math.min(H,j*G);v.push({x,y,ear:y<HY-255*K&&x>X0-20*K?1-ss(X0+36*K,X0+45*K,x):0})}
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i;ix.push(a,a+1,a+nx+1,a+1,a+nx+2,a+nx+1)}
+  return {near:{v,ix:new Uint16Array(ix),pos:new Float32Array(v.length*2),uv:new Float32Array(v.flatMap(o=>[o.x,o.y]))}}})();
+function pose(m,s){m.v.forEach((o,k)=>{let {x,y}=o;if(o.ear&&s.ear){const q=earPoint(CAT,[(x-X0)/K,(HY-y)/K],s.ear);x+=(X0+q[0]*K-x)*o.ear;y+=(HY-q[1]*K-y)*o.ear}m.pos[k*2]=x;m.pos[k*2+1]=y})}
+for(const k of ['gl','top']){$(k).width=CW;$(k).height=CH}
+const gl=$('gl').getContext('webgl',{premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});
+const f=n=>n.toFixed(2),sh=(t,c)=>{const s=gl.createShader(t);gl.shaderSource(s,c);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s},pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec2 p,q;varying vec2 v;void main(){v=q;vec2 c=(p+vec2(${OX}.,${OY}.))/vec2(${CW}.,${CH}.)*2.-1.;gl_Position=vec4(c.x,-c.y,0,1);}`));
+// 눈꺼풀이 지나간 자리만 감은 눈 원화의 털로 바꾼다. 뜬 눈을 반투명하게 겹치지 않는다.
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform sampler2D a,c;uniform float b,eye;
+vec4 lid(vec4 k,vec4 z,vec4 E,vec3 L){vec2 e=(v-E.xy)/E.zw;float r=dot(e,e),line=L.x+e.x*L.y+e.x*e.x*L.z;
+  vec2 o=e/vec2(2.1,e.y>0.?1.45:1.8);float skin=smoothstep(0.,.5,b)*(1.-smoothstep(.4,1.,dot(o,o))),q=min(1.,e.x*e.x),h=E.w*sqrt(1.-q),up=mix(E.y-h,line,b),lo=mix(E.y+h,line,b*b);
+  float m=max(1.-smoothstep(up-1.5,up+1.5,v.y),smoothstep(lo-1.5,lo+1.5,v.y));if(b>.995)m=1.;
+  float edge=(1.-smoothstep(1.,4.5,abs(v.y-up+1.5)))*(1.-smoothstep(.85,1.,b))*(1.-smoothstep(.5,.95,q));
+  return mix(k,vec4(mix(z.rgb,vec3(.2,.15,.13)*z.a,.75*edge),z.a),mix(m,skin,smoothstep(.88,1.12,r)));}
+void main(){vec2 s=v/vec2(${W}.,${H}.);vec4 k=texture2D(a,s);
+ if(eye>.5&&b>0.){vec4 z=texture2D(c,s);z=mix(k,z*k.a/max(z.a,.01),smoothstep(.6,.95,z.a));${FIT.eyes.map(e=>`k=lid(k,z,vec4(${e.eye.map(f)}),vec3(${e.line.map(f)}));`).join('')}}
+ gl_FragColor=k;}`));
+gl.linkProgram(pr);gl.useProgram(pr);const U=n=>gl.getUniformLocation(pr,n),uv={},vb=gl.createBuffer(),ib=gl.createBuffer();
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1i(U('a'),0);gl.uniform1i(U('c'),1);
+for(const k in M){uv[k]=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,uv[k]);gl.bufferData(gl.ARRAY_BUFFER,M[k].uv,gl.STATIC_DRAW)}
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.near.ix,gl.STATIC_DRAW);
+const tex={},load=k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{const t=tex[k]=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i);for(const [a,b] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,a,b);ok()};i.onerror=no;i.src=IMG[k]});
+function draw(s){gl.viewport(0,0,CW,CH);gl.clear(gl.COLOR_BUFFER_BIT);const m=M.near;pose(m,s);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex.closed);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.near);
+  for(const [n,b,d] of [['q',uv.near],['p',vb,m.pos]]){const l=gl.getAttribLocation(pr,n);gl.bindBuffer(gl.ARRAY_BUFFER,b);if(d)gl.bufferData(gl.ARRAY_BUFFER,d,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0)}
+  gl.uniform1f(U('b'),s.blink);gl.uniform1f(U('eye'),1);gl.drawElements(gl.TRIANGLES,m.ix.length,gl.UNSIGNED_SHORT,0)}
+let time=0,last=0,hold=0,shut=false,once={};
+const state=()=>({ear:Math.max(earTurn(CAT,time),once.ear!=null&&time-once.ear<CAT.motion.ear.seconds?Math.sin(Math.PI*(time-once.ear)/CAT.motion.ear.seconds)**2:0),
+  blink:Math.max(hold,blinkAt(CAT,time),once.blink!=null?blinkAt(CAT,time-once.blink-CAT.motion.blink.every*.5)*(time-once.blink<.4):0)});
+function frame(t){const d=Math.max(0,Math.min(.05,(t-last)/1000));last=t;time+=d;hold=Math.max(0,Math.min(1,hold+(shut?d/.35:-d/.45)));draw(state());requestAnimationFrame(frame)}
+$('blink').onclick=()=>once.blink=time;$('ear').onclick=()=>once.ear=time;$('shut').onclick=()=>{shut=!shut;$('shut').setAttribute('aria-pressed',shut)};
+Promise.all(Object.keys(IMG).map(load)).then(()=>{const h=new URLSearchParams(location.hash.slice(1));
+  if(h.has('still')){draw({ear:+(h.get('ear')||0),blink:+(h.get('blink')||0)});document.title='ready'}else requestAnimationFrame(t=>{last=t;frame(t)})});
+</script></html>
