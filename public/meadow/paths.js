@@ -12,7 +12,7 @@ export function obstacles(cat,gifts,beds) {
       if(!g.busy || g.busy===cat)continue;
       rx=1.68;rz=1.14;
     }else{
-      rx=rz=g.k==='bowl'?.9:.95;
+      rx=rz=g.k==='bowl'?(g.near&&(!cat||g.busy===cat)?.68:.9):.95;
     }
     blocks.push({x:g.x,z:g.z,rx,rz,object:g});
   }
