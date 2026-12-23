@@ -278,13 +278,13 @@ function placeSit(s,drop){const m=M.sit,w=2*Math.PI*s.t/3.8,b=.5-.5*Math.cos(w);
   if(s.ear&&x0>0&&y0>255)[x,y]=earAt([x0,y0],s.ear);
   if(drop<1&&y0<185){const a=Math.abs(x);if(a>30){const k=.36+.64*ss(sitY(120),185,y0);x=Math.sign(x)*(30+(a-30)*(k+(1-k)*drop))}}   // 일어날 때 엉덩이와 꼬리를 다리 뒤로 모은다. 앞다리는 그대로다
   m.pos[i*2]=VX.front+x*K;m.pos[i*2+1]=FLOOR-y*K-(SEAT_SOLE-FIT.frontSole)*drop})}
-const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform sampler2D a,c;uniform float b,eye,root,gap;
+const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform float smile; vec2 lip(vec2 p,vec4 k,vec2 a){vec2 d=p-k.xy;float dx=abs(dot(d,a)),dy=dot(d,vec2(-a.y,a.x)),l=smile*k.w*(1.-smoothstep(0.,k.z,dx));   return vec2(-a.y,a.x)*l*smoothstep(-30.,-l,dy)*(1.-smoothstep(0.,48.,dy));} vec2 grin(vec2 p){return p+lip(p,vec4(458.000,493.000,43.000,12.000),vec2(1.000,0.000))+lip(p,vec4(575.000,494.000,43.000,12.000),vec2(1.000,0.000));} uniform sampler2D a,c;uniform float b,eye,root,gap;
 vec4 lid(vec4 k,vec4 z,vec4 E,vec3 L,vec3 T,vec2 S){vec2 e=(v-E.xy)/E.zw;float r=dot(e,e),line=L.x+e.x*L.y+e.x*e.x*L.z;
   vec2 o=e/vec2(2.1,1.8);float skin=smoothstep(0.,.5,b)*(1.-smoothstep(.4,1.,dot(o,o)))*mix(1.,smoothstep(.72,1.,b),smoothstep(.8,1.,abs(e.x))*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w))),q=min(1.,e.x*e.x),h=E.w*sqrt(1.-q),up=mix(T.x+e.x*T.y+e.x*e.x*T.z,L.x+e.x*L.y*smoothstep(.6,1.,b)+e.x*e.x*L.z,b)-E.w*.8*(1.-q)*b*(1.-b),lo=mix(E.y+h,line,b*b*b);
   float m=max(1.-smoothstep(up-1.5,up+1.5,v.y),smoothstep(lo-1.5,lo+1.5,v.y));m*=smoothstep(0.,.08,b);m*=mix(1.,smoothstep(.72,1.,b),smoothstep(1.,1.2,abs(e.x-S.x)/S.y)*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w)));if(b>.995)m=1.;
   float wide=mix(.6,2.1,1.-q),edge=(1.-smoothstep(wide-.6,wide+1.6,abs(v.y-up+1.)))*smoothstep(.02,.14,b)*(1.-smoothstep(.9,1.,b))*(1.-smoothstep(.6,1.,abs(e.x-S.x)/S.y));
   return mix(k,vec4(mix(z.rgb,vec3(.2,.15,.13)*z.a,.75*edge),z.a),mix(m,skin,smoothstep(.88,1.12,r)));}
-void main(){vec2 s=(v-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
+void main(){vec2 s=(grin(v)-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
  if(eye>.5&&b>0.){vec4 z=texture2D(c,z2,-.6);z*=k.a/max(z.a,.01);${FIT.eyes.map((e,i)=>{const t=/*lid*/[[353.668,4.538,26.691,0,1.02],[353.428,-2.573,27.047,0,1.02]]/*lid*/[i];return `k=lid(k,z,vec4(${e.eye.map(f)}),vec3(${e.line.map(f)}),vec3(${t.slice(0,3).map(f)}),vec2(${t.slice(3).map(f)}));`}).join('')}}
  if(root>0.)k*=1.-smoothstep(root-${(20*K).toFixed(1)},root,v.y+10.*sin(v.x*.11)+6.*sin(v.x*.29));   // 꼬리 밑동은 엉덩이 털로 스며든다
  if(eye>.5&&eye<1.5)k*=mix(1.,smoothstep(1.5,3.5,abs(v.x-${CX}.)),smoothstep(${FIT.frontSole}.-${(80*K).toFixed(1)},${FIT.frontSole}.-${(60*K).toFixed(1)},v.y));   // 그 빈틈에는 털을 싣지 않는다
@@ -312,13 +312,13 @@ const M=(()=>{const G=20,nx=Math.ceil(W/G),ny=Math.ceil(H/G),v=[],ix=[];for(let 
   return {near:{v,ix:new Uint16Array(ix),pos:new Float32Array(v.length*2),uv:new Float32Array(v.flatMap(o=>[o.x,o.y]))}}})();
 function pose(m,s){m.v.forEach((o,k)=>{let {x,y}=o;if(o.ear&&s.ear){const q=earPoint(CAT,[(x-X0)/K,(HY-y)/K],s.ear);x+=(X0+q[0]*K-x)*o.ear;y+=(HY-q[1]*K-y)*o.ear}m.pos[k*2]=x;m.pos[k*2+1]=y})}
 
-const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform sampler2D a,c;uniform float b,eye;
+const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform float smile; vec2 lip(vec2 p,vec4 k,vec2 a){vec2 d=p-k.xy;float dx=abs(dot(d,a)),dy=dot(d,vec2(-a.y,a.x)),l=smile*k.w*(1.-smoothstep(0.,k.z,dx));   return vec2(-a.y,a.x)*l*smoothstep(-30.,-l,dy)*(1.-smoothstep(0.,48.,dy));} vec2 grin(vec2 p){return p+lip(p,vec4(860.000,525.000,39.000,11.000),vec2(1.000,0.000))+lip(p,vec4(958.000,526.000,26.000,7.500),vec2(1.000,0.000));} uniform sampler2D a,c;uniform float b,eye;
 vec4 lid(vec4 k,vec4 z,vec4 E,vec3 L,vec3 T,vec2 S){vec2 e=(v-E.xy)/E.zw;float r=dot(e,e),line=L.x+e.x*L.y+e.x*e.x*L.z;
   vec2 o=e/vec2(2.1,e.y>0.?1.45:1.8);float skin=smoothstep(0.,.5,b)*(1.-smoothstep(.4,1.,dot(o,o)))*mix(1.,smoothstep(.72,1.,b),smoothstep(.8,1.,abs(e.x))*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w))),q=min(1.,e.x*e.x),h=E.w*sqrt(1.-q),up=mix(T.x+e.x*T.y+e.x*e.x*T.z,L.x+e.x*L.y*smoothstep(.6,1.,b)+e.x*e.x*L.z,b)-E.w*.8*(1.-q)*b*(1.-b),lo=mix(E.y+h,line,b*b*b);
   float m=max(1.-smoothstep(up-1.5,up+1.5,v.y),smoothstep(lo-1.5,lo+1.5,v.y));m*=smoothstep(0.,.08,b);m*=mix(1.,smoothstep(.72,1.,b),smoothstep(1.,1.2,abs(e.x-S.x)/S.y)*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w)));if(b>.995)m=1.;
   float wide=mix(.6,2.1,1.-q),edge=(1.-smoothstep(wide-.6,wide+1.6,abs(v.y-up+1.)))*smoothstep(.02,.14,b)*(1.-smoothstep(.9,1.,b))*(1.-smoothstep(.6,1.,abs(e.x-S.x)/S.y));
   return mix(k,vec4(mix(z.rgb,vec3(.2,.15,.13)*z.a,.75*edge),z.a),mix(m,skin,smoothstep(.88,1.12,r)));}
-void main(){vec2 s=(v-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
+void main(){vec2 s=(grin(v)-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
  if(eye>.5&&b>0.){vec4 z=texture2D(c,z2,-.6);z=mix(k,z*k.a/max(z.a,.01),smoothstep(.6,.95,z.a));${FIT.eyes.map((e,i)=>{const t=/*lid*/[[385.616,2.559,25.784,0,1.02],[377.309,12.481,49.459,0,0.8]]/*lid*/[i];return `k=lid(k,z,vec4(${e.eye.map(f)}),vec3(${e.line.map(f)}),vec3(${t.slice(0,3).map(f)}),vec2(${t.slice(3).map(f)}));`}).join('')}}
  gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a)*fade;}`;
 return {W,H,K,M,eyes:FIT.eyes,place:(k,v,s)=>pose(M[k],s),frag:FRAG,root:0,at:{near:[X0-34*K,Y0]},drop:(HY-Y0)/K,rig:CAT,earTurn,blinkAt,state:(p,a,t,ear,k)=>({ear,blink:k})};}},
@@ -345,13 +345,13 @@ const M=(()=>{const G=20,nx=Math.ceil(W/G),ny=Math.ceil(H/G),v=[],ix=[];for(let 
   return {near:{v,ix:new Uint16Array(ix),pos:new Float32Array(v.length*2),uv:new Float32Array(v.flatMap(o=>[o.x,o.y]))}}})();
 function pose(m,s){m.v.forEach((o,k)=>{let {x,y}=o;if(o.ear&&s.ear){const q=earPoint(CAT,[(x-X0)/K,(HY-y)/K],s.ear);x+=(X0+q[0]*K-x)*o.ear;y+=(HY-q[1]*K-y)*o.ear}m.pos[k*2]=x;m.pos[k*2+1]=y})}
 
-const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform sampler2D a,c;uniform float b,eye;
+const f=n=>n.toFixed(2),FRAG=`precision highp float;uniform vec4 boxA,boxC;uniform vec3 tint;uniform float fade;varying vec2 v;uniform float smile; vec2 lip(vec2 p,vec4 k,vec2 a){vec2 d=p-k.xy;float dx=abs(dot(d,a)),dy=dot(d,vec2(-a.y,a.x)),l=smile*k.w*(1.-smoothstep(0.,k.z,dx));   return vec2(-a.y,a.x)*l*smoothstep(-30.,-l,dy)*(1.-smoothstep(0.,48.,dy));} vec2 grin(vec2 p){return p+lip(p,vec4(1167.000,495.000,39.000,11.000),vec2(1.000,0.000))+lip(p,vec4(1265.000,496.000,26.000,7.500),vec2(1.000,0.000));} uniform sampler2D a,c;uniform float b,eye;
 vec4 lid(vec4 k,vec4 z,vec4 E,vec3 L,vec3 T,vec2 S){vec2 e=(v-E.xy)/E.zw;float r=dot(e,e),line=L.x+e.x*L.y+e.x*e.x*L.z;
   vec2 o=e/vec2(2.1,e.y>0.?1.45:1.8);float skin=smoothstep(0.,.5,b)*(1.-smoothstep(.4,1.,dot(o,o)))*mix(1.,smoothstep(.72,1.,b),smoothstep(.8,1.,abs(e.x))*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w))),q=min(1.,e.x*e.x),h=E.w*sqrt(1.-q),up=mix(T.x+e.x*T.y+e.x*e.x*T.z,L.x+e.x*L.y*smoothstep(.6,1.,b)+e.x*e.x*L.z,b)-E.w*.8*(1.-q)*b*(1.-b),lo=mix(E.y+h,line,b*b*b);
   float m=max(1.-smoothstep(up-1.5,up+1.5,v.y),smoothstep(lo-1.5,lo+1.5,v.y));m*=smoothstep(0.,.08,b);m*=mix(1.,smoothstep(.72,1.,b),smoothstep(1.,1.2,abs(e.x-S.x)/S.y)*(1.-smoothstep(.12,.5,abs(v.y-line)/E.w)));if(b>.995)m=1.;
   float wide=mix(.6,2.1,1.-q),edge=(1.-smoothstep(wide-.6,wide+1.6,abs(v.y-up+1.)))*smoothstep(.02,.14,b)*(1.-smoothstep(.9,1.,b))*(1.-smoothstep(.6,1.,abs(e.x-S.x)/S.y));
   return mix(k,vec4(mix(z.rgb,vec3(.2,.15,.13)*z.a,.75*edge),z.a),mix(m,skin,smoothstep(.88,1.12,r)));}
-void main(){vec2 s=(v-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
+void main(){vec2 s=(grin(v)-boxA.xy)/boxA.zw,z2=(v-boxC.xy)/boxC.zw;vec4 k=texture2D(a,s,-.6);
  if(eye>.5&&b>0.){vec4 z=texture2D(c,z2,-.6);z=mix(k,z*k.a/max(z.a,.01),smoothstep(.6,.95,z.a));${FIT.eyes.map((e,i)=>{const t=/*lid*/[[355.616,2.559,25.784,0,1.02],[347.309,12.481,49.459,0,0.8]]/*lid*/[i];return `k=lid(k,z,vec4(${e.eye.map(f)}),vec3(${e.line.map(f)}),vec3(${t.slice(0,3).map(f)}),vec2(${t.slice(3).map(f)}));`}).join('')}}
  gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a)*fade;}`;
 return {W,H,K,M,eyes:FIT.eyes,place:(k,v,s)=>pose(M[k],s),frag:FRAG,root:0,at:{near:[X0-34*K,Y0]},drop:(HY-Y0)/K,rig:CAT,earTurn,blinkAt,state:(p,a,t,ear,k)=>({ear,blink:k})};}},
@@ -366,4 +366,4 @@ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i;ix.push(a,a+1,a+nx
 const M={near:{v:V.map(q=>({x:q[0],y:q[1],b:q[2]})),ix,pos:new Float32Array(V.length*2)}};
 return {W,H,K,M,eyes:[],root:0,at:{near:[X0-45*K,GY]},rig:null,earTurn:()=>0,blinkAt:()=>0,state:(p,a,t)=>({breath:.5-.5*Math.cos(2*Math.PI*t/SEC),blink:0}),
   place:(k,at,s)=>M.near.v.forEach((o,i)=>{M.near.pos[i*2]=o.x;M.near.pos[i*2+1]=o.y-s.breath*o.b*RISE*K}),
-  frag:'precision highp float;varying vec2 v;uniform sampler2D a;uniform vec4 boxA;uniform vec3 tint;uniform float fade;void main(){vec4 k=texture2D(a,(v-boxA.xy)/boxA.zw,-.6);gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a)*fade;}'};}}};
+  frag:'precision highp float;varying vec2 v;uniform float smile; vec2 lip(vec2 p,vec4 k,vec2 a){vec2 d=p-k.xy;float dx=abs(dot(d,a)),dy=dot(d,vec2(-a.y,a.x)),l=smile*k.w*(1.-smoothstep(0.,k.z,dx));   return vec2(-a.y,a.x)*l*smoothstep(-30.,-l,dy)*(1.-smoothstep(0.,48.,dy));} vec2 grin(vec2 p){return p+lip(p,vec4(944.000,672.000,46.000,8.000),vec2(0.990,0.139))+lip(p,vec4(1065.000,707.000,46.000,10.000),vec2(0.990,0.139));} uniform sampler2D a;uniform vec4 boxA;uniform vec3 tint;uniform float fade;void main(){vec4 k=texture2D(a,(grin(v)-boxA.xy)/boxA.zw,-.6);gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a)*fade;}'};}}};

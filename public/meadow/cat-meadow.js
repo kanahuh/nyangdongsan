@@ -1,7 +1,7 @@
 // 초원에서 코드로 걷는 새 아이. 그림과 관절 계산은 cat-meadow.cjs가 확인받은 시험 화면에서 꺼내 준다.
 import * as THREE from 'three';
 import {HOUSE_RIM} from '/meadow/art.js';
-const packs={'coats/new-munchkin':'munchkin','coats/new-persian':'persian','coats/new-norwegian-forest':'norwegian-forest','coats/new-ragdoll':'ragdoll','coats/new-turkish-angora':'turkish-angora','coats/new-scottish-fold':'scottish-fold','coats/new-tuxedo':'ksh-09','coats/new-mackerel':'ksh-06','coats/new-cheese':'ksh-07','coats/new-gray':'ksh-03','coats/new-white':'ksh-02','coats/new-black':'ksh-01','coats/new-cream':'ksh-04','coats/new-cheese-white':'ksh-08','coats/new-tabby':'ksh-05','coats/new-russian-blue':'russian-blue','coats/new-siamese':'siamese','coats/new-british-shorthair':'british-shorthair','coats/new-american-shorthair':'american-shorthair','coats/new-bengal':'bengal','coats/new-cow':'ksh-10','coats/new-calico':'ksh-11','coats/new-tortie':'ksh-12'},cache=new Map(),loader=new THREE.TextureLoader();
+const packs={'coats/new-munchkin':'munchkin','coats/new-persian':'persian','coats/new-norwegian-forest':'norwegian-forest','coats/new-ragdoll':'ragdoll','coats/new-turkish-angora':'turkish-angora','coats/new-scottish-fold':'scottish-fold','coats/new-tuxedo':'ksh-09','coats/new-mackerel':'ksh-06','coats/new-cheese':'ksh-07','coats/new-gray':'ksh-03','coats/new-white':'ksh-02','coats/new-black':'ksh-01','coats/new-cream':'ksh-04','coats/new-cheese-white':'ksh-08','coats/new-tabby':'ksh-05','coats/new-russian-blue':'russian-blue','coats/new-siamese':'siamese','coats/new-british-shorthair':'british-shorthair','coats/new-american-shorthair':'american-shorthair','coats/new-bengal':'bengal','coats/new-cow':'ksh-10','coats/new-calico':'ksh-11','coats/new-tortie':'ksh-12','coats/new-abyssinian':'abyssinian'},cache=new Map(),loader=new THREE.TextureLoader();
 // 그림은 화면을 멈추지 않게 뒤에서 풀어 둔다. 지원하지 않는 브라우저는 전처럼 읽는다
 async function picture(url){
   let t;
@@ -65,7 +65,7 @@ function nestShade(k,floor){
 }
 function makeRig(shared){
   const {pack,maps}=shared,kinds={},all=[],tint={value:null};
-  let view=null,now='stand',wink=0,held=0,shut=false,lieView=108,aside=false,turnAt=0,amount=0,rested=0,step=0,last=null,offset=0,proxy;
+  let view=null,now='stand',wink=0,held=0,shut=false,lieView=108,aside=false,turnAt=0,amount=0,rested=0,step=0,last=null,offset=0,proxy,petAt=null,petEye=0,smile=0;
   const vertexShader='attribute vec2 p,q;uniform mat4 modelViewMatrix,projectionMatrix;uniform vec4 fit;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4((p.x-fit.x)*fit.z*fit.w,(fit.y-p.y)*fit.z,0.,1.);}';
   for(const kind in pack){
     const R=kinds[kind]={...pack[kind].make(),mesh:{}},closed=pack[kind].layers.closed;
@@ -77,7 +77,7 @@ function makeRig(shared){
       g.setAttribute('p',pos);g.setAttribute('q',new THREE.BufferAttribute(new Float32Array(m.v.flatMap(o=>[o.x,o.y])),2));g.setIndex(ix);
       const mat=new THREE.RawShaderMaterial({vertexShader,fragmentShader:R.frag,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
         blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor,
-        uniforms:{a:{value:maps[kind+k]},c:{value:maps[kind+'closed']},boxA:{value:new THREE.Vector4(...l.box)},boxC:{value:new THREE.Vector4(...closed?.box??[0,0,1,1])},tint,fade:{value:1},fit:{value:new THREE.Vector4()},
+        uniforms:{a:{value:maps[kind+k]},c:{value:maps[kind+'closed']},boxA:{value:new THREE.Vector4(...l.box)},boxC:{value:new THREE.Vector4(...closed?.box??[0,0,1,1])},tint,smile:{value:0},fade:{value:1},fit:{value:new THREE.Vector4()},
           b:{value:0},eye:{value:k==='sit'?2:k==='near'||k==='front'?1:0},gap:{value:k==='hind'?1:0},root:{value:k==='tail'?R.root:0}}});
       const mesh=R.mesh[k]=new THREE.Mesh(g,mat);mesh.name=kind.startsWith('seat')?'seat':kind.startsWith('loaf')?'loaf':kind.startsWith('curl')?'curl':k;mesh.frustumCulled=false;mesh.visible=false;all.push(mesh);
     }
@@ -115,6 +115,10 @@ function makeRig(shared){
         c.mesh.material=proxy=new THREE.MeshBasicMaterial();proxy.visible=false;
       }
       const dt=Math.min(.05,time-last),first=view==null,house=c.state==='act'&&c.act?.g.k==='house'?c.act.g:null,inside=!!house&&!c.transition?.length;last=time;
+      // 쓰다듬기: 확정된 화면의 박자(cat-pet.cjs). 입꼬리가 먼저 오르고 0.8초 뒤 천천히 눈을 감는다. 손이 멎으면 눈부터 뜨고 원래 표정으로 돌아온다
+      const petted=c.petted||0,fond=petted>0&&now!=='stand'&&!snack;petAt=fond?petAt==null?0:petAt+dt:null;
+      smile=Math.max(0,Math.min(1,smile+(fond?dt/.36:-dt/.4)));
+      petEye=Math.max(0,Math.min(1,petEye+(fond&&petAt>=.8&&petted>.66?dt/1.04:-dt/1.06)));const petLid=ease(petEye);
       if(now==='nest'&&!house){now='stand';wink=1;held=0;shut=.03}   // 집에서 나온 자리에서 눈을 뜬다
 
       if(snack){
@@ -146,17 +150,17 @@ function makeRig(shared){
       else if(view!==want&&time>turnAt&&now==='stand'){const a=RING.indexOf(view),d=(RING.indexOf(want)-a+6)%6;view=RING[(a+(d<=3?1:5))%6];turnAt=time+.09}
       const moving=c.step-step>1e-5;step=c.step;amount=Math.max(0,Math.min(1,amount+(moving?dt:-dt)/.35));
       const [,at,order,flip]=VIEW[view],R=kinds[side(pack,view)],t=time+offset;
-      const s=R.state(c.step/cycle(R.rig)+(flip<0?.5:0),amount,t,R.earTurn(R.rig,t),Math.max(R.blinkAt(R.rig,t),c.petLid||0,ease(wink)));
+      const s=R.state(c.step/cycle(R.rig)+(flip<0?.5:0),amount,t,R.earTurn(R.rig,t),Math.max(R.blinkAt(R.rig,t),petLid,ease(wink)));
       for(const m of all)m.visible=false;
       // 집 안 자리는 다음 장면에 잡힌다. 그때까지는 눈을 감고 입구에 서 있다
       const show=now==='nest'&&!inside?'stand':now,left=view===104?1:0,box=show==='nest'?118+left:{sit:113,seat:120+left,loaf:114+left,curl:118+left}[show]??view;
       // 45° 앉기는 앞발이 서 있던 자리에 그대로 놓이게 21만큼 뒤로, 6만큼 아래로 맞춘다
       const back=show==='seat'?21:0,low=show==='seat'?6:0;
-      if(show==='sit'){const m=R.mesh.sit,u=m.material.uniforms;R.placeSit(s,1);m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=s.k;u.fit.value.set(R.at.sit[0],R.at.sit[1],U/R.K,1)}
+      if(show==='sit'){const m=R.mesh.sit,u=m.material.uniforms;R.placeSit(s,1);m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=s.k;u.smile.value=ease(smile);u.fit.value.set(R.at.sit[0],R.at.sit[1],U/R.K,1)}
       else if(show==='stand')for(const k of order){const m=R.mesh[k],u=m.material.uniforms;R.place(k,at,s);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
         u.b.value=s.blink??s.k;u.fit.value.set(R.at[at][0],R.at[at][1],U/R.K,flip);m.name=k==='tail'&&at==='back'?'back-tail':k}
-      else{const N=kinds[side(pack,box)],m=N.mesh.near,u=m.material.uniforms,ns=N.state(0,0,t,treat?0:s.ear,treat?Math.max(ease(wink),c.petLid||0,treat.winkAt(Math.min(snack.t,treat.total))):s.blink??s.k),[x,y]=show==='nest'?pack[side(pack,box)].nest.at:N.at.near;N.place('near','near',ns);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
-        if(u.b)u.b.value=ns.blink;u.fit.value.set(x+back*N.K,y-low*N.K,U/N.K,flip);
+      else{const N=kinds[side(pack,box)],m=N.mesh.near,u=m.material.uniforms,ns=N.state(0,0,t,treat?0:s.ear,treat?Math.max(ease(wink),petLid,treat.winkAt(Math.min(snack.t,treat.total))):s.blink??s.k),[x,y]=show==='nest'?pack[side(pack,box)].nest.at:N.at.near;N.place('near','near',ns);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
+        if(u.b)u.b.value=ns.blink;u.smile.value=treat?0:ease(smile);u.fit.value.set(x+back*N.K,y-low*N.K,U/N.K,flip);
         if(treat){const b=bits[side(pack,box)],lick=treat.lickAt(snack.t);for(const m of [b.pack,b.tongue])m.material.uniforms.fit.value.set(x,y,U/N.K,flip);b.pack.visible=true;b.tongue.visible=lick>0;b.tongue.material.uniforms.cell.value.set(lick%8/8,Math.floor(lick/8)/6,1/8,1/6)}}
       c.tongue.visible=c.composite=false;
       if(show==='nest'){const k=side(pack,box),N=kinds[k],[x,y]=N.at.near,[nx,ny]=pack[k].nest.at,[, , , ,w,h]=VIEW[box],q=U/N.K;
