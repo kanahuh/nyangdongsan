@@ -161,7 +161,7 @@ function makeRig(shared){
       c.tongue.visible=c.composite=false;
       if(show==='nest'){const k=side(pack,box),N=kinds[k],[x,y]=N.at.near,[nx,ny]=pack[k].nest.at,[, , , ,w,h]=VIEW[box],q=U/N.K;
         house.m.userData.front.visible=true;for(const m of shade){m.visible=true;m.scale.x=flip}if(c.frame!==2&&c.frame!==82){proxy.map=hitMap(shared,box,N)}c.mesh.scale.set(w*U,h*U,1);c.mesh.position.set((x-nx)*q*flip,(ny-y)*q,.025);return c.frame=flip<0?82:2}
-      if(c.frame!==box){const w=VIEW[box][4],h=tall(box,R);proxy.map=hitMap(shared,box,R);c.mesh.scale.set(w*U,h*U,1);c.mesh.position.set(-back*U*flip,0,0);c.frame=box}
+      if(c.frame!==box){const N=kinds[side(pack,box)],w=VIEW[box][4],h=tall(box,N);proxy.map=hitMap(shared,box,N);c.mesh.scale.set(w*U,h*U,1);c.mesh.position.set(-back*U*flip,0,0);c.frame=box}
       return box;
     }
   };
