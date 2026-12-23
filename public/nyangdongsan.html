@@ -827,7 +827,15 @@ function setPose(c,p){c.pose=p}
 /* 엎드리고 일어날 때 거치는 자세. 잼잼과 쎄쎄는 새로 그린 서기를 쓴다 */
 const risePose=c=>c.art.walk&&{jam:105,ses:109,gon:c.restSide??109}[c.art.id]||39;
 const gonStand={40:100,100:101,116:117};
+// 앉거나 엎드려 있다가 자세를 바꿀 때는 지금 그림에서 눈부터 감는다
+const lying=p=>p==='loaf'||p==='curl';
 function transition(c,previous,pose){
+  const busy=c.transition?.length;changePose(c,previous,pose);
+  if(!busy&&!c.act&&previous==='idle'&&[0,16,70,71,72,1,80].includes(c.frame)&&(c.transition?.length||c.state!=='idle'||lying(pose)!==lying(c.pose))){
+    c.poseHold=c.frame;c.transition=[[c.frame,.21],...(c.transition||[])];
+  }
+}
+function changePose(c,previous,pose){
   if(c.transition?.length||!(c.art.daily||c.art.id==='ses'&&c.art.walk))return;
   const fromWalk=previous==='walk'||previous==='hop';
   if(previous==='act'&&c.lastTray){c.view=c.art.scratch?.view??108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
@@ -1033,7 +1041,7 @@ function pick(c,first){
   /* 앉을 자리가 없으면 서서 기다리지 않고 한 바퀴 돌아 가장 덜 겹치는 곳으로 간다. 이미 남을 가리고 있으면 쉬는 아이 앞을 지나서라도 나온다 */
   if(roam){const end=full?leastCrowded(c):[c.x,c.z],loop=stroll(c,end,full);if(loop){c.laps=full?(c.laps||0)+1:0;walkTo(c,...end,loop);return}}
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
-  c.laps=0;c.state='idle';setPose(c,P.poses[(RND()*P.poses.length)|0]);c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
+  c.laps=0;const stay=full&&c.state==='idle'&&(c.pose==='sit'||c.pose==='loaf'),list=P.poses.filter(p=>p!=='curl'||!full&&c.pose!=='curl');c.state='idle';if(!stay)setPose(c,list[(RND()*list.length)|0]);c.t=c.pose==='curl'?rr(30,60):rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
   /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리). 핥기부터 한 바퀴 2.1초, 도중에 시작하지 않는다 */
   c.groomT=0;if(!full&&c.pose==='sit'&&RND()<P.groom){c.groomT=2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 // Each frame sheet has a separate texture transform for its cat.
@@ -1688,7 +1696,7 @@ function tick(){
       else if(c.walkT>22){   /* 오래 막혀 있으면 다른 일을 고름 */
         if(c.cush!=null)releaseBed(c);pick(c)}
       else if(!c.via && !c.goal && d<.15){if(c.cush!=null){const k=CUSH[c.cush];
-          startHop(c,k.x,k.z,()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(10,18)*PROF[periodOf(TOD.h)].rest;c.dir=c.slot?-1:1;setPose(c,'curl')})}
+          startHop(c,k.x,k.z,()=>{c.onCush=c.cush;c.cush=null;c.state='idle';c.t=rr(30,60);c.dir=c.slot?-1:1;setPose(c,'curl')})}
         else pick(c)}
       else{let ux=dx/d,uz=dz/d;
         /* 1.5초 동안 거의 못 가면(제자리걸음) 다른 곳으로 */

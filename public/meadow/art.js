@@ -274,6 +274,7 @@ function restingPose(c) {
   // Resolve the generic queue just once, before its first cut is drawn.
   if(cuts?.length&&c.restQueue!==cuts){
     c.restQueue=cuts;
+    const hold=c.poseHold!=null&&cuts[0][0]===c.poseHold?cuts.shift():null;
     const steps=[];
     const profile=art.id==='gon' && art.walk2 && ({40:100,100:101,116:117})[c.view];
     if(pose==='stretch' && art.id==='gon'){
@@ -300,9 +301,10 @@ function restingPose(c) {
       if(art.walk)turn(steps,low?side:c.restFacing,lateral??frontStep);
       if(profile)steps.push([profile,.12]);
       cuts.splice(0,cuts.length,...steps);
-    }else if(cuts[0][0]===1){
+    }else if(cuts[0]?.[0]===1){
       cuts[0][0]=loaf;
     }
+    if(hold)cuts.unshift(hold);
   }
   c.restMoving=moving;
   if(state==='idle')c.restFacing=face;
@@ -718,8 +720,8 @@ function seatedPage(c, time, frame, atlas, cell) {
   const u=c.mesh.material.uniforms;
   const key=c.art.id+frame;
   const pose=c.art.still ? stillPose : seatPoses[key];
-  if(!pose || c.state!=='idle' || c.pose!=='sit' || c.transition?.length ||
-     c.act || c.hunt || c.goal || c.want || c.groomT>0) {
+  if(!pose || c.poseHold==null && (c.state!=='idle' || c.pose!=='sit' || c.transition?.length ||
+     c.act || c.hunt || c.goal || c.want || c.groomT>0)) {
     c.seatedStart=null;
     return null;
   }
@@ -772,7 +774,7 @@ function seatedPage(c, time, frame, atlas, cell) {
   // other tracks in once, without restarting on a #0 / #16 change.
   if(!motion.blink)c.skipBlink=false;
   if(c.skipBlink)motion.blink=0;
-  motion.blink=Math.max(motion.blink,c.petLid||0);   // A slow blink while petted.
+  motion.blink=Math.max(motion.blink,c.petLid||0,c.poseLid||0);   // A slow blink while petted.
   const weight=THREE.MathUtils.smoothstep(time-c.seatedStart,0,.2);
   motion.tail*=weight;
   motion.ear*=weight;
@@ -860,6 +862,12 @@ export function drawCat(c, time) {
       requested=art.walk ? 109 : 0;
     }
   }
+  const kindOf=n=>[0,16,70,71,72].includes(n)||n>=45&&n<=48||n>=73&&n<=76||n>=83&&n<=86?'sit':n===1||n===80?'loaf':n;
+  const holding=c.poseHold!=null&&c.transition?.[0]?.[0]===c.poseHold;
+  if(!holding)c.poseHold=null;
+  if(c.frame!=null&&kindOf(requested)!==kindOf(c.frame))c.poseAt=time;   // 새 자세는 눈을 감은 채 나타나 천천히 뜬다
+  if(!holding&&c.transition?.length&&kindOf(requested)==='loaf')c.poseAt=time;   // 잠들기 직전과 깨어 일어설 때 거치는 엎드린 그림은 눈을 감고 있다
+  c.poseLid=Math.max(1-THREE.MathUtils.smoothstep(time-(c.poseAt??-9),.07,.3),holding?1-THREE.MathUtils.smoothstep(c.transition[0][1],.08,.2):0);
   const hunt=sheets[id+'-hunt']?.frames[requested] && art.hunt;
   const play=!hunt && sheets[id+'-play']?.frames[requested] && art.play;
   const walk2=sheets[id+'-walk2']?.frames[requested] && art.walk2;
@@ -928,7 +936,7 @@ export function drawCat(c, time) {
     const opening=c.state==='walk'||c.state==='hop';
     u.blink.value=THREE.MathUtils.smoothstep(opening?remaining:.28-remaining,.02,.22);
   }
-  if(loaf)u.blink.value=Math.max(u.blink.value,c.petLid||0);
+  if(loaf)u.blink.value=Math.max(u.blink.value,c.petLid||0,c.poseLid||0);
   u.lap.value=-1;
   mesh.scale.set(bw*scale,bh*scale,1);
   // Source pixels between the planted paws and crop bottom, including any tail overhang.
