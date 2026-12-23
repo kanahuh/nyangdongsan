@@ -1,0 +1,32 @@
+// 쎄쎄 45° 완성본: 색을 확정 90° 몸에 맞추고, 90°에 쓴 꼬리 원본을 붙인다. node scripts/cat-ses-art-45.cjs <왼쪽|오른쪽> <임시폴더>
+const s=require('sharp'),D=process.argv[2],S=process.argv[3],LEFT=D==='왼쪽';
+const C=LEFT?{tail:'왼쪽꼬리-1',body:'왼쪽몸',at:[205,634],k:.52,r:0,ring:1,eyes:[[806,424],[934,418]],chin:620}
+            :{tail:'새꼬리-1',body:'새몸',at:[212,640],k:.52,r:0,eyes:[[803,461],[931,459]],chin:640,paws:1330};   // 좌표는 모두 오른쪽을 보는 상태(왼쪽은 뒤집어 계산하고 저장할 때 되돌린다)
+const ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)},rd=(f,l)=>s(f).flop(!!l).ensureAlpha().raw().toBuffer({resolveWithObject:true}),n=q=>`output/네아이-쎄쎄-${q}.png`;
+const w=(d,i)=>ss(.2,.36,(d[i]-d[i+2])/Math.max(1,d[i]))*ss(14,30,d[i+1]-d[i+2]);   // 주황 털만
+const cdf=(I,x0,y0,x1,y1)=>[0,1,2].map(c=>{const v=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*I.info.width+x)*4;if(I.data[i+3]>250&&w(I.data,i)>.5)v.push(I.data[i+c])}return v.sort((a,b)=>a-b)});
+const lut=(A,B)=>[0,1,2].map(c=>{const q=[];for(let k=0;k<=40;k++){const p=.01+.98*k/40;q.push([A[c][Math.floor(p*(A[c].length-1))],B[c][Math.floor(p*(B[c].length-1))]])}return Array.from({length:256},(_,v)=>{if(v<=q[0][0])return v+q[0][1]-q[0][0];if(v>=q[40][0])return v+q[40][1]-q[40][0];let j=0;while(q[j+1][0]<v)j++;const[a,b]=q[j],[e,f]=q[j+1];return b+(f-b)*(v-a)/Math.max(1,e-a)})});
+const paint=(I,L,keep)=>{const o=Buffer.from(I.data),W=I.info.width;for(let i=0;i<o.length;i+=4){if(!o[i+3])continue;const k=w(I.data,i)*(keep?keep(i/4%W,i/4/W|0):1);if(k)for(let c=0;c<3;c++)o[i+c]=Math.max(0,Math.min(255,Math.round(I.data[i+c]+(L[c][I.data[i+c]]-I.data[i+c])*k)))}return o};
+(async()=>{const N=await rd(n(D+'45서기-2'),LEFT),T=await rd(n(C.tail),LEFT),B=await rd(n(C.body),LEFT),F=await rd(n(LEFT?'왼쪽원화':'새원화'),LEFT),W0=N.info.width,H0=N.info.height,TW=1254;
+const box=[60,660,860,1180],pc=I=>cdf(I,...box).map(v=>[.05,.5,.95].map(p=>v[Math.floor(p*v.length)]).join('/')).join('  ');
+const body0=paint(N,lut(cdf(N,...box),cdf(B,150,380,1000,1000)),(x,y)=>C.eyes.reduce((a,e)=>a*ss(48,84,Math.hypot(x-e[0],y-e[1])),1));
+console.log(D,'몸 색 전',pc(N),' 후',pc({data:body0,info:N.info}));
+for(let i=0;i<W0*H0;i++)if(N.data[i*4+3]<=13)body0[i*4+3]=0;   // 배경의 옅은 얼룩
+if(C.paws){const bl=await s(body0,{raw:{width:W0,height:H0,channels:4}}).blur(2.2).raw().toBuffer();for(let y=C.paws-30;y<H0;y++)for(let x=0;x<W0;x++){const i=(y*W0+x)*4;if(body0[i+3]<255)continue;const d=[0,1,2].map(c=>bl[i+c]-body0[i+c]),m=Math.max(...d.map(Math.abs)),k=.6*ss(C.paws-30,C.paws,y)*(1-ss(10,20,m));for(let c=0;c<3;c++)body0[i+c]=Math.round(body0[i+c]+d[c]*k)}}   // 발등의 그물 같은 잔선만 약하게(발가락 골은 그대로)
+const t=paint(T,lut(cdf(T,266,29,760,900),cdf(F,60,100,360,470)));
+if(C.ring){const src=Buffer.from(t),[p,q,h,m]=[[534,902],[567,940],100,15],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),ux=dx/l,uy=dy/l;for(let y=0;y<TW;y++)for(let x=0;x<TW;x++){const u=(x-p[0])*ux+(y-p[1])*uy;if(u<-m||u>h+m||Math.abs((x-p[0])*-uy+(y-p[1])*ux)>200)continue;const i=(y*TW+x)*4;if(!t[i+3])continue;const k=ss(-m,0,u)*(1-ss(h,h+m,u)),v=u+m+(u+m)*.6,j=(Math.round(y-uy*v)*TW+Math.round(x-ux*v))*4;if(src[j+3]<200)continue;for(let e=0;e<3;e++)t[i+e]=Math.round(src[i+e]*(1-k)+src[j+e]*k)}}
+const PX=170,PY=60,W=W0+PX,H=H0+PY,out=Buffer.alloc(W*H*4);for(let y=0;y<H0;y++)body0.copy(out,((y+PY)*W+PX)*4,y*W0*4,(y+1)*W0*4);
+const A=C.from||[800,1095],c=Math.cos(C.r),z=Math.sin(C.r),tail=Buffer.alloc(W*H*4);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){let r=[0,0,0,0];for(const j of [-.33,0,.33])for(const i of [-.33,0,.33]){const X=(x+i-PX-C.at[0])/C.k,Y=(y+j-PY-C.at[1])/C.k,u=X*c+Y*z+A[0],q=-X*z+Y*c+A[1],x0=Math.floor(u),y0=Math.floor(q);if(x0<0||y0<0||x0>=TW-1||y0>=TW-1)continue;for(const [m,k,g] of [[0,0,(1-u+x0)*(1-q+y0)],[1,0,(u-x0)*(1-q+y0)],[0,1,(1-u+x0)*(q-y0)],[1,1,(u-x0)*(q-y0)]]){const p=((y0+k)*TW+x0+m)*4,a=t[p+3]/255*g;r[0]+=t[p]*a;r[1]+=t[p+1]*a;r[2]+=t[p+2]*a;r[3]+=a}}const p=(y*W+x)*4;if(r[3]>.1){for(let e=0;e<3;e++)tail[p+e]=Math.round(r[e]/r[3]);tail[p+3]=Math.round(r[3]/9*255)}}
+const body=Buffer.from(out),dist=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;dist[i]=body[i*4+3]>128?Math.min(x?dist[i-1]+1:0,y?dist[i-W]+1:0,x&&y?dist[i-W-1]+1.4:0,y&&x<W-1?dist[i-W+1]+1.4:0):0}for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;if(dist[i])dist[i]=Math.min(dist[i],x<W-1?dist[i+1]+1:0,y<H-1?dist[i+W]+1:0,x<W-1&&y<H-1?dist[i+W+1]+1.4:0,x&&y<H-1?dist[i+W-1]+1.4:0)}
+for(let i=0;i<W*H;i++){const p=i*4,ta=tail[p+3]/255*(1-ss(4,46,dist[i])),ba=body[p+3]/255;if(!ta)continue;const oa=ta+ba*(1-ta);for(let e=0;e<3;e++)out[p+e]=Math.round((tail[p+e]*ta+body[p+e]*ba*(1-ta))/oa);out[p+3]=Math.round(oa*255)}
+{const R=26,on=new Uint8Array(W*H);for(let i=0;i<W*H;i++)on[i]=out[i*4+3]>128;const X0=2*R,X1=PX+C.at[0]+220,Y0=PY+C.at[1]-220,Y1=PY+C.at[1]+220,Q=[];for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++)if(i*i+j*j<=R*R)Q.push(j*W+i);   // 꼬리와 몸이 만나는 오목한 곳을 둥글게
+const free=new Uint8Array(W*H);for(let y=Y0-R;y<Y1+R;y++)for(let x=R;x<X1+R;x++){const i=y*W+x;let ok=1;for(const e of Q)if(on[i+e]){ok=0;break}free[i]=ok}
+let todo=[];for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;if(on[i])continue;let f=0;for(const e of Q)if(free[i+e]){f=1;break}if(!f)todo.push(i)}
+const fill=new Set(todo),done=new Uint8Array(W*H);console.log('둥글게 채운 픽셀',todo.length);for(let i=0;i<W*H;i++)done[i]=out[i*4+3]>235;
+while(todo.length){const next=[],now=[];for(const i of todo){let c=[0,0,0],m=0;for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){const q=i+j*W+k;if(done[q]){m++;for(let e=0;e<3;e++)c[e]+=out[q*4+e]}}if(m>8)now.push([i,c.map(v=>v/m)]);else next.push(i)}if(!now.length)break;for(const [i,c] of now){for(let e=0;e<3;e++)out[i*4+e]=Math.round(c[e]);out[i*4+3]=255;done[i]=1}todo=next}
+for(const i of fill)for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){const q=i+j*W+k;if(on[q]&&out[q*4+3]<255)out[q*4+3]=255}
+const al=new Map();for(const i of fill){let m=0,k0=0;for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const q=i+j*W+k;k0++;m+=(on[q]||fill.has(q))?1:0}al.set(i,Math.round(255*ss(.35,.95,m/k0)))}for(const [i,v] of al)out[i*4+3]=v}
+await s(out,{raw:{width:W,height:H,channels:4}}).flop(LEFT).png().toFile(n(D+'45원화'));let top=0;for(let i=0;i<W*H;i++)if(tail[i*4+3]>128){top=i/W|0;break}
+console.log('완성',W,H,'꼬리 맨 위 y',top);
+await s(out,{raw:{width:W,height:H,channels:4}}).flatten({background:'#8fb8dc'}).extract({left:0,top:0,width:640,height:900}).png().toFile(S+`/t45-${LEFT?'L':'R'}.png`)})();

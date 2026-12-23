@@ -1,0 +1,10 @@
+// 쎄쎄 뒤 서기: 이미 있는 큰 그림(뒤-C)의 모양은 그대로 두고 주황 털의 색만 확정 그림에 맞춘다. 꼬리는 확정 옆모습 꼬리, 몸은 확정 정면 몸의 색 분포를 따른다.
+const s=require('sharp'),{CATS}=require('./cat-walk-four-turn.cjs'),rd=f=>s(f).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+const ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)},orange=(d,i)=>ss(.2,.36,(d[i]-d[i+2])/Math.max(1,d[i]))*ss(14,30,d[i+1]-d[i+2]);
+const cdf=(I,[x0,y0,x1,y1])=>[0,1,2].map(c=>{const v=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*I.info.width+x)*4;if(I.data[i+3]>250&&orange(I.data,i)>.5)v.push(I.data[i+c])}return v.sort((a,b)=>a-b)});
+const lut=(A,B)=>[0,1,2].map(c=>{const q=[];for(let k=0;k<=40;k++){const p=.01+.98*k/40;q.push([A[c][Math.floor(p*(A[c].length-1))],B[c][Math.floor(p*(B[c].length-1))]])}return Array.from({length:256},(_,v)=>{if(v<=q[0][0])return v+q[0][1]-q[0][0];if(v>=q[40][0])return v+q[40][1]-q[40][0];let j=0;while(q[j+1][0]<v)j++;const[a,b]=q[j],[e,f]=q[j+1];return b+(f-b)*(v-a)/Math.max(1,e-a)})});
+(async()=>{const C=await rd('output/12-17-검수/40-쎄쎄-동작/걷기/앞뒤/뒤-C.png'),F=await rd('output/네아이-쎄쎄-정면원화.png'),R=await rd('output/네아이-쎄쎄-새원화.png'),{width:W,height:H}=C.info,o=Buffer.from(C.data),P=CATS.sesB.poly,fade=CATS.sesB.fade;
+const T=lut(cdf(C,[462,180,570,640]),cdf(R,[100,75,460,380])),B=lut(cdf(C,[250,640,770,1290]),cdf(F,[260,680,760,1240]));
+const side=(x,y)=>{let h=false,d=1e9;P.forEach((a,i)=>{const b=P[(i+1)%P.length];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])h=!h;const l=(b[0]-a[0])**2+(b[1]-a[1])**2,t=Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/l));d=Math.min(d,Math.hypot(x-a[0]-t*(b[0]-a[0]),y-a[1]-t*(b[1]-a[1])))});return h?d:-d};
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!o[i+3])continue;const k=orange(C.data,i);if(!k)continue;const t=y<fade[1]&&x>320&&x<640?ss(-2,2,side(x,y))*(1-ss(...fade,y)):0;for(let c=0;c<3;c++){const v=C.data[i+c],n=B[c][v]*(1-t)+T[c][v]*t;o[i+c]=Math.max(0,Math.min(255,Math.round(v+(n-v)*k)))}}
+await s(o,{raw:{width:W,height:H,channels:4}}).png().toFile('output/네아이-쎄쎄-뒤원화.png')})();
