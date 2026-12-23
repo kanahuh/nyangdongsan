@@ -1515,7 +1515,7 @@ const sharedGifts=bindSharedGifts({
   offer:(c,gift)=>c.art.motion?.offer(c,gift.kind,giftArt)??false
 });
 /* 쓰다듬는 동안 아이가 화면에서 차지하는 자리 */
-const petting=bindPetting({canvas:cv,camera,controls,setPose,
+const petting=bindPetting({canvas:cv,controls,setPose,
   sit(c){if(c.cush!=null)releaseBed(c);c.via=null;c.groomT=0;c.state='idle';setPose(c,'sit');c.t=8},
   project(c){
     c.grp.updateMatrixWorld(true);
@@ -1633,16 +1633,15 @@ cv.addEventListener('pointermove',e=>{
 },{capture:true});
 document.getElementById('find').addEventListener('click',()=>zoom.home());   /* 찾는 아이가 화면 밖에 남지 않게 */
 for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0;twist=null});
-/* 한 번 누르면 카드, 같은 자리를 이어서 두 번 누르면 쓰다듬기. 아이가 걷는 중이어도 처음 누른 아이를 쓰다듬는다 */
+/* 한 번 누르면 카드, 같은 자리를 이어서 두 번 누르면 그 순간 쓰다듬기. 아이가 걷는 중이어도 처음 누른 아이를 쓰다듬는다 */
 let tap=null;
 const forgetTap=()=>{clearTimeout(tap?.timer);tap=null};
 cv.addEventListener('pointercancel',forgetTap);
 cv.addEventListener('pointerdown',e=>{
-  if(tap){clearTimeout(tap.timer);tap.again=true;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>32)tap=null}
-  downAt=e.button!==2&&petting.down(e)?null:[e.clientX,e.clientY];if(downAt){fingers.set(e.pointerId,downAt);spread=0;twist=null}});
-cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return forgetTap();
-  if(tap?.again){const {cat}=tap;tap=null;return petting.begin(cat)}
-  const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{tap=null;showCat(hit)},280)}});
+  if(tap){const {cat,x,y}=tap;forgetTap();if(e.button!==2&&Math.hypot(e.clientX-x,e.clientY-y)<=32){downAt=null;return petting.begin(cat,e)}}
+  downAt=[e.clientX,e.clientY];if(e.button===2||!petting.down(e)){fingers.set(e.pointerId,downAt);spread=0;twist=null}});
+cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>(e.pointerType==='touch'?14:6))return forgetTap();   /* 손가락은 누르는 동안 조금 밀린다 */
+  const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{tap=null;showCat(hit)},350)}});   /* 더 짧으면 천천히 두 번 누를 때 카드가 열렸다 바로 닫힌다 */
 
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
@@ -1917,7 +1916,7 @@ function tick(){
     c.sh.scale.set(THREE.MathUtils.clamp(Math.abs(c.mesh.scale.x)*.96,.92,2.4),.56,1);
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
-  if(petting.look(dt))field.material.uniforms.home.value=false;
+  petting.look(dt);
   /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
   for(const c of cats){const on=!c.transition?.length&&((c.state==='hunt'&&c.hunt&&c.hunt.t<1.6)||(c.state==='act'&&!!c.act.wig));if(on!==c.wigOn){c.wigOn=on;c.wig.classList.toggle('on',on)}
     if(on){const sc=c.grp.scale.x,b=c.pose==='crouchB';tmpV.set(c.grp.position.x-right.x*c.dir*CW*.2*sc,c.grp.position.y+(b?.86:.8)*sc,c.grp.position.z-right.z*c.dir*CW*.2*sc).project(camera);

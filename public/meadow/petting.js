@@ -1,5 +1,5 @@
-// Petting (S21·S26). The meadow leans in, a finger strokes the cat and the cat
-// answers in its own pose. A sleeping cat never wakes. Only strokes count towards the card total.
+// Petting (S21·S26). A double tap brings hearts at once and the view stays still.
+// A finger then strokes the cat and the cat answers in its own pose. A sleeping cat never wakes. Only strokes count towards the card total.
 import {faceBox} from './tags.js';
 
 const totals = new Map(), waiting = new Map(), saving = new Set();
@@ -47,32 +47,32 @@ async function saveBatch(owner,times) {
   if (waiting.get(owner) > 0) send(owner);
 }
 
-const strokeLength = 90, closeness = 1.65;
-export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
+const strokeLength = 90, restAfter = 3;
+export function bindPetting({canvas,controls,project,sit,setPose}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
-  let cat = null, zoom = 1, at = null, finger = null, clock = 0, box = null, resting;
+  let cat = null, finger = null, clock = 0, box = null, idle = 0, resting;
 
-  // Staggered pairs float beside the face. Track it during the zoom.
+  // Staggered pairs float beside the face. Each stays where it appeared.
   const hearts = [[0,-1,0,0],[.1,1,4,10],[.22,-1,24,22],[.34,1,29,-5],[.46,-1,3,-22]];
   let elapsed = 0;
   const burst = [];
   function flourish(dt) {
     elapsed += dt;
-    if (elapsed > 2 && burst.length === hearts.length) return;
+    if (burst.length === hearts.length) return;
     const [x0,y0,x1,y1] = box;
     const face = faceBox(cat.art.id,cat.frame,!!cat.art.still,x0,y0,x1-x0,y1-y0);
     const cx = (face[0]+face[2])/2, cy = Math.max(102,(face[1]+face[3])/2);
     const spread = Math.max(72,(face[2]-face[0])/2+32);
     for (const [i,[delay,side,dx,dy]] of hearts.entries()) {
       if (!calm.matches && elapsed < delay) break;
-      const mark = burst[i] ??= heart(cx,cy);
-      if (!mark.isConnected) continue;
-      const x = cx+side*(spread+dx);
+      if (burst[i]) continue;
+      const mark = burst[i] = heart(cx,cy), x = cx+side*(spread+dx);
       mark.style.left = Math.min(innerWidth-24,Math.max(24,x))+'px';
       mark.style.top = cy-40-dy+'px';
     }
   }
-  function begin(target) {
+  // `e` is the touch that began it, already counted as the first stroke.
+  function begin(target,e) {
     end();
     cat = target;
     box = null;
@@ -81,7 +81,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     canvas.tabIndex = -1;
     canvas.focus({preventScroll:true});
     cat.petTime = 0;
-    controls.enabled = false;
+    if (e) { finger = {id:e.pointerId,x:e.clientX,y:e.clientY,way:0}; controls.enabled = false; }
     // The first stroke answers the double tap, so it is clear what a finger does.
     stroke();
   }
@@ -96,6 +96,7 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
   }
   function stroke(x,y) {
     const {owner} = cat;
+    idle = 0;
     totals.set(owner,petTotal(cat)+1);
     waiting.set(owner,(waiting.get(owner) || 0)+1);
     cat.petted = 2.6;
@@ -114,20 +115,20 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
     document.body.append(mark);
     return mark;
   }
+  function release() { finger = null; controls.enabled = true; }
   const on = e => box && e.clientX > box[0]-24 && e.clientX < box[2]+24 && e.clientY > box[1]-24 && e.clientY < box[3]+24;
   canvas.addEventListener('pointermove',e => {
     if (!cat || finger?.id !== e.pointerId) return;
     if (on(e)) finger.way += Math.hypot(e.clientX-finger.x,e.clientY-finger.y);
     finger.x = e.clientX; finger.y = e.clientY;
     if (finger.way < strokeLength) return;
-    finger.way = 0; finger.done = true;
+    finger.way = 0;
     stroke(e.clientX,e.clientY);
   });
-  canvas.addEventListener('pointerup',e => {
-    if (cat && finger?.id === e.pointerId && !finger.done) stroke(e.clientX,e.clientY);
-    finger = null;
-  });
-  canvas.addEventListener('pointercancel',()=>{ finger = null; });
+  canvas.addEventListener('pointerup',e => { if (finger?.id === e.pointerId) release(); });
+  canvas.addEventListener('pointercancel',release);
+  // The camera must not turn under a stroking finger. Decide before OrbitControls sees the touch.
+  canvas.addEventListener('pointerdown',e => { if (cat) controls.enabled = !finger && !on(e); },true);
   document.addEventListener('pointerdown',e => { if (cat && e.target !== canvas) end(); },true);
   addEventListener('keydown',e => {
     if (!cat) return;
@@ -141,12 +142,12 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
 
   return {
     begin,
-    // True when petting takes this touch, so it does not open a card.
+    // True when this finger may stroke. A tap without a stroke still opens the card.
     down(e) {
       if (!cat) return false;
       if (finger) return true;
-      if (on(e)) finger = {id:e.pointerId,x:e.clientX,y:e.clientY,way:0,done:false};
-      else end();
+      if (!on(e)) { end(); return false; }
+      finger = {id:e.pointerId,x:e.clientX,y:e.clientY,way:0};
       return true;
     },
     // Before the cat moves. Eating, playing and jumping are finished first.
@@ -185,24 +186,12 @@ export function bindPetting({canvas,camera,controls,project,sit,setPose}) {
       const eased = (c.petLid || 0)+(lid-(c.petLid || 0))*Math.min(1,dt*7);
       c.petLid = eased < .01 ? 0 : eased;
     },
-    // Lean in by drawing a smaller window of the same view. The camera itself,
-    // which the cats use to keep out of each other's way, does not move.
+    // Follow the cat on screen. Petting ends by itself once the hand rests.
     look(dt) {
-      const width = innerWidth, height = innerHeight;
-      const goal = cat ? closeness : 1;
-      zoom += (goal-zoom)*(calm.matches ? 1 : 1-Math.exp(-dt*5));
-      if (Math.abs(goal-zoom) < .002) zoom = goal;
-      if (cat) {
-        const [x0,y0,x1,y1] = project(cat), to = [(x0+x1)/2/width,(y0+y1)/2/height];
-        at = at && zoom > 1.01 ? at.map((v,i)=>v+(to[i]-v)*Math.min(1,dt*6)) : to;
-      }
-      if (zoom === 1) { box = null; at = cat ? at : null; return false; }
-      const w = width/zoom, h = height/zoom;
-      const left = Math.min(width-w,Math.max(0,at[0]*width-w/2)), top = Math.min(height-h,Math.max(0,at[1]*height-h/2));
-      camera.setViewOffset(width,height,left,top,w,h);
-      box = cat && project(cat);
-      if (box) flourish(dt);
-      return true;
+      if (!cat) return;
+      box = project(cat);
+      flourish(dt);
+      if (!finger && (idle += dt) > restAfter) end();
     }
   };
 }

@@ -134,3 +134,10 @@
 
 #arrival #photos img {object-fit:contain;background:#f1ebde}
 #arrival .who span {text-wrap:balance}
+
+/* 비슷한 생김새 선택하기: 아이 찾기와 같은 높이로 두고 목록만 안에서 넘긴다 */
+#arrival .look-list {height:min(495px,calc(88dvh - 85px));margin-right:-12px;padding-right:12px;overflow-y:scroll;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#arrival .look-list::-webkit-scrollbar {width:6px}
+#arrival .look-list::-webkit-scrollbar-thumb {border-radius:6px;background:#d8caad}
+#arrival .look-list .looks:first-child {margin-top:0}
+#arrival .look-list button:focus-visible {outline-offset:-3px}

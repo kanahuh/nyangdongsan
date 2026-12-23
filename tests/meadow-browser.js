@@ -288,7 +288,7 @@ async function exercise(){
   for(const [i,c] of cats.entries()){
     [c.x,c.z]=positions[i];c.state='idle';c.pose='sit';c.t=1e5;
   }
-  // One double tap counts once, even when several hearts appear during zoom.
+  // One double tap counts once, even when several hearts appear. The view stays still.
   const ses=cats.find(c=>c.art.id==='ses');
   Object.assign(ses,{view:112,transition:[],lastState:'idle',groomT:0});
   const petsBefore=petTotal(ses);
@@ -296,10 +296,11 @@ async function exercise(){
   check(!query('#today')&&!query('#card').textContent.includes('오늘의 기록'),'카드에 일별 기록이 남음');
   check(!query('#petBtn'),'카드에 쓰다듬기 버튼이 남음');
   click('#closeBtn');
+  const view=camera.projectionMatrix.clone();
   petting.begin(ses);
   for(let j=0;j<18;j++)tick();
   check(petTotal(ses)===petsBefore+1&&document.querySelectorAll('.heart').length===5,'쓰다듬기 한 번과 하트 연출');
-  check(ses.purrOn&&!controls.enabled,'쎄쎄 쓰다듬기와 골골');
+  check(ses.purrOn&&camera.projectionMatrix.equals(view),'쎄쎄 쓰다듬기와 골골, 화면은 그대로');
   dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
   for(let j=0;j<96;j++)tick();
   check(controls.enabled&&!query('.heart'),'쓰다듬기 복귀');

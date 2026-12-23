@@ -114,7 +114,7 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     }
 
     function browse() {
-      show(chooseAppearance,choices(),introduce);
+      show(chooseAppearance,`<div class="look-list">${choices()}</div>`,introduce);
       find('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
       for(const button of dialog.querySelectorAll('[data-look]'))button.onclick=()=>{
         if(confirmedLook?.look!==button.dataset.look)confirmedLook=null;
