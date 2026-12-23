@@ -1,0 +1,129 @@
+// 초원에서 코드로 걷는 새 아이. 그림과 관절 계산은 cat-meadow.cjs가 확인받은 시험 화면에서 꺼내 준다.
+import * as THREE from 'three';
+const packs={'coats/new-norwegian-forest':'norwegian-forest','coats/new-ragdoll':'ragdoll','coats/new-turkish-angora':'turkish-angora','coats/new-scottish-fold':'scottish-fold','coats/new-tuxedo':'ksh-09','coats/new-mackerel':'ksh-06','coats/new-cheese':'ksh-07','coats/new-gray':'ksh-03','coats/new-white':'ksh-02','coats/new-black':'ksh-01','coats/new-cream':'ksh-04','coats/new-cheese-white':'ksh-08','coats/new-tabby':'ksh-05','coats/new-russian-blue':'russian-blue','coats/new-siamese':'siamese','coats/new-british-shorthair':'british-shorthair','coats/new-american-shorthair':'american-shorthair','coats/new-bengal':'bengal','coats/new-cow':'ksh-10','coats/new-calico':'ksh-11','coats/new-tortie':'ksh-12'},cache=new Map(),loader=new THREE.TextureLoader();
+const U=1.93/300;                 // 머리 높이 100 = 초원의 앉은키 1.93을 300으로 나눈 크기
+const CYCLE=2*28/.62*U;           // 한 걸음 주기에 나아가는 거리. 디딘 발이 미끄러지지 않는다
+// 방향 번호: 112 앞, 108·104 오른쪽·왼쪽 45°, 40·100 오른쪽·왼쪽 90°, 116 뒤
+const VIEW={112:['turn','front',['tail','hind','front'],1,130,316],116:['turn','back',['back','tail'],1,140,316],
+  108:['diag','near',['far','near'],1,270,312],104:['diag','near',['far','near'],-1,270,312],
+  113:['turn','sit',['sit'],1,215,304],   // 정면 앉기
+  114:['loaf','near',['near'],1,300,190],115:['loaf','near',['near'],-1,300,190],   // 오른쪽·왼쪽 식빵
+  118:['curl','near',['near'],1,250,140],119:['curl','near',['near'],-1,250,140],   // 오른쪽·왼쪽 웅크려 자기
+  120:['seat','near',['near'],1,270,312],121:['seat','near',['near'],-1,270,312],   // 오른쪽·왼쪽 45° 앉기
+  40:['side','near',['far','belly','near'],1,350,302],100:['side','near',['far','belly','near'],-1,350,302]};
+const LAYERS=['far','tail','belly','near','hind','front','back','back-tail','sit','seat','loaf','curl','pack','tongue'],ease=x=>x*x*(3-2*x);
+const RING=[112,108,40,116,100,104];   // 돌아설 때 거치는 순서
+
+const side=(pack,view)=>VIEW[view][3]<0&&pack[VIEW[view][0]+'L']?VIEW[view][0]+'L':VIEW[view][0];   // 왼쪽 원화가 따로 있는 아이
+
+export async function loadRig(look){
+  if(!packs[look])return null;
+  if(!cache.has(look))cache.set(look,(async()=>{
+    const pack=(await import('/meadow/rig/'+packs[look]+'.js')).default,maps={};
+    await Promise.all(Object.entries(pack).flatMap(([kind,{layers}])=>Object.entries(layers).map(async([k,l])=>{
+      const t=maps[kind+k]=await loader.loadAsync('/meadow/'+l.url);t.premultiplyAlpha=true;t.flipY=false;t.anisotropy=2})));
+    return {pack,maps,hits:{}};
+  })().catch(e=>{cache.delete(look);throw e}));
+  return makeRig(await cache.get(look));
+}
+// 누른 자리에 털이 있는지 볼 작은 그림. 방향마다 한 번만 만든다.
+function hitMap({pack,maps,hits},view,R){
+  if(hits[view])return hits[view];
+  const [,at,order,flip,w,h]=VIEW[view],kind=side(pack,view),c=document.createElement('canvas'),g=c.getContext('2d'),[cx,base]=R.at[at];c.width=w;c.height=h;
+  if(flip<0){g.translate(w,0);g.scale(-1,1)}
+  for(const k of order){if(k==='belly'||k==='tail')continue;const l=pack[kind].layers[k],[x,y,bw,bh]=l.box,off=kind==='turn'?[cx-R.CX,base-(k==='sit'?pack.turn.sitSole:R.soles[k])]:[0,0];
+    g.drawImage(maps[kind+k].image,(x+off[0]-cx)/R.K+w/2,(y+off[1]-base)/R.K+h,bw/R.K,bh/R.K)}
+  return hits[view]=new THREE.CanvasTexture(c);
+}
+function makeRig(shared){
+  const {pack,maps}=shared,kinds={},all=[],tint={value:null};
+  let view=null,now='stand',wink=0,held=0,shut=false,lieView=108,aside=false,turnAt=0,amount=0,rested=0,step=0,last=null,offset=0,proxy;
+  const vertexShader='attribute vec2 p,q;uniform mat4 modelViewMatrix,projectionMatrix;uniform vec4 fit;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4((p.x-fit.x)*fit.z*fit.w,(fit.y-p.y)*fit.z,0.,1.);}';
+  for(const kind in pack){
+    const R=kinds[kind]={...pack[kind].make(),mesh:{}},closed=pack[kind].layers.closed;
+    for(const [k,l] of Object.entries(pack[kind].layers)){
+      if(k==='closed')continue;
+      const m=R.M[k],to=new Map(),ix=l.ix.map(i=>{if(!to.has(i))to.set(i,to.size);return to.get(i)}),old=[...to.keys()];
+      m.v=old.map(i=>m.v[i]);m.pos=new Float32Array(old.length*2);
+      const g=new THREE.BufferGeometry(),pos=new THREE.BufferAttribute(m.pos,2);pos.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('p',pos);g.setAttribute('q',new THREE.BufferAttribute(new Float32Array(m.v.flatMap(o=>[o.x,o.y])),2));g.setIndex(ix);
+      const mat=new THREE.RawShaderMaterial({vertexShader,fragmentShader:R.frag,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
+        blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor,
+        uniforms:{a:{value:maps[kind+k]},c:{value:maps[kind+'closed']},boxA:{value:new THREE.Vector4(...l.box)},boxC:{value:new THREE.Vector4(...closed?.box??[0,0,1,1])},tint,fade:{value:1},fit:{value:new THREE.Vector4()},
+          b:{value:0},eye:{value:k==='sit'?2:k==='near'||k==='front'?1:0},gap:{value:k==='hind'?1:0},root:{value:k==='tail'?R.root:0}}});
+      const mesh=R.mesh[k]=new THREE.Mesh(g,mat);mesh.name=kind.startsWith('seat')?'seat':kind.startsWith('loaf')?'loaf':kind.startsWith('curl')?'curl':k;mesh.frustumCulled=false;mesh.visible=false;all.push(mesh);
+    }
+  }
+  // 츄르: 있던 자리에서 엎드려 받아먹는다. 봉지와 혀 그림은 츄르를 받을 때 처음 싣는다
+  let snack=null;const bits={};
+  const bit=async(kind,k)=>{
+    const {url,box:[x,y,w,h]}=pack[kind].snack[k],t=await(maps[url]??=loader.loadAsync('/meadow/'+url).then(t=>{t.premultiplyAlpha=true;t.flipY=false;t.anisotropy=2;return t}));
+    const g=new THREE.BufferGeometry(),at=[[0,0],[1,0],[0,1],[1,1]];g.setAttribute('p',new THREE.BufferAttribute(new Float32Array(at.flatMap(([a,b])=>[x+a*w,y+b*h])),2));g.setAttribute('q',new THREE.BufferAttribute(new Float32Array(at.flat()),2));g.setIndex([0,1,2,1,3,2]);
+    const m=new THREE.Mesh(g,new THREE.RawShaderMaterial({vertexShader,fragmentShader:'precision highp float;varying vec2 v;uniform sampler2D a;uniform vec4 cell;uniform vec3 tint;void main(){vec4 k=texture2D(a,cell.xy+v*cell.zw,-.6);gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a);}',transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
+      blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor,uniforms:{a:{value:t},tint,cell:{value:new THREE.Vector4(0,0,1,1)},fit:{value:new THREE.Vector4()}}}));
+    m.name=k;m.frustumCulled=false;m.visible=false;all.push(m);return m;
+  };
+  const motion=pack.loaf?.snack?{packet:null,purr:false,watch(){},accepts:k=>k==='churu'&&!snack,
+    offer(c,k){
+      if(!motion.accepts(k))return false;
+      const mine=snack={t:0,wait:0,on:false,ready:false},kindsOf=['loaf','loafL'].filter(k=>pack[k]?.snack);
+      Promise.all(kindsOf.map(async k=>{if(!bits[k]){const v={pack:await bit(k,'pack'),tongue:await bit(k,'tongue')};c.grp.add(v.pack,v.tongue);bits[k]=v}})).then(()=>{mine.ready=true},()=>{if(snack===mine)snack=null});
+      return true;
+    }}:null;
+  const rig={
+    motion,
+    speed:.75,loaf:!!kinds.loaf,curl:!!kinds.curl,
+    order(n){for(const m of all)if(m.visible)m.renderOrder=n+.02*(1+LAYERS.indexOf(m.name))},
+    draw(c,time,color){
+      if(!proxy){   // 원래 그림판은 누르기와 이름표 자리에만 쓰고 보이지 않는다
+        c.grp.add(...all);tint.value=color;offset=c.index*2.37;step=c.step;last=time;c.view??=112;
+        c.mesh.material=proxy=new THREE.MeshBasicMaterial({transparent:true,colorWrite:false,depthTest:false,depthWrite:false});
+      }
+      const dt=Math.min(.05,time-last),first=view==null;last=time;
+      if(snack){
+        if(c.state==='walk'){snack.wait+=dt;if(snack.wait>2.5||rig.room?.()){c.state='idle';c.via=null;c.turns=[]}}   // 쉬는 아이를 가리지 않는 곳까지만 더 간다
+        if(c.state==='idle'){c.pose=snack.done?'sit':'loaf';c.t=Math.max(c.t,snack.done?3:1)}
+      }
+      const rest=!!kinds.loaf&&c.state==='idle'&&(c.pose==='loaf'||c.pose==='curl');
+      // 옆이나 45°로 걷다 멈추면 그쪽을 보고 앉고, 앞이나 뒤로 걷다 멈추면 정면으로 앉는다
+      if(c.state!=='idle')aside=!!kinds.seat&&[108,40,104,100].includes(view);
+      const goes=c.state!=='idle',canSit=!!kinds.turn.placeSit,goal=goes?'stand':rest?c.pose==='curl'&&kinds.curl?'curl':'loaf':aside?'seat':canSit?'sit':'stand',lie=!goes&&(rest||aside);
+      if(!lie&&now==='stand')lieView=[104,100].includes(view)||view==null&&c.dir<0?104:108;   // 걷던 쪽을 보고 눕는다
+      const want=lie?lieView:!goes&&canSit?112:VIEW[c.view]?c.view:112;
+      // 걷기를 마치면 돌아서서 앉고, 걷기 전에는 먼저 일어난다. 일어나는 동안 자리는 그대로다.
+      if(!goes&&(canSit||lie))c.view=want;
+      rested=!goes&&view===want&&amount===0?rested+dt:0;
+      if(first)now=goal;
+      // 자세는 눈을 감은 순간에 그림을 통째로 바꾼다. 몸을 늘이거나 두 그림을 겹치지 않는다(12-23 가나 님)
+      // 웅크려 자기는 엎드린 자세를 거친다. 졸려서 눈을 감고 잠시 있다가 몸을 말고, 깰 때는 몸을 편 뒤 눈을 뜬다
+      const next=now===goal?now:now==='curl'||goal==='curl'&&now==='stand'?'loaf':now==='stand'||now==='loaf'&&goal==='curl'?goal:'stand';
+      const sleepy=now==='curl'||next==='curl'&&now==='loaf',serve=snack?.ready&&!snack.on&&next==='loaf',ready=serve&&now==='loaf'||next!==now&&(now!=='stand'||rested>.25);   // 봉지도 눈을 감은 순간에 나타난다
+      if(ready&&!shut){wink=Math.min(1,wink+dt/(now==='curl'?.01:sleepy?.45:.11));held=wink===1?held+dt:0;if(wink===1&&held>=(next==='curl'?.5:.03)){shut=now==='curl'?.35:.03;now=next;held=rested=0;if(serve)snack.on=true;else if(snack?.done&&now!=='loaf'){snack=null;motion.purr=false}}}
+      else if(shut){held+=dt;if(held>=shut){shut=false;held=0}}
+      else{held=0;wink=Math.max(0,wink-dt/(now==='loaf'?.35:.17))}
+      // 여섯 초 핥고 눈인사를 한 뒤 일어나 앉는다. 핥는 동안은 혀만 움직인다
+      const treat=snack?.on&&now==='loaf'?pack[side(pack,lieView===104?115:114)].snack:null;
+      if(treat&&!snack.done){if(!shut&&wink===0)snack.t+=dt;c.sayTxt=snack.t<6?'냠냠 할짝':null;motion.purr=snack.t>=6;if(snack.t>=treat.total)snack.done=true}
+      if(goes&&now!=='stand')c.transition=[[0,.1]];else if(c.transition)c.transition.length=0;
+      if(view==null)view=want;
+      else if(view!==want&&time>turnAt&&now==='stand'){const a=RING.indexOf(view),d=(RING.indexOf(want)-a+6)%6;view=RING[(a+(d<=3?1:5))%6];turnAt=time+.09}
+      const moving=c.step-step>1e-5;step=c.step;amount=Math.max(0,Math.min(1,amount+(moving?dt:-dt)/.35));
+      const [,at,order,flip]=VIEW[view],R=kinds[side(pack,view)],t=time+offset;
+      const s=R.state(c.step/CYCLE+(flip<0?.5:0),amount,t,R.earTurn(R.rig,t),Math.max(R.blinkAt(R.rig,t),c.petLid||0,ease(wink)));
+      for(const m of all)m.visible=false;
+      const left=view===104?1:0,box={sit:113,seat:120+left,loaf:114+left,curl:118+left}[now]??view;
+      // 45° 앉기는 앞발이 서 있던 자리에 그대로 놓이게 21만큼 뒤로, 6만큼 아래로 맞춘다
+      const back=now==='seat'?21:0,low=now==='seat'?6:0;
+      if(now==='sit'){const m=R.mesh.sit,u=m.material.uniforms;R.placeSit(s,1);m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=s.k;u.fit.value.set(R.at.sit[0],R.at.sit[1],U/R.K,1)}
+      else if(now==='stand')for(const k of order){const m=R.mesh[k],u=m.material.uniforms;R.place(k,at,s);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
+        u.b.value=s.blink??s.k;u.fit.value.set(R.at[at][0],R.at[at][1],U/R.K,flip);m.name=k==='tail'&&at==='back'?'back-tail':k}
+      else{const N=kinds[side(pack,box)],m=N.mesh.near,u=m.material.uniforms,ns=N.state(0,0,t,treat?0:s.ear,treat?Math.max(ease(wink),c.petLid||0,treat.winkAt(Math.min(snack.t,treat.total))):s.blink??s.k),[x,y]=N.at.near;N.place('near','near',ns);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
+        if(u.b)u.b.value=ns.blink;u.fit.value.set(x+back*N.K,y-low*N.K,U/N.K,flip);
+        if(treat){const b=bits[side(pack,box)],lick=treat.lickAt(snack.t);for(const m of [b.pack,b.tongue])m.material.uniforms.fit.value.set(x,y,U/N.K,flip);b.pack.visible=true;b.tongue.visible=lick>0;b.tongue.material.uniforms.cell.value.set(lick%8/8,Math.floor(lick/8)/6,1/8,1/6)}}
+      c.tongue.visible=c.composite=false;
+      if(c.frame!==box){const [, , , ,w,h]=VIEW[box];proxy.map=hitMap(shared,box,R);proxy.needsUpdate=true;c.mesh.scale.set(w*U,h*U,1);c.mesh.position.set(-back*U*flip,0,0);c.frame=box}
+      return box;
+    }
+  };
+  return rig;
+}

@@ -88,6 +88,7 @@ import {privateGuests,saveGuest,watchGuests,previewOnly} from "/meadow/guests.js
 import {bindPark} from "/meadow/park.js";
 import {bindPetting} from "/meadow/petting.js";
 import {faceBox,placeTags} from "/meadow/tags.js";
+import {loadRig} from "/meadow/cat-meadow.js";
 
 
 /* ---------- 기본 ---------- */
@@ -813,7 +814,7 @@ function sortDrawings(){
   list.sort((a,b)=>b[0]-a[0]).forEach(([,m,c],i)=>{
     m.renderOrder=100+i;
     if(!c)return;
-    c.tongue.renderOrder=m.renderOrder+.3;
+    c.tongue.renderOrder=m.renderOrder+.3;c.art.rig?.order(m.renderOrder);
     if(c.art.motion?.packet)c.art.motion.packet.renderOrder=m.renderOrder+.2;
     const wave=c.act?.g.m.userData.wave;
     if(wave)wave.renderOrder=m.renderOrder+.6;
@@ -973,6 +974,15 @@ const clearLeap=(c,lx,lz)=>{const {sleeping}=others(c);
   return [0,.25,.5,.75,1].every(u=>{const me=seen(c.x+(lx-c.x)*u,c.z+(lz-c.z)*u,1.15,BODY[1],Math.sin(Math.PI*u)*.6);
     return sleeping.every(b=>cover(me,b)<.1)})};
 function pick(c,first){
+  if(c.art.rig&&!first){   /* 코드로 걷는 새 아이: 앉아 쉬다가 빈자리로 걸어간다 */
+    if(c.state!=='walk'||!c.laps&&crowded(c)&&!willDo(c)){c.laps=c.state==='walk'?1:0;   // 앉은 자리가 겹치면 한 번만 더 비키고 쉰다
+      let best=null;for(let i=0;i<6;i++){const to=findSpot(c,40);if(!to)break;const path=route(c.x,c.z,...to,c);if(!best||path.cost<best[1].cost)best=[to,path];if(!path.cost)break}
+      if(!best||best[1].cost>=passing){   // 빈자리가 없으면 한 바퀴 돌고 온다. 두 번 못 나갔거나 남을 가리고 있으면 쉬는 아이 앞을 지나서라도 다녀온다. 자는 아이는 피한다
+        const full=crowded(c)&&!willDo(c),end=full?leastCrowded(c):[c.x,c.z],round=stroll(c,end,full||c.stuck>1);best=round&&[end,round]}
+      c.stuck=best?0:(c.stuck||0)+1;
+      if(best)return walkTo(c,...best[0],best[1])}
+    c.state='idle';const list=prof().poses,want=list[(RND()*list.length)|0],rest=want==='curl'&&c.art.rig.curl?'curl':want!=='sit'&&c.art.rig.loaf?'loaf':'sit';   // 시간대마다 눕고 자는 비율은 네 아이와 같다
+    setPose(c,rest);c.t=rest==='curl'?rr(14,24):rest==='loaf'?rr(9,16):rr(6,12);return}
   if(c.art.still){c.state='idle';setPose(c,'sit');c.t=60;return}   /* 앉은 그림 한 장뿐인 아이는 제자리에서 지낸다 */
   c.late=false;c.prD=null;c.prT=0;const P=prof();if(c.mood==null)c.mood=.75+RND()*.5;
   if(c.goal){c.goal.busy=null;c.goal=null}
@@ -1431,9 +1441,11 @@ async function addGuest({id,name,age,date,look,appearance},picture){
   const {src,canvas}=picture || await drawPortrait(look,appearance);
   // A refresh and the registration response can arrive in either order.
   if(existing())return existing();
+  const rig=await loadRig(look);
+  if(existing())return existing();
   const still=new THREE.CanvasTexture(canvas);
   still.anisotropy=2;
-  const art={id:look,still,motion:look.startsWith('generated/')?null:createGuestMotion(look,canvas)};
+  const art={id:look,still,motion:rig?rig.motion:look.startsWith('generated/')?null:createGuestMotion(look,canvas),rig};
   const guest=makeCat({name,age,look,portrait:src,appearance,date:date?starDay(date):''},cats.length,art,id);
   const [x,z]=findSpot(guest,400)||leastCrowded(guest);
   Object.assign(guest,{x,z,pose:'sit',t:9,groomT:0});
@@ -1702,7 +1714,7 @@ function tick(){
         /* 1.5초 동안 거의 못 가면(제자리걸음) 다른 곳으로 */
         c.prT=(c.prT||0)+dt;if(c.prD==null)c.prD=d;if(c.prT>1.5){const stuck=c.prD-d<.35;c.prT=0;c.prD=d;
           if(stuck&&!c.goal){c.prD=null;if(c.cush!=null)releaseBed(c);pick(c);continue}}
-        const sp=Math.min(d,dt*1.12*Math.min(1,.45+d,.42+c.walkT*2.8));
+        const sp=Math.min(d,dt*(c.art.rig?.speed??1.12)*Math.min(1,.45+d,.42+c.walkT*2.8));
         // 다른 고양이를 피하는 방향이 벽을 향하면 안전한 원래 경로를 유지한다.
         if(!clearSegment(blocks,c.x,c.z,c.x+ux*sp,c.z+uz*sp) ||
            !clearSegment(blocks,c.x+ux*sp,c.z+uz*sp,wx,wz)){ux=dx/d;uz=dz/d;}
@@ -1807,7 +1819,7 @@ function tick(){
       if(g===tray || c.crossTray===tray)c.lastTray=tray;
     }
     c.art.motion?.watch(c,BFLY,right,dt);
-    drawCat(c,uTime.value);
+    if(c.art.rig){c.art.rig.room??=()=>roomToEat(c);c.art.rig.draw(c,uTime.value,TOD.t)}else drawCat(c,uTime.value);
     // 앉기 그림을 불러오는 동안 기존 물 마시기 그림과 그 그림자를 함께 컵 옆에 둔다.
     if(c.lastCup){
       if(c.frame===12&&c.bowlPage&&c.mesh.material.uniforms.page.value===c.bowlPage.texture){

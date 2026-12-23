@@ -24,7 +24,7 @@ const own = {
 const area = (a,b) => Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
 
 export function faceBox(id,frame,sitting,x,y,w,h) {
-  const [u,v,r] = sitting ? [.5,.24,.24] : own[id]?.[frame] ?? faces[frame] ?? [.75,.25,.18];
+  const [u,v,r] = sitting && frame>=40 ? {40:[.88,.2,.14],100:[.12,.2,.14],108:[.84,.2,.18],104:[.16,.2,.18],113:[.5,.2,.24],114:[.76,.36,.15],115:[.24,.36,.15],118:[.7,.32,.17],120:[.84,.2,.18],121:[.16,.2,.18],119:[.3,.32,.17]}[frame] ?? [.5,.2,.36] : sitting ? [.5,.24,.24] : own[id]?.[frame] ?? faces[frame] ?? [.75,.25,.18];
   return [x+(u-r)*w,y+Math.max(0,v-.17)*h,x+(u+r)*w,y+(v+.15)*h];
 }
 
