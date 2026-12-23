@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>새 아이 옆모습 공통 틀</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf8f1;color:#2f2a24;font:16px/1.6 "Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:1100px;margin:auto;padding:24px 16px 48px}h1{font-size:26px;margin:0 0 12px}
+canvas{display:block;width:100%;background:#fff;border-radius:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:14px 0}
+button,select{font:inherit;min-height:44px;padding:0 16px;border:1px solid #b9b1a3;border-radius:8px;background:#fff;color:inherit}button[aria-pressed=true]{background:#2f2a24;color:#fff}
+label{display:flex;gap:8px;align-items:center}input[type=number]{font:inherit;width:76px;min-height:44px;padding:0 8px;border:1px solid #b9b1a3;border-radius:8px}
+#msg{color:#b3261e;min-height:26px;margin:0}
+</style></head><body><main><h1>새 아이 옆모습 공통 틀</h1>
+<canvas id="c" width="1536" height="1344"></canvas>
+<div class="row"><button id="play" aria-pressed="false">걷기</button><button id="bone" aria-pressed="true">관절</button><button id="line" aria-pressed="true">눈금</button>
+<label>겹쳐 보기 <select id="cat"><option value="">없음</option></select></label><label>속도 <input id="speed" type="range" min=".2" max="1.6" step=".1" value=".8"></label></div>
+<div class="row" id="nums"></div><p id="msg" role="alert"></p></main>
+<script>/*CODE*/
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),r=structuredClone(RIG),pic={};
+const guide=location.hash.startsWith('#guide'),only=location.hash.split('=')[1];let on=location.hash.startsWith('#p='),phase=on?+location.hash.slice(3):0,time=0,run=false,last=0;
+for(const k in CATS){const i=pic[k]=new Image();i.onload=paint;i.src=CATS[k].src;$('cat').add(new Option(CATS[k].name,k))}
+[['어깨~골반','trunk'],['어깨→팔꿈치','fore',0],['팔꿈치→손목','fore',1],['손목→앞발','fore',2],['골반→무릎','hind',0],['무릎→발목','hind',1],['발목→뒷발','hind',2]].forEach(([t,k,i])=>{
+  const l=document.createElement('label'),n=document.createElement('input');n.type='number';n.value=i==null?r[k]:r[k][i];l.append(t,n);$('nums').append(l);
+  n.oninput=()=>{if(i==null)r[k]=+n.value;else r[k][i]=+n.value;paint()}});
+function paint(){
+  if(guide){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);return draw(g,r,rest(r),{scale:r.scale,origin:r.origin,only,chin:only==='near'?2.7:0})}   // 생성본의 턱이 늘 조금 높게 나와 틀에서 조금 내려 둔다
+  const s=r.scale,[ox,oy]=r.origin,b=$('bone').ariaPressed==='true',cat=CATS[$('cat').value];
+  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  if($('line').ariaPressed==='true'){g.font='26px "Apple SD Gothic Neo"';for(const [y,t] of [[300,'귀 끝 300'],[200,'턱 200'],[0,'바닥 0']]){g.fillStyle='#6d8f7b';g.fillRect(0,oy-y*s-1,c.width,2);g.fillText(t,c.width-140,oy-y*s-8)}}
+  if(cat){const z=s*100/cat.H,i=pic[$('cat').value];g.drawImage(i,ox-cat.x*z,oy-cat.y*z,i.width*z,i.height*z)}
+  const a=r.fore[0]+r.fore[1]+r.fore[2],h=r.hind[0]+r.hind[1]+r.hind[2],m=[];if(Math.abs(a-161)>.01)m.push(`앞다리 합 ${a} (기준 161)`);if(Math.abs(h-178)>.01)m.push(`뒷다리 합 ${h} (기준 178)`);
+  try{const legs=on?walk(r,phase):rest(r);g.globalAlpha=cat?.45:1;draw(g,r,legs,{scale:s,origin:r.origin,bones:b,face:true,tail:on?time:0,ear:on?earTurn(r,time):0,blink:on?blinkAt(r,time):0});g.globalAlpha=1}catch(e){g.globalAlpha=1;m.push(e.message)}
+  $('msg').textContent=m.join(' · ');
+}
+function tick(t){if(!run)return;const d=Math.max(0,Math.min(.05,(t-last)/1000));time+=d;phase+=d*$('speed').value;last=t;paint();requestAnimationFrame(tick)}
+$('play').onclick=()=>{run=on=!run;$('play').ariaPressed=run;last=performance.now();paint();if(run)requestAnimationFrame(tick)};
+for(const k of ['bone','line'])$(k).onclick=()=>{$(k).ariaPressed=$(k).ariaPressed!=='true';paint()};
+$('cat').onchange=paint;if(location.hash.startsWith('#cat='))$('cat').value=location.hash.slice(5);
+if(guide)document.body.replaceChildren(c),c.style.cssText='width:1536px;border-radius:0';paint();
+</script></body></html>

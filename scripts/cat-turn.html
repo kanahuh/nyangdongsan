@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>새 아이 정면·뒤 걷기</title>
+<style>body{margin:0;background:#f7f5ee;color:#3d3a33;font:16px/1.6 system-ui,sans-serif}main{max-width:560px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 12px}
+#stage{position:relative;background:linear-gradient(#e6f0dc 0 78%,#c9dcb4 78%);border-radius:12px;overflow:hidden}canvas{display:block;width:100%}#floor{position:absolute;inset:0}#gl{position:relative}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button{font:inherit;min-height:44px;padding:0 16px;border:1px solid #b9b3a4;border-radius:10px;background:#fff;color:inherit}button[aria-pressed=true]{background:#3f6b4f;color:#fff;border-color:#3f6b4f}button:focus-visible{outline:3px solid #7fb08f}</style>
+<main><h1>새 아이 정면·뒤 걷기</h1><div id="stage"><canvas id="floor"></canvas><canvas id="gl"></canvas></div>
+<nav><button id="play" aria-pressed="false">걷기</button><button id="slow" aria-pressed="false">천천히</button><button id="blink">눈 깜빡이기</button><button id="ear">귀 쫑긋</button></nav></main>
+<script>
+/*CODE*/
+const $=id=>document.getElementById(id),{W,H,K,CX}=FIT,CW=1640,CH=1810,FLOOR=1700+GROUND*K,LEG=(157.5-GROUND)/157.5,VX={front:410,back:1230};
+const mix=(a,b,t)=>a+(b-a)*t,ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+// 박자는 옆모습 걷기와 같다. 서 있을 때는 두 발을 나란히 둔다.
+const GAIT={...RIG,rest:{nearHind:0,nearFore:0,farHind:0,farFore:0}},TAIL={...RIG,tail:FIT.tail};
+function feet(p,a){const J=walk(GAIT,p,a),o={};for(const k in J){const fore=k.endsWith('Fore');o[k]={u:(J[k][3][0]-(fore?RIG.foreCenter:RIG.hindCenter-RIG.trunk))/RIG.reach,up:(J[k][3][1]-RIG.pawY)/RIG.lift}}return o}
+// 다가오면 앞으로 내민 발이 화면 아래, 멀어지면 화면 위에 놓인다(확정된 곤지 정면·잼잼 뒤 걸음의 폭 15).
+const STEP=7.5*LEG,LAYER={hind:{view:'front',ids:['nearHind','farHind'],lift:11*LEG,out:.3*LEG,top:135,wrist:low(34),sign:-1},front:{view:'front',ids:['nearFore','farFore'],lift:15*LEG,out:1.45*LEG,top:140,wrist:low(24),sign:-1},back:{view:'back',ids:['farHind','nearHind'],lift:13*LEG,out:1.45*LEG,top:150,wrist:low(26),sign:1}};
+const sole={front:FIT.frontSole,hind:FIT.GY,back:FIT.backSole,tail:FIT.GY+FIT.TAIL};
+function grid(k){const G=14,nx=Math.ceil(W/G)+1,ny=Math.ceil(H/G),v=[],ix=[];
+  // 앞발은 안쪽 털끝이 가운데까지 온다. 두 발을 잇는 칸을 발 사이 빈틈(±2px)으로 좁혀 털이 실처럼 늘어나지 않게 한다
+  const slit=i=>{const x=CX%G-G/2+(i-1)*G+(CX%G<G/2?G:0)-CX;return Math.abs(x)<G*.6?Math.sign(x)*2-x:0};
+  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const x=Math.max(0,Math.min(W,CX%G-G/2+(i-1)*G+(CX%G<G/2?G:0)))+(k==='front'?slit(i,nx):0),y=Math.min(H,j*G),o={x,y,u:[(x-CX)/K,(sole[k]-y)/K]};if(k==='tail')o.t=nearTail(o.u);v.push(o)}
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1;ix.push(a,b,c,b,c+1,c)}
+  return {v,ix:new Uint16Array(ix),pos:new Float32Array(v.length*2),uv:new Float32Array(v.flatMap(o=>[o.x,o.y]))}}
+const TP=FIT.tail;
+function nearTail(p){let best=[1e9];for(let i=0;i<TP.length-1;i++){const a=TP[i],b=TP[i+1],dx=b[0]-a[0],dy=b[1]-a[1];let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy);t=Math.max(i?0:-2,Math.min(i<TP.length-2?1:2,t));const qx=p[0]-a[0]-t*dx,qy=p[1]-a[1]-t*dy,d=Math.hypot(qx,qy);if(d<best[0])best=[d,i,t]}return best.slice(1)}
+// 귀는 밑을 고정하고 끝으로 갈수록 돌린다
+function earAt(p,k){const s=p[0]<0?-1:1,x=p[0]*s,b=[15,274],f=[47,258],dx=f[0]-b[0],dy=f[1]-b[1],h=((p[1]-b[1])*dx-(x-b[0])*dy)/((300-b[1])*dx-(T.tipX-b[0])*dy);if(h<=0||x<8)return p;
+  const a=-.2*(RIG.motion.ear.degrees/-13)*k*Math.min(1.1,h),ox=31,oy=266,c=Math.cos(a),n=Math.sin(a);return [s*(ox+(x-ox)*c-(p[1]-oy)*n),oy+(x-ox)*n+(p[1]-oy)*c]}
+const M={};for(const k of ['hind','front','back','tail'])M[k]=grid(k);
+function place(k,view,s){const m=M[k],F=feet(s.p,s.a),hip=(view==='back'?1.8:1)*s.a*Math.sin(2*Math.PI*(s.p+.05)),L=LAYER[k];let D,TT,node;
+  if(L)D=L.ids.map((id,i)=>({x:(i?1:-1)*L.out*F[id].up,y:STEP*(s.a+L.sign*F[id].u)+L.lift*F[id].up}));
+  else{TT=tailAt(TAIL,s.t);const g=TT.slice(1).map((q,i)=>{const d=Math.atan2(q[1]-TT[i][1],q[0]-TT[i][0])-Math.atan2(TP[i+1][1]-TP[i][1],TP[i+1][0]-TP[i][0]);return Math.atan2(Math.sin(d),Math.cos(d))});node=[g[0],...g.slice(1).map((a,i)=>(a+g[i])/2),g.at(-1)]}
+  m.v.forEach((o,i)=>{let [x,y]=o.u;
+    if(L){const half=mix(k==='front'?.4:1,7,ss(low(80),112,y)),side=ss(-half,half,x),q=(1-ss(L.wrist,L.top,y))*(k==='hind'?mix(1,ss(8,20,Math.abs(x)),ss(low(60),low(80),y)):1),sway=hip*ss(40,150,y)*(1-ss(175,222,y)),x0=x,y0=y;
+      x+=mix(D[0].x,D[1].x,side)*q+sway;y+=mix(D[0].y,D[1].y,side)*q;
+      if(s.ear&&k!=='hind'&&x0>0&&y0>255)[x,y]=earAt([x0,y0],s.ear)}
+    else{const [j,t]=o.t,c=Math.max(0,Math.min(1,t)),a=mix(node[j],node[j+1],c),bx=mix(TP[j][0],TP[j+1][0],t),by=mix(TP[j][1],TP[j+1][1],t),dx=x-bx,dy=y-by;
+      x=mix(TT[j][0],TT[j+1][0],t)+dx*Math.cos(a)-dy*Math.sin(a)+hip;y=mix(TT[j][1],TT[j+1][1],t)+dx*Math.sin(a)+dy*Math.cos(a);
+      if(view==='front')x=-x}
+    m.pos[i*2]=VX[view]+x*K;m.pos[i*2+1]=FLOOR-y*K})}
+for(const k of ['gl','floor']){$(k).width=CW;$(k).height=CH}
+const gl=$('gl').getContext('webgl',{premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});
+const sh=(t,c)=>{const s=gl.createShader(t);gl.shaderSource(s,c);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s},pr=gl.createProgram(),f=n=>n.toFixed(2);
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec2 p,q;varying vec2 v;void main(){v=q;vec2 c=p/vec2(${CW}.,${CH}.)*2.-1.;gl_Position=vec4(c.x,-c.y,0,1);}`));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform sampler2D a,c;uniform float b,eye,root,gap;
+vec4 lid(vec4 k,vec4 z,vec4 E,vec3 L){vec2 e=(v-E.xy)/E.zw;float r=dot(e,e),line=L.x+e.x*L.y+e.x*e.x*L.z;
+  vec2 o=e/vec2(2.1,1.8);float skin=smoothstep(0.,.5,b)*(1.-smoothstep(.4,1.,dot(o,o))),q=min(1.,e.x*e.x),h=E.w*sqrt(1.-q),up=mix(E.y-h,line,b),lo=mix(E.y+h,line,b*b);
+  float m=max(1.-smoothstep(up-1.5,up+1.5,v.y),smoothstep(lo-1.5,lo+1.5,v.y));if(b>.995)m=1.;
+  float edge=(1.-smoothstep(1.,4.5,abs(v.y-up+1.5)))*(1.-smoothstep(.85,1.,b))*(1.-smoothstep(.5,.95,q));
+  return mix(k,vec4(mix(z.rgb,vec3(.2,.15,.13)*z.a,.75*edge),z.a),mix(m,skin,smoothstep(.88,1.12,r)));}
+void main(){vec2 s=v/vec2(${W}.,${H}.);vec4 k=texture2D(a,s);
+ if(eye>.5&&b>0.){vec4 z=texture2D(c,s);z=mix(k,z*k.a/max(z.a,.01),smoothstep(.6,.95,z.a));${FIT.eyes.map(e=>`k=lid(k,z,vec4(${e.eye.map(f)}),vec3(${e.line.map(f)}));`).join('')}}
+ if(root>0.)k*=1.-smoothstep(root-${(20*K).toFixed(1)},root,v.y+10.*sin(v.x*.11)+6.*sin(v.x*.29));   // 꼬리 밑동은 엉덩이 털로 스며든다
+ if(eye>.5)k*=mix(1.,smoothstep(1.5,3.5,abs(v.x-${CX}.)),smoothstep(${FIT.frontSole}.-${(low(80)*K).toFixed(1)},${FIT.frontSole}.-${(low(60)*K).toFixed(1)},v.y));   // 그 빈틈에는 털을 싣지 않는다
+ if(gap>.5)k*=smoothstep(${(7*K).toFixed(1)},${(11*K).toFixed(1)},abs(v.x-${CX}.));   // 두 앞다리 사이는 가슴까지 트인다
+ gl_FragColor=k;}`));
+gl.linkProgram(pr);gl.useProgram(pr);const U=n=>gl.getUniformLocation(pr,n),uv={},vb=gl.createBuffer(),ib=gl.createBuffer();
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1i(U('a'),0);gl.uniform1i(U('c'),1);
+for(const k in M){uv[k]=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,uv[k]);gl.bufferData(gl.ARRAY_BUFFER,M[k].uv,gl.STATIC_DRAW)}
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.front.ix,gl.STATIC_DRAW);
+const tex={},load=k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{const t=tex[k]=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i);for(const [a,b] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,a,b);ok()};i.onerror=no;i.src=IMG[k]});
+// s: p 걸음 0~1, a 걷는 정도, t 시간, ear, k 눈
+function draw(s){s={p:0,a:1,t:0,ear:0,k:0,...s};gl.viewport(0,0,CW,CH);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex.closed);gl.activeTexture(gl.TEXTURE0);
+  for(const [k,view] of [['tail','front'],['hind','front'],['front','front'],['back','back'],['tail','back']]){const m=M[k];place(k,view,s);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
+    for(const [n,b,d] of [['q',uv[k]],['p',vb,m.pos]]){const l=gl.getAttribLocation(pr,n);gl.bindBuffer(gl.ARRAY_BUFFER,b);if(d)gl.bufferData(gl.ARRAY_BUFFER,d,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0)}
+    gl.uniform1f(U('b'),s.k);gl.uniform1f(U('eye'),k==='front'?1:0);gl.uniform1f(U('gap'),k==='hind'?1:0);gl.uniform1f(U('root'),k==='tail'?sole.tail-(TP[0][1]+(FIT.root??6))*K:0);gl.drawElements(gl.TRIANGLES,m.ix.length,gl.UNSIGNED_SHORT,0)}
+  const g=$('floor').getContext('2d'),gap=95,move=(s.ground??s.p)*2*STEP/RIG.duty*K;g.clearRect(0,0,CW,CH);g.fillStyle='#b5cc9c';   // 땅의 눈금: 디딘 발과 같은 속도
+  for(const [v,d] of [['front',-1],['back',1]])for(let i=0;i<4;i++){const y=1440+(((i*gap-d*move)%(4*gap))+4*gap)%(4*gap);if(y<CH)for(const x of [-300,220])g.fillRect(VX[v]+x,y,80,5)}}
+let time=0,phase=0,amount=0,run=false,last=0,once={};
+const state=()=>({p:phase%1,ground:phase,a:amount,t:time,ear:Math.max(earTurn(RIG,time),once.ear!=null&&time-once.ear<RIG.motion.ear.seconds?Math.sin(Math.PI*(time-once.ear)/RIG.motion.ear.seconds)**2:0),
+  k:Math.max(blinkAt(RIG,time),once.blink!=null?blinkAt(RIG,time-once.blink-RIG.motion.blink.every*.5)*(time-once.blink<.4):0)});
+function frame(t){const d=Math.max(0,Math.min(.05,(t-last)/1000))*($('slow').getAttribute('aria-pressed')==='true'?.35:1);last=t;time+=d;amount=Math.max(0,Math.min(1,amount+(run?d:-d)/.45));if(amount>0)phase+=d/1.15*amount;draw(state());requestAnimationFrame(frame)}
+const press=(id,f)=>$(id).onclick=()=>{const on=$(id).getAttribute('aria-pressed')!=='true';$(id).setAttribute('aria-pressed',on);f(on)};
+press('play',v=>{run=v;$('play').textContent=v?'멈추기':'걷기'});press('slow',()=>{});$('blink').onclick=()=>once.blink=time;$('ear').onclick=()=>once.ear=time;
+Promise.all(Object.keys(IMG).map(load)).then(()=>{if(location.hash==='#still'){draw({a:0});document.title='ready'}else{$('play').click();requestAnimationFrame(t=>{last=t;frame(t)})}});
+</script></html>
