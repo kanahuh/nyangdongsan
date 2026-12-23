@@ -611,7 +611,8 @@ function inView(x,z,half=BODY[0],high=BODY[1]){
   return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
 }
 const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.flat||1),0,view);
-const giftSize=(k,owner)=>{const width=k==='house'&&owner==='resident-gon'?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
+const nests=owner=>owner==='resident-gon'||!!cats.find(o=>o.owner===owner)?.art.rig?.nest;
+const giftSize=(k,owner)=>{const width=k==='house'&&nests(owner)?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
 /* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
 const homeTarget=controls.target.clone();
 const angles=[-Math.PI/20,0,Math.PI/20].flatMap(turn=>[controls.minDistance,0,controls.maxDistance].map(far=>({turn,far,view:opening.clone()})));
@@ -1065,7 +1066,7 @@ function makeGift(k,x,z,ry,e,owner=null){
   const variants=k==='toy'?1:gifts[k].length-2;
   if(!Number.isInteger(e)||e<0)e=Math.floor(RND()*variants);
   e%=variants;
-  const m=giftArt(k,e,k==='house' && owner==='resident-gon',x<0);m.material.depthTest=m.material.depthWrite=false;
+  const m=giftArt(k,e,k==='house' && nests(owner),x<0);m.material.depthTest=m.material.depthWrite=false;
   scene.add(m);
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.6}));
   sh.rotation.x=-Math.PI/2;
@@ -1115,7 +1116,7 @@ function standingPoint(g,c){
   const offset={bowl:1.04,house:.68,peanut:1.02,scratch:0,churu:.65}[g.k];
   // 숨숨집은 앞벽 바깥 입구까지만 걸어간다. 꺼내 놓은 집도 같은 입구로 나온다.
   const front=g.k==='house'?1.45:0;
-  const entryRight=g.m?.userData.entryRight??(g.k==='house' && c?.art.id==='gon' && g.x<0);
+  const entryRight=g.m?.userData.entryRight??(g.k==='house' && nests(c?.owner) && g.x<0);
   const side=entryRight?-offset:offset;
   return [g.x-right.x*side-right.z*front,g.z-right.z*side+right.x*front];
 }
@@ -1188,7 +1189,7 @@ function giftSpot(k,c,self){
 }
 function placeGift(k,c){
   if(!c||!Object.hasOwn(gifts,k))return;
-  if(c.art.still){
+  if(c.art.still&&!(k==='house'&&c.art.rig?.nest)){
     if(!c.art.motion?.offer(c,k,giftArt))return false;
     focusOn(c);
     if(!c.owner.startsWith('guest-private-'))sharedGifts.give(k,c);
@@ -1465,7 +1466,7 @@ async function addGuest({id,name,age,date,look,appearance},picture){
   const {src,canvas}=picture || await drawPortrait(look,appearance);
   // A refresh and the registration response can arrive in either order.
   if(existing())return existing();
-  const rig=await loadRig(look);
+  const rig=await loadRig(look,renderer);
   if(existing())return existing();
   const still=new THREE.CanvasTexture(canvas);
   still.anisotropy=2;
@@ -1836,7 +1837,7 @@ function tick(){
     const anchored=!c.transition?.length&&(g?.k==='house'||g?.k==='bowl'||g?.k==='scratch');
     let {x,z}=anchored?g:c;
     c.cd=Math.max(.5,Math.hypot(camera.position.x-x,camera.position.z-z));
-    c.grp.position.set(x,anchored&&g.k==='house'&&c.art.id==='gon'?groundH(x,z):c.y,z);
+    c.grp.position.set(x,anchored&&g.k==='house'&&nests(c.owner)?groundH(x,z):c.y,z);
     c.grp.quaternion.copy(camera.quaternion);
     /* 스크래쳐에 오르내릴 때: 가까워진 만큼 발이 통의 윗면으로 올라간다 */
     const tray=g?.k==='scratch'?g:c.goal?.k==='scratch'?c.goal:c.lastTray;

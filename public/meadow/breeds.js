@@ -15,7 +15,7 @@ export const breeds = [{
     ['bengal','뱅갈'],
     ['norwegian-forest','노르웨이 숲'],
     ['turkish-angora','터키시 앙고라']
-  ].map(([code,name])=>({name,coats:[{label:name,look:({"norwegian-forest":"coats/new-norwegian-forest","ragdoll":"coats/new-ragdoll","turkish-angora":"coats/new-turkish-angora","scottish-fold":"coats/new-scottish-fold","russian-blue":"coats/new-russian-blue","siamese":"coats/new-siamese","british-shorthair":"coats/new-british-shorthair","american-shorthair":"coats/new-american-shorthair","bengal":"coats/new-bengal"})[code]??'coats/'+code}]}))
+  ].map(([code,name])=>({name,coats:[{label:name,look:({"munchkin":"coats/new-munchkin","persian":"coats/new-persian","norwegian-forest":"coats/new-norwegian-forest","ragdoll":"coats/new-ragdoll","turkish-angora":"coats/new-turkish-angora","scottish-fold":"coats/new-scottish-fold","russian-blue":"coats/new-russian-blue","siamese":"coats/new-siamese","british-shorthair":"coats/new-british-shorthair","american-shorthair":"coats/new-american-shorthair","bengal":"coats/new-bengal"})[code]??'coats/'+code}]}))
 ];
 
 export const availableLooks = new Set(breeds.flatMap(b=>b.coats.map(c=>c.look)));

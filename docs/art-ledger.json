@@ -444,10 +444,10 @@
  },
  "gon-churu": {
   "state": "통과",
-  "by": "t7h",
+  "by": "t7g",
   "proof": "docs/gon-churu/review.md",
-  "proofSha": "1de3c4ce3fe5d5af",
-  "playback": "71a9beef3cbaadd5",
+  "proofSha": "0d97d1cf0dd5c1bc",
+  "playback": "50a557ee0cde9c19",
   "measure": "docs/gon-churu/measure.json",
   "measureSha": "afc56d0f8c2a161b",
   "sha": "66dc068be59d4162",

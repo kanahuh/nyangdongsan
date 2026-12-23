@@ -23,6 +23,7 @@ const packed=c=>{
   return cell&&cell.box.join()===c.box.join()?cell.source:null;
 };
 const heads={jam:96,gon:100,ses:94,ral:88};
+const listMin=106*3;   // 카드 얼굴 높이(park.css #face) × 휴대폰 3배 화면. 목록이나 카드의 그림을 키우면 함께 바꾼다
 const checks=['얼굴','무늬','털','치수','이음새','재생'];
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 const motions={
@@ -124,6 +125,12 @@ async function cells(){
     whole(id,n,motion+' 합성 원본',path.join(root,`public/meadow/${id}-${n}.webp`));
   const coats=path.join(root,'public/meadow/coats');
   for(const f of fs.readdirSync(coats).filter(f=>f.endsWith('.webp')))whole('coats',f.slice(0,-5),'새 아이 첫 모습',path.join(coats,f));
+  // 초원용 큰 그림(rig)이 따로 있는 아이의 첫 모습은 목록과 카드에만 쓴다. 화면에서 가장 크게 쓰는 크기로 검사한다(12-23 가나 님, docs/verify.md#list-picture).
+  const walker=path.join(root,'public/meadow/cat-meadow.js'),rigs=isFile(walker)?fs.readFileSync(walker,'utf8'):'';
+  for(const c of all.filter(c=>c.id==='coats'&&c.sha)){
+    const rig=rigs.match(new RegExp(`'coats/${c.n}':'([\\w-]+)'`))?.[1];
+    if(rig&&isFile(path.join(root,`public/meadow/rig/${rig}.js`)))c.list=(await sharp(c.image).metadata()).height;
+  }
   return all;
 }
 
@@ -197,6 +204,7 @@ async function cells(){
   const bases=Object.fromEntries(Object.keys(groups).map(id=>[id,base(id)]));
   const code=Object.fromEntries(Object.keys(groups).map(id=>[id,playback(id)]));
   const state=c=>{
+    if(c.list)return c.list>=listMin?'통과':'다름';
     const l=ledger[c.key];
     if(!l||!c.sha||(l.sha!==c.sha&&!repacked.has(c.key))||l.base!==bases[c.id])return '미확인';
     if(l.state!=='통과')return l.state;
@@ -216,7 +224,7 @@ async function cells(){
     if(!ledger._known){ledger._known=Object.fromEntries(short.map(c=>[c.key,c.sha]));fs.writeFileSync(file,JSON.stringify(Object.fromEntries(Object.entries(ledger).sort()),null,1)+'\n')}
     const fresh=short.filter(c=>ledger._known[c.key]!==c.sha);
     console.log(`해상도 미달로 남은 그림 ${short.filter(c=>c.density!==null).length}장 · 실측이 없는 합성 원본·새 아이 ${short.filter(c=>c.density===null).length}장`);
-    if(fresh.length)console.error('새로 넣거나 바꾼 그림이 기준에 못 미칩니다. 제품에 넣지 마세요: '+fresh.map(c=>`${c.key} ${c.density===null?'실측·통과 기록 없음':c.density.toFixed(3)+'배(기준 3.2배)'}`).join(', '));
+    if(fresh.length)console.error('새로 넣거나 바꾼 그림이 기준에 못 미칩니다. 제품에 넣지 마세요: '+fresh.map(c=>`${c.key} ${c.list?'높이 '+c.list+'px(목록 그림 기준 '+listMin+'px)':c.density===null?'실측·통과 기록 없음':c.density.toFixed(3)+'배(기준 3.2배)'}`).join(', '));
     process.exitCode=fresh.length?1:0;return;
   }
   const rows=[...new Set([...Object.keys(motions),'그 밖',...all.map(c=>c.motion)])].map(m=>{
