@@ -756,6 +756,8 @@ const blocksPlay=(x,z,c)=>{let most=0;
     if(z>pz+.05)most=Math.max(most,share(seen(x,z,...BODY),seen(px,pz,...BODY)));
     if(g.k!=='bowl'&&g.k!=='churu'&&z>g.z+.05)most=Math.max(most,share(seen(x,z,...BODY),giftBox(g)));}
   return most};
+/* 쉬는 아이끼리 두는 거리 */
+const roomy=portraitLayout?1.9:2.1;
 /* 쉬어도 되는 자리: 화면 안이고, 아무도 가리지 않고, 방석이나 선물과 겹치지 않는 곳 */
 function freeSpot(x,z,c){
   if(!inView(x,z)||!clearSegment(obstacles(c,GIFTS,CUSH),x,z,x,z))return false;
@@ -764,7 +766,7 @@ function freeSpot(x,z,c){
     cats.every(o=>{
       if(o===c||o.onCush!=null||o.cush!=null)return true;
       const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:o.state==='hunt'?[o.hunt.lx,o.hunt.lz]:[o.x,o.z];
-      return Math.hypot(x-ox,z-oz)>1.6&&cover(me,seen(ox,oz,...BODY))<.18&&buries(x,z,ox,oz)<.12;
+      return Math.hypot(x-ox,z-oz)>roomy&&cover(me,seen(ox,oz,...BODY))<.18&&buries(x,z,ox,oz)<.12;
     });
 }
 /* 다른 아이와 겹쳐 있어 쉬기 어려운 자리인지 */
@@ -799,7 +801,7 @@ function leastCrowded(c){
   let best=Infinity,spot=[0,1];
   for(let i=0;i<400;i++){const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;
     if(!inView(x,z))continue;
-    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6+(behindBed(x,z)?6:0);
+    const me=seen(x,z,...BODY),n=resting.reduce((n,b)=>n+cover(me,b)**2,0)+sleeping.reduce((n,b)=>n+cover(me,b)**2*3,0)+CUSH.reduce((n,k)=>n+cover(me,bedBox(k)),0)+hidden(x,z)*2+blocksPlay(x,z,c)*6+(behindBed(x,z)?6:0)+cats.reduce((n,o)=>{if(o===c||o.onCush!=null||o.cush!=null)return n;const w=o.state==='walk';return n+Math.max(0,roomy-Math.hypot(x-(w?o.tx:o.x),z-(w?o.tz:o.z)))},0);
     if(n<best){best=n;spot=[x,z]}}
   return spot;
 }
@@ -1634,14 +1636,20 @@ cv.addEventListener('pointermove',e=>{
 document.getElementById('find').addEventListener('click',()=>zoom.home());   /* 찾는 아이가 화면 밖에 남지 않게 */
 for(const end of ['pointerup','pointercancel'])addEventListener(end,e=>{fingers.delete(e.pointerId);spread=0;twist=null});
 /* 한 번 누르면 카드, 같은 자리를 이어서 두 번 누르면 그 순간 쓰다듬기. 아이가 걷는 중이어도 처음 누른 아이를 쓰다듬는다 */
-let tap=null;
+let tap=null,late=null;
 const forgetTap=()=>{clearTimeout(tap?.timer);tap=null};
 cv.addEventListener('pointercancel',forgetTap);
+/* 두 번째가 조금 늦어 카드가 막 열렸으면, 카드를 닫고 쓰다듬는다 */
+addEventListener('pointerdown',e=>{
+  const l=late;late=null;
+  if(!l||performance.now()>l.until||e.target===cv||Math.hypot(e.clientX-l.x,e.clientY-l.y)>32)return;
+  e.stopPropagation();document.getElementById('card').close();petting.begin(l.cat);
+},{capture:true});
 cv.addEventListener('pointerdown',e=>{
   if(tap){const {cat,x,y}=tap;forgetTap();if(e.button!==2&&Math.hypot(e.clientX-x,e.clientY-y)<=32){downAt=null;return petting.begin(cat,e)}}
   downAt=[e.clientX,e.clientY];if(e.button===2||!petting.down(e)){fingers.set(e.pointerId,downAt);spread=0;twist=null}});
 cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>(e.pointerType==='touch'?14:6))return forgetTap();   /* 손가락은 누르는 동안 조금 밀린다 */
-  const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{tap=null;showCat(hit)},350)}});   /* 더 짧으면 천천히 두 번 누를 때 카드가 열렸다 바로 닫힌다 */
+  const hit=catAt(e.clientX,e.clientY);if(hit)tap={cat:hit,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{late={...tap,until:performance.now()+300};tap=null;showCat(hit)},350)}});
 
 /* 결 오버레이(화면 전체 섞기)는 무거워서 뺌. 대신 하늘 그림에 질감을 구워 넣음 */
 /* ---------- 루프 ---------- */
