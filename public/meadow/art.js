@@ -198,6 +198,8 @@ export async function coat(id) {
 
 // Load the larger set only for a cat that is about to use a gift.
 export function preparePlay(c, kind) {
+  // 확정 화면의 코드로 움직이는 동작이면 그것을 연다. 못 열면 옛 그림을 받는다
+  if(c.code && !c.code.off && !(kind==='bowl'&&!c.sip) && c.code.prepare(kind,performance.now()/1000,()=>{c.code.off=true;preparePlay(c,kind);c.code.off=false;}))return;
   if(kind==='scratch' && c.art.id==='gon')return prepareGonScratch(c);
   const play = kind==='churu' && c.art.id==='gon' ? [] : sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
@@ -205,8 +207,8 @@ export function preparePlay(c, kind) {
     : kind === 'churu' || kind === 'scratch' || kind === 'bowl' ? [...play, kind] : play;
   // Use one intact sequence per cat. The shared hunt atlas has cut-out necks
   // and should never replace the daily drawings halfway through a jump.
-  const tasks = needed.filter(name => !c.art[name] || name==='hunt' || name==='daily').map(async name => {
-    const map = c.art[name] || await load(c.art.id + '-' + name);
+  const tasks = needed.filter(name => !c.art[name] || c.art[name].code || name==='hunt' || name==='daily').map(async name => {
+    const map = !c.art[name]?.code && c.art[name] || await load(c.art.id + '-' + name);
     if (name==='hunt' || name==='daily') await warm(map);
     else if (!large.has(map)) await map.image.decode?.().catch(() => {});
     c.art[name] = map;
@@ -835,7 +837,32 @@ for(const id of ['gon']){
     row[n]={px:bw*actorScale(id,n)/w,w,h,inset:sheet.footInsets[n]};
   }
 }
+// 새 자세는 눈을 감은 채 나타나 천천히 뜬다. 0은 뜬 눈, 1은 감은 눈
+const kindOf=n=>[0,16,70,71,72].includes(n)||n>=45&&n<=48||n>=73&&n<=76||n>=83&&n<=86?'sit':n===1||n===80?'loaf':n>=120&&n<168?'walk'+(n-120>>3):({100:'walk0',101:'walk1',105:'walk2',109:'walk3',113:'walk4',117:'walk5'})[n]??n;
+function poseLid(c,time,requested){
+  const holding=c.poseHold!=null&&c.transition?.[0]?.[0]===c.poseHold;
+  if(!holding)c.poseHold=null;
+  if(c.frame!=null&&kindOf(requested)!==kindOf(c.frame))c.poseAt=time;
+  if(!holding&&c.transition?.length&&kindOf(requested)==='loaf')c.poseAt=time;   // 잠들기 직전과 깨어 일어설 때 거치는 엎드린 그림은 눈을 감고 있다
+  return c.poseLid=Math.max(1-THREE.MathUtils.smoothstep(time-(c.poseAt??-9),.07,.3),holding?1-THREE.MathUtils.smoothstep(c.transition[0][1],.08,.2):0);
+}
 export function drawCat(c, time) {
+  if(!c.code)return drawSheets(c,time);
+  const drawn=c.code.draw(time,frameFor,frame=>poseLid(c,time,frame));
+  if(drawn!==false){
+    if(drawn && c.frame===71 && !c.art.pet)
+      c.art.pet=load('gon-pet').then(map=>{c.art.petImage=map.image;}).catch(()=>{c.art.pet=null;});
+    return c.frame;
+  }
+  // 이 자세는 옛 그림으로 그린다. 그림이 풀리기 전이면 앞서 그린 모습을 그대로 둔다
+  const code=c.mesh.material;
+  c.waiting=false;c.code.leave();
+  const frame=drawSheets(c,time);
+  if(c.waiting && c.drawn){c.mesh.material=code;if(c.petFront!=null)c.petFront=0;}
+  else c.drawn=null;
+  return frame;
+}
+function drawSheets(c, time) {
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
   if(c.art.still)return drawStill(c,time);
@@ -872,12 +899,7 @@ export function drawCat(c, time) {
       requested=art.walk ? 109 : 0;
     }
   }
-  const kindOf=n=>[0,16,70,71,72].includes(n)||n>=45&&n<=48||n>=73&&n<=76||n>=83&&n<=86?'sit':n===1||n===80?'loaf':n;
-  const holding=c.poseHold!=null&&c.transition?.[0]?.[0]===c.poseHold;
-  if(!holding)c.poseHold=null;
-  if(c.frame!=null&&kindOf(requested)!==kindOf(c.frame))c.poseAt=time;   // 새 자세는 눈을 감은 채 나타나 천천히 뜬다
-  if(!holding&&c.transition?.length&&kindOf(requested)==='loaf')c.poseAt=time;   // 잠들기 직전과 깨어 일어설 때 거치는 엎드린 그림은 눈을 감고 있다
-  c.poseLid=Math.max(1-THREE.MathUtils.smoothstep(time-(c.poseAt??-9),.07,.3),holding?1-THREE.MathUtils.smoothstep(c.transition[0][1],.08,.2):0);
+  poseLid(c,time,requested);
   const hunt=sheets[id+'-hunt']?.frames[requested] && art.hunt;
   const play=!hunt && sheets[id+'-play']?.frames[requested] && art.play;
   const walk2=sheets[id+'-walk2']?.frames[requested] && art.walk2;
@@ -898,6 +920,7 @@ export function drawCat(c, time) {
   if(!map){
     // Not unpacked yet. Keep the whole previous drawing: page, cell, size and feet.
     mesh.material.uniforms.breath.value.x=breathing;
+    c.waiting=true;
     return c.frame;
   }
   const u=mesh.material.uniforms;

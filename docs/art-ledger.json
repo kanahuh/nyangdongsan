@@ -446,13 +446,13 @@
   "state": "통과",
   "by": "t76",
   "proof": "docs/gon-churu/review.md",
-  "proofSha": "59211edd4be4f74e",
-  "playback": "455d849a88588e8d",
+  "proofSha": "7580212f78f8ec2b",
+  "playback": "2f14412e5666a3b2",
   "measure": "docs/gon-churu/measure.json",
   "measureSha": "afc56d0f8c2a161b",
   "sha": "66dc068be59d4162",
   "base": "1c1313f62434aded",
-  "on": "2026-12-23"
+  "on": "2026-12-24"
  },
  "gon-daily#0": {
   "state": "다름",

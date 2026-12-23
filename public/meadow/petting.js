@@ -1,6 +1,6 @@
 // Petting (S21·S26). A double tap brings hearts at once and the view stays still.
 // A finger then strokes the cat and the cat answers in its own pose. A sleeping cat never wakes. Only strokes count towards the card total.
-import {faceBox} from './tags.js';
+import {faceOf} from './tags.js';
 
 const totals = new Map(), waiting = new Map(), saving = new Set();
 let writeVersion = 0;
@@ -60,7 +60,7 @@ export function bindPetting({canvas,controls,project,sit,setPose}) {
     elapsed += dt;
     if (burst.length === hearts.length) return;
     const [x0,y0,x1,y1] = box;
-    const face = faceBox(cat.art.id,cat.frame,!!cat.art.still,x0,y0,x1-x0,y1-y0);
+    const face = faceOf(cat,x0,y0,x1-x0,y1-y0);
     const cx = (face[0]+face[2])/2, cy = Math.max(102,(face[1]+face[3])/2);
     const spread = Math.max(72,(face[2]-face[0])/2+32);
     for (const [i,[delay,side,dx,dy]] of hearts.entries()) {
