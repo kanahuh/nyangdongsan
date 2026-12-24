@@ -3,8 +3,9 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),sharp=require('sharp'),root=path.join(__dirname,'..');
 const POSES={walkR:'걷기',walkL:'왼쪽걷기',walkR45:'오른쪽45걷기',walkL45:'왼쪽45걷기',walkF:'정면걷기',walkB:'뒤걷기',sitF:'정면앉기',sitR:'오른쪽45앉기',sitL:'왼쪽45앉기',
   petLoafR:'쓰다듬기-식빵-오른쪽',petLoafL:'쓰다듬기-식빵-왼쪽',petCurlR:'쓰다듬기-잠-오른쪽',petCurlL:'쓰다듬기-잠-왼쪽',loafR:'오른쪽식빵',loafL:'왼쪽식빵',curlR:'오른쪽자기',curlL:'왼쪽자기',
-  churuR:'츄르-오른쪽',churuL:'츄르-왼쪽',washF:'세수-정면',washR:'세수-오른쪽',washL:'세수-왼쪽',stretchR:'기지개-오른쪽',stretchL:'기지개-왼쪽',scratchR:'스크래쳐-오른쪽',scratchL:'스크래쳐-왼쪽',drinkR:'물마시기-고양이컵',drinkL:'왼쪽물마시기-고양이컵'};
-async function build(out){
+  churuR:'츄르-오른쪽',churuL:'츄르-왼쪽',washF:'세수-정면',washR:'세수-오른쪽',washL:'세수-왼쪽',stretchR:'기지개-오른쪽',stretchL:'기지개-왼쪽',scratchR:'스크래쳐-오른쪽',scratchL:'스크래쳐-왼쪽',drinkR:'물마시기-고양이컵',drinkL:'왼쪽물마시기-고양이컵',
+  chaseR:'땅콩쫓기-오른쪽',chaseL:'땅콩쫓기-왼쪽',kickR:'발차기-오른쪽',kickL:'발차기-왼쪽'};
+async function build(out,only=Object.keys(POSES)){
   fs.mkdirSync(out,{recursive:true});const made=new Map(),put=(name,b)=>{fs.writeFileSync(path.join(out,name),b);return name};
   async function image(b,small,Q){const id=crypto.createHash('md5').update(b).digest('hex').slice(0,10);
     if(!made.has(id))made.set(id,(async()=>{const m=await sharp(b).metadata(),size=[m.width,m.height];
@@ -20,13 +21,13 @@ async function build(out){
       for(let i=0;i<W*H;i++){color.copy(out,i*4,i*3,i*3+3);out[i*4+3]=cover[i]}
       return {url:put(id+'.webp',await sharp(out,{raw:{width:W,height:H,channels:4}}).webp({quality:92,alphaQuality:100}).toBuffer()),size,box:[x0/w,y0/h,cw/w,ch/h]}})());
     return [id,await made.get(id)]}
-  for(const [key,name] of Object.entries(POSES)){
+  for(const [key,name] of Object.entries(POSES).filter(([k])=>only.includes(k))){
     // 귀 끝~턱 약 340px로 줄여 싣는다. 앞·뒤 걷기는 조각이 한 줄 단위로 맞닿아 줄이면 틈이 비치므로 원래 크기로 둔다
     const Q=/^walk[FB]$/.test(key)?1:.7;
     const file=`네아이-곤지-${name}.html`,from=path.join(root,'output',file),html=fs.readFileSync(from,'utf8');
     let t=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));const files={},one=(a,b)=>{if(t.split(a).length!==2)throw Error(name+' 한 곳이 아님: '+a);t=t.replace(a,()=>b)};
     // 눈 조각은 화소를 직접 읽으므로 원래 크기로 둔다
-    const jobs=[];t=t.replace(/(?:"(open|lid|bare|open2|lid2)":)?"data:image\/\w+;base64,([^"]+)"/g,(_,eye,d)=>{const n=jobs.push([d,!!eye])-1;return (eye?`"${eye}":`:'')+`"@@${n}@@"`});
+    const jobs=[];t=t.replace(/(?:"(open|lid|bare|open2|lid2|eye\d-\w+)":)?"data:image\/\w+;base64,([^"]+)"/g,(_,eye,d)=>{const n=jobs.push([d,!!eye])-1;return (eye?`"${eye}":`:'')+`"@@${n}@@"`});
     t=t.replace(/'data:image\/\w+;base64,([^']+)'/g,(_,d)=>`"@@${jobs.push([d,false])-1}@@"`);
     const ids=await Promise.all(jobs.map(([d,s])=>image(Buffer.from(d,'base64'),s,Q)));ids.forEach(([id,f],i)=>{files[id]=f;t=t.replace(`@@${i}@@`,id)});
     // 긴 수치 묶음(Float32·Int16)은 그대로 파일로 둔다
@@ -39,6 +40,20 @@ async function build(out){
     if(key.startsWith('churu'))one('if(f===shown)return;','');
     if(/^scratch/.test(key)){one("const mc=document.createElement('canvas')","const mc=document.createElement('layer')");one("gc=document.createElement('canvas')","gc=document.createElement('layer')")}
     if(key.startsWith('scratch')){t=t.replace(/pen\.drawImage\(board,/g,'pen.drawImage({skip:1},')}   // 판은 초원에 놓인 것을 쓴다
+    // 쫓기: 걷기와 치기를 저마다 다른 판에 그려 겹친다
+    if(key.startsWith('chase')){one('?document.createElement("canvas"):','?document.createElement(id=="gl"?"layer":"mute"):');one("gc=document.createElement('canvas')","gc=document.createElement('layer')");one("mc=document.createElement('canvas')","mc=document.createElement('layer')")}
+    // 발차기: 몸을 판 한 장에 그린 뒤 격자로 휜다. 그 판을 복사하지 않고 바로 입히고(판은 위아래가 뒤집혀 있다), 눈은 걷기처럼 몸 그림의 그 자리에 얹는다
+    if(key.startsWith('kick')){
+      one("gc=document.createElement('canvas')","gc=document.createElement('layer')");one("work=document.createElement('canvas')","work=document.createElement('layer')");
+      one("const TEX={}","const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(UV.map((v,i)=>i%2?1-v:v)),gl.STATIC_DRAW);const TEX={}");
+      one("const first=!TEX[k];tex(k);if(src)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);else if(first){const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(IM[k],D.boxes[k][0],D.boxes[k][1]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c)}",
+        "const first=!src&&!TEX[k];if(src)gl.bindTexture(gl.TEXTURE_2D,src.room.t);else tex(k);gl.bindBuffer(gl.ARRAY_BUFFER,src?buf:bu);gl.vertexAttribPointer(au,2,gl.FLOAT,false,0,0);if(first){const i=IM[k],b=D.boxes[k],[w,h]=i.size;gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,{raw:i.raw,width:W,height:H,box:[(b[0]+i.box[0]*w)/W,(b[1]+i.box[1]*h)/H,i.box[2]*w/W,i.box[3]*h/H]})}");
+      one("e.g.putImageData(e.out,0,0);lids[i]=b}mk.drawImage(e.c,E.box[0],E.box[1])","lids[i]=b;gl.bindTexture(gl.TEXTURE_2D,IM.base.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,E.box[0]-D.boxes.base[0],E.box[1]-D.boxes.base[1],E.box[2]-E.box[0],E.box[3]-E.box[1],gl.RGBA,gl.UNSIGNED_BYTE,e.out.data)}");
+      one("mk.clearRect(0,0,W,H);part('base');eyes(Math.round(wink(t)*200)/200);","eyes(Math.round(wink(t)*200)/200);mk.clearRect(0,0,W,H);part('base');");
+      one("g.drawImage(IM[n],0,0)","g.drawImage(IM[n].raw,0,0)");
+      one("g.drawImage(IM.toy,-TOY[0][0],-TOY[0][1])}","const q=IM.toy,[w,h]=q.size;g.drawImage(q.raw,q.box[0]*w-TOY[0][0],q.box[1]*h-TOY[0][1],q.box[2]*w,q.box[3]*h)}\n  {const i=IM.base;i.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,i.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i);for(const [a,b] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,a,b)}");
+      one("mk.drawImage(toyArt,-300,-200)","mk.drawImage(toyPic,-300,-200)");one("const toyArt=document.createElement('canvas'),","const toyArt=document.createElement('canvas'),toyPic={raw:toyArt,width:600,height:400,box:[0,0,1,1]},");
+    }
     fs.writeFileSync(path.join(out,key+'.js'),`// ${file}에서 옮김(scripts/cat-gon-code.cjs). 손으로 고치지 않는다\nexport default {files:${JSON.stringify(files)},scale:${Q},top:${top},mirror:${JSON.stringify(mirror)},run({document,window,location,Image,requestAnimationFrame,bytes}){${t}\n}};\n`);
   }
   return out;

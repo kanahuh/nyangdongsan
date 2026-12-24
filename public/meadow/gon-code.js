@@ -23,6 +23,26 @@ const poses={
   scratchR:at(standR/.8477,null,0,0,[.55,.22,.79,.46]),scratchL:at(standL/.967,null,0,0,[.27,.27,.47,.5]),
   drinkR:at(.56/423.98,null,0,0,[.61,.19,.88,.63]),drinkL:at(.56/424.85,null,0,0,[.12,.19,.43,.62])
 };
+// 땅콩: 치고 쫓기(chase)에서 앞발로 잡고 눈을 감은 순간 발차기(kick)로, 눈을 감고 코를 묻은 채 엎드린 자세로 이어진다
+// run: 달리는 거리, body: 처음 선 자리의 초원 기준점, foot: 발선, hug: 발차기 화면의 가운데가 달리기를 마친 자리에서 떨어진 거리, rest: 그 뒤 아이의 자리(엎드린 얼굴이 이어지는 곳)
+// toy: 품속 땅콩의 자리와 크기[발차기 화면의 x,y,폭,기울기], face·bow: 얼굴 자리와 가슴을 낮췄을 때 옮겨 가는 거리(화면 px)
+const nutWide=.5438,nutBack=.137,nutLet=1.12;   // 땅콩의 폭, 땅콩이 발선보다 뒤에 놓인 거리, 놓아 준 땅콩까지의 거리
+const nuts={R:{dir:1,k:standR/.8477,run:1137.797,body:521.5,foot:1436.2,reach:1290,kick:.001625,ground:1262,hug:.571,rest:.63,toy:[1363.2,1016.7,390.9,-.0775],face:[556,253,976,661],bow:[332,275]},
+  L:{dir:-1,k:standL/.967,run:1075.102,body:566.1,foot:1433.7,reach:1304,kick:.001625,ground:1262,hug:.443,rest:.5,toy:[1364.1,1017,391.3,-.0767],face:[630,320,1004,700],bow:[198,308]}};
+const nutCut=6.42,nutFrom=.62,nutTo=7;
+export const nutSides=Object.keys(nuts),nutTime=nutCut+nutTo-nutFrom;
+// 땅콩에서 본 자리들: 서는 곳, 달린 뒤 아이가 쉬는 곳, 놓아 준 땅콩. 앞쪽(+)이 달리는 쪽이다
+export const nutPath=side=>{const n=nuts[side],stand=(n.reach-n.body)*n.k,end=n.run*n.k+n.rest-stand;return {dir:n.dir,stand,back:nutBack,end,toy:end+nutLet}};
+export const nutScale=nutWide/.76;
+// 품에서 굴러 나오는 땅콩. 땅에 닿는 점은 돌아간 윤곽의 가장 낮은 곳이다.
+// 왼쪽은 품속의 얼굴이 뒤쪽(오른쪽)에 있어 반 바퀴만 굴러 놓여 있던 방향으로 돌아온다. 뒤집은 그림은 땅콩이 곧게 선 순간에 원래 그림으로 바꾼다
+const nutRim=[[279,-284],[630,-236],[664,-164],[526,-60],[518,20],[439,148],[292,212],[-98,216],[-276,296],[-433,276],[-560,168],[-583,80],[-539,-56],[-401,-168]].map(p=>p.map(v=>v/1536));
+const nutLow=r=>Math.max(...nutRim.map(([x,y])=>x*Math.sin(r)+y*Math.cos(r)));
+export function nutRoll(side,t){
+  const n=nuts[side],u=Math.min(1,t/.85),go=1-(1-u)**2,[tx,ty,w,tilt]=n.toy,from=n.hug-n.rest+(tx-1155)*n.kick,size=(w*n.kick+(nutWide-w*n.kick)*go)/nutWide;
+  const turn=tilt+((n.dir<0?Math.PI:2*Math.PI)-tilt)*go,flip=n.dir<0&&turn<Math.PI/2,floor=nutLow(n.dir<0&&!flip?Math.PI-turn:turn)*nutWide*size,high=(n.ground-ty)*n.kick,fall=Math.min(1,t/.26);
+  return {done:u===1,x:from+(nutLet-from)*go,y:Math.max(floor,high-(high-floor)*fall*fall),turn:n.dir>0?-turn:flip?turn:turn-Math.PI,flip,size};
+}
 const low={stretchR:[.5,.57,.76,.84],stretchL:[.2,.57,.46,.84]};
 // 발이 닿는 점[화면 x,y]과 스크래쳐 판에서 그 점이 놓인 자리[판 가운데에서 오른쪽으로, 윗줄에서 아래로] (판 원화 1774×887)
 const tray={R:[[971,1261],[41,423]],L:[[913,1253],[-7,415]]};
@@ -68,7 +88,7 @@ export function giveCode(c){
   function get(key,time){
     let p=open.get(key);
     if(!p&&stage){
-      const from=stage;p={used:time,ready:null,failed:false};p.gone=()=>{open.delete(key);drawnKey='';for(const k of ['scratch','churu','bowl'])if(c.art[k]?.code)c.art[k]=null};open.set(key,p);all.add(p);
+      const from=stage;p={used:time,ready:null,failed:false};p.gone=()=>{open.delete(key);drawnKey='';for(const k of ['scratch','churu','bowl','nut'])if(c.art[k]?.code)c.art[k]=null};open.set(key,p);all.add(p);
       p.task=turn=turn.then(async()=>{const made=await from.open('/meadow/gon/'+key+'.js');if(from!==stage||open.get(key)!==p){if(from===stage)made.close();return}p.ready=made})
         .catch(()=>{p.failed=true;setTimeout(()=>{if(open.get(key)===p){open.delete(key);all.delete(p)}},15000)});
     }
@@ -92,16 +112,18 @@ export function giveCode(c){
     // 선물은 그 동작을 다 연 뒤에 시작한다. 못 열면 false를 돌려주고 옛 그림을 쓴다
     prepare(kind,time,fallback){
       if(!stage)return false;
-      const keys=kind==='scratch'?['scratch'+sideOf()]:kind==='churu'?['churuL','churuR']:kind==='bowl'?['drink'+(c.sipLeft?'L':'R')]:null;
+      const keys=kind==='scratch'?['scratch'+sideOf()]:kind==='churu'?['churuL','churuR']:kind==='bowl'?['drink'+(c.sipLeft?'L':'R')]:kind==='peanut'?['chase'+c.nutSide,'kick'+c.nutSide]:null;
       if(!keys||c.act)return false;
       wanted=keys;               // 선물까지 걸어가는 동안 치우지 않는다
-      const list=keys.map(k=>get(k,time)),name=kind;
+      const list=keys.map(k=>get(k,time)),name=kind==='peanut'?'nut':kind;
       if(kind==='scratch')c.art.scratch={view:keys[0].endsWith('L')?104:108};else c.art[name]??={code:true};
       if(list.every(p=>p?.ready))return true;
-      const pending=Promise.allSettled([...list.map(p=>p.task),c.art.pending]).then(()=>{if(c.art.pending===pending)c.art.pending=null;if(list.some(p=>p.failed)){c.art[name]=null;fallback()}});
+      const pending=Promise.allSettled([...list.map(p=>p.task),c.art.pending]).then(()=>{if(c.art.pending===pending)c.art.pending=null;if(list.some(p=>p.failed)){c.art[name]=null;if(kind!=='peanut')fallback()}});
       c.art.pending=pending;return true;
     },
     has:key=>!!open.get(key)?.ready,
+    // 땅콩을 쫓아 처음 선 자리에서 나아간 거리(초원 길이)
+    ran(side,t){const n=nuts[side],p=open.get('chase'+side)?.ready;return (t<nutCut?(p?.probe(t).cat??0):n.run)*n.k+(t<nutCut?0:n.rest)},
     // true: 그렸다. null: 앞 그림을 그대로 둔다. false: 옛 그림으로 그린다
     draw(time,frameFor,lids){
       if(!stage)return false;
@@ -110,6 +132,7 @@ export function giveCode(c){
       if(!turning&&kind==='churu'&&a.snack){key=a.snack===80?'churuL':'churuR';s={t:Math.min(a.t,8.39)};frame=13}
       else if(!turning&&kind==='scratch'){key=c.art.scratch?.view===104?'scratchL':'scratchR';s={t:Math.min(a.t,codeTimes.scratch-.001)};frame=49}
       else if(!turning&&kind==='bowl'){if(!a.sip)return false;key='drink'+a.sip;s={t:Math.min(a.t,codeTimes.sip-.001)};frame=12}
+      else if(!turning&&kind==='peanut'){if(!a.nut)return false;const lie=a.t>=nutCut;key=(lie?'kick':'chase')+a.nut;s={t:lie?Math.min(a.t-nutCut+nutFrom,nutTo):a.t};frame=lie?53:57}
       if(!c.goal&&!a)wanted=[];
       if(kind!=='scratch'&&c.goal?.k!=='scratch')c.art.scratch=null;
       if(!key){
@@ -141,11 +164,16 @@ export function giveCode(c){
         held??=time;return !p||p.failed||c.drawn==null||going||time-held>1.5?false:null;
       }
       held=null;
-      const P=poses[key],m=p.ready,w=m.width*P.k,h=m.height*P.k;
+      const m=p.ready,nut=frame===53||frame===57?nuts[a.nut]:null,P=nut?{k:frame===53?nut.kick:nut.k}:poses[key],w=m.width*P.k,h=m.height*P.k;
       // 쉬는 그림은 1초에 서른 번이면 충분하다. 걷기와 놀이는 매번 그린다
       if(key!==drawnKey||going||amount>0||a||time-drawnAt>=1/31){m.shot(s);drawnAt=time;drawnKey=key}
-      let x,y;
+      let x,y,put=null;
       if(kind==='bowl'&&frame===12){const [mx,my]=mug[a.sip];x=-(mx-m.width/2)*P.k;y=-a.g.m.scale.y*23/256-(m.height-my)*P.k}
+      else if(frame===53){x=nut.dir*(nut.hug-nut.rest);y=-(m.height-nut.ground)*P.k;put={face:[1290,540,1690,930],box:[502,1794]}}
+      else if(frame===57){
+        const at=m.probe(s.t),off=at.cat-at.cam;x=nut.dir*(m.width/2-off-nut.body)*P.k;y=-(m.height-nut.foot)*P.k;
+        put={face:nut.face.map((v,i)=>v+(i%2?0:off)+nut.bow[i%2]*at.low),box:[off+175,off+(976+(1660-976)*at.low)]};
+      }
       else if(frame===49){const [[fx,fy],[tx,ty]]=tray[key.at(-1)],big=a.g.m.scale.x;x=tx*big/1774-(fx-m.width/2)*P.k;y=big*((887*(1-26/128)-ty)/1774-45/256)-(m.height-fy)*P.k}
       else{
         const [l,r,b]=P.box;x=P.x-((l+r)/2-m.width/2)*P.k;y=P.y-(m.height-b)*P.k;
@@ -157,10 +185,11 @@ export function giveCode(c){
       const mesh=c.mesh,u=own.uniforms;
       mesh.material=own;u.page.value=m.map;u.flip.value=m.mirrored?1:0;
       mesh.scale.set(w,h,1);mesh.position.set(x,y,shell?.025:0);
-      let face=P.face;if(low[key]){const q=smooth(s.t,.3,1.07)*(1-smooth(s.t,1.75,2.3));face=face.map((v,i)=>v+(low[key][i]-v)*q)}
-      const [l,r]=P.box??[m.width*.15,m.width*.85];
+      if(put&&nut.dir<0){const W=m.width,[a,b,e,d]=put.face;put={face:[W-e,b,W-a,d],box:[W-put.box[1],W-put.box[0]]}}
+      let face=put?put.face.map((v,i)=>v/(i%2?m.height:m.width)):P.face;if(low[key]){const q=smooth(s.t,.3,1.07)*(1-smooth(s.t,1.75,2.3));face=face.map((v,i)=>v+(low[key][i]-v)*q)}
+      const [l,r]=put?.box??P.box??[m.width*.15,m.width*.85];
       c.drawn={face,wide:(r-l)*P.k,shift:x+((l+r)/2-m.width/2)*P.k,hit:uv=>m.read(m.mirrored?1-uv.x:uv.x,uv.y)>100};
-      c.tongue.visible=false;c.composite=frame===13;c.seatedStart=null;c.frame=frame;
+      c.tongue.visible=false;c.composite=frame===13||!!nut;c.seatedStart=null;c.frame=frame;
       return true;
     },
     // 옛 그림으로 돌아갈 때

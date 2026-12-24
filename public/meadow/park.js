@@ -33,7 +33,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
     showHearts();
     refreshPets().then(()=>{ if (active === cat) showHearts(); });
     for(const button of list.querySelectorAll('button')){
-      button.hidden=!!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
+      button.hidden=button.dataset.kind==='peanut' ? !cat.code?.ready : !!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
     }
     list.querySelector('p').hidden=!!cat.art.still;
     give.hidden = !list.querySelector('button:not([hidden])');
@@ -71,8 +71,8 @@ export function bindPark({cats,gifts,placeGift,count}) {
     const found = matching();
     if (found.length === 1) showCat(found[0]);
   };
-  // 땅콩은 노는 그림을 다시 그리는 동안 고르지 못한다. 그림이 들어오면 이 줄과 nyangdongsan.html의 peanut 조건을 지운다.
-  for(const [kind,[label,,src]] of Object.entries(gifts).filter(([kind])=>kind!=='peanut')) {
+  // 땅콩은 새로 그린 놀이가 있는 곤지만 받는다. 다른 아이도 그림이 들어오면 연다.
+  for(const [kind,[label,,src]] of Object.entries(gifts)) {
     const button=item(label,'gifts/' + src,()=>{
       if (!active) return;
       if(placeGift(kind,active)===false)return;
