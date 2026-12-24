@@ -48,7 +48,7 @@ async function saveBatch(owner,times) {
 }
 
 const strokeLength = 90, restAfter = 3;
-export function bindPetting({canvas,controls,project,sit,setPose}) {
+export function bindPetting({canvas,controls,project,sit,setPose,onBegin}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   let cat = null, finger = null, clock = 0, box = null, idle = 0, resting;
 
@@ -75,6 +75,7 @@ export function bindPetting({canvas,controls,project,sit,setPose}) {
   function begin(target,e) {
     end();
     cat = target;
+    onBegin?.(cat);
     box = null;
     elapsed = 0;
     // Space should stroke the cat once petting has begun.

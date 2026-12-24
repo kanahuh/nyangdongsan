@@ -87,6 +87,7 @@ import {alive,bindSharedGifts} from "/meadow/shared-gifts.js";
 import {privateGuests,saveGuest,watchGuests,previewOnly} from "/meadow/guests.js";
 import {bindPark} from "/meadow/park.js";
 import {bindPetting} from "/meadow/petting.js";
+import {bindTapHint} from "/meadow/tap-hint.js";
 import {faceOf,placeTags} from "/meadow/tags.js";
 import {codeRipple,codeTimes,coded,cupScale,giveCode,gonPace,nutPath,nutRoll,nutScale,nutSides,sipSide,useRenderer} from "/meadow/gon-code.js";
 import {loadRig} from "/meadow/cat-meadow.js";
@@ -1590,13 +1591,25 @@ const sharedGifts=bindSharedGifts({
   offer:(c,gift)=>c.art.motion?.offer(c,gift.kind,giftArt)??false
 });
 /* 쓰다듬는 동안 아이가 화면에서 차지하는 자리 */
-const petting=bindPetting({canvas:cv,controls,setPose,
+const petting=bindPetting({canvas:cv,controls,setPose,onBegin:c=>tapHint.petted(c),
   sit(c){if(c.cush!=null)releaseBed(c);c.via=null;c.groomT=0;c.state='idle';setPose(c,'sit');c.t=8},
   project(c){
     c.grp.updateMatrixWorld(true);
     const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return [(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]};
     const [x0,y0]=at(-.5,1),[x1,y1]=at(.5,0);return [Math.min(x0,x1),y0,Math.max(x0,x1),y1];
   }});
+/* 톡톡 안내의 하트 자리: 앉으면 가슴, 엎드리면 옆구리. 얼굴은 가리지 않는다 */
+const hintSpot=c=>{
+    if(!c.mesh||!c.grp)return null;
+    c.grp.updateMatrixWorld(true);
+    const at=(x,y)=>{tmpV.set(x,y,0);c.mesh.localToWorld(tmpV).project(camera);return tmpV.z<1?[(tmpV.x+1)/2*innerWidth,(1-tmpV.y)/2*innerHeight]:null};
+    const a=at(-.5,1),b=at(.5,0),foot=at(((c.drawn?.shift??c.mesh.position.x)-c.mesh.position.x)/c.mesh.scale.x,-c.mesh.position.y/c.mesh.scale.y);
+    if(!a||!b||!foot)return null;
+    const f=faceOf(c,Math.min(a[0],b[0]),a[1],Math.abs(b[0]-a[0]),b[1]-a[1]),fx=(f[0]+f[2])/2,tall=foot[1]-f[1],lying=c.pose==='loaf';
+    return {x:lying?fx*.2+foot[0]*.8:fx*.6+foot[0]*.4,y:lying?foot[1]-tall*.34:f[3]+(foot[1]-f[3])*.3,tall:lying?tall*1.35:tall};
+};
+const tapHint=bindTapHint({cats,place:hintSpot,at:(x,y)=>catAt(x,y),
+  seat(c){if(c.cush!=null)releaseBed(c);c.via=null;c.groomT=0;c.state='idle';setPose(c,'sit');c.t=8}});
 const park=bindPark({cats,gifts,placeGift,count});
 const showCat=park.showCat;
 Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
@@ -1620,7 +1633,7 @@ Promise.all(CATS.map(def=>coat(def.look))).then(art=>{
     async onArrive(profile,requestId,picture){
       const entry=await saveGuest(profile,requestId);
       const guest=await addGuest(entry,picture).catch(()=>{throw new Error('drawing')});
-      focusOn(guest);
+      focusOn(guest);tapHint.arrived(guest);
       meadowNote(previewOnly?'이 창에서만 보이는 미리보기예요.':entry.name+' · 고양이별에 도착했어요.');
     }
   });
@@ -2003,6 +2016,7 @@ function tick(){
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
   petting.look(dt);
+  if(window.__ok)tapHint.look(cats.some(c=>c.petted>0));
   /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
   for(const c of cats){const on=!c.transition?.length&&((c.state==='hunt'&&c.hunt&&c.hunt.t<1.6)||(c.state==='act'&&!!c.act.wig));if(on!==c.wigOn){c.wigOn=on;c.wig.classList.toggle('on',on)}
     if(on){const sc=c.grp.scale.x,b=c.pose==='crouchB';tmpV.set(c.grp.position.x-right.x*c.dir*CW*.2*sc,c.grp.position.y+(b?.86:.8)*sc,c.grp.position.z-right.z*c.dir*CW*.2*sc).project(camera);

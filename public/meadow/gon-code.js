@@ -169,6 +169,8 @@ export function giveCode(c){
       c.art.pending=pending;return true;
     },
     has:key=>!!open.get(key)?.ready,
+    // 지금 화면에 나온 그림의 이름. 옛 그림을 쓰는 중이면 null
+    get shown(){return c.mesh.material===own?drawnKey:null},
     nutted(side){return this.has('chase'+side)&&(!nuts[side].kick||this.has('kick'+side))},
     // 땅콩을 쫓아 처음 선 자리에서 나아간 거리(초원 길이)
     ran(side,t){const n=nuts[side],p=open.get('chase'+side)?.ready;if(!n.kick)return (t<chaseStop?p?.probe(t).cat??0:n.run)*n.k;return (t<nutCut?(p?.probe(t).cat??0):n.run)*n.k+(t<nutCut?0:n.rest)},

@@ -104,3 +104,20 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #seek {position:relative}
 #seekNone {position:absolute;left:0;right:0;top:100%;margin:34px 0 0}
 @media (max-height:530px) {#choices {--row:88px} #choices button {padding:5px 4px} #choices img {height:42px;margin-bottom:2px}}
+
+/* 톡톡 안내: 하트 하나에서 같은 모양의 선이 물결처럼 퍼진다. 누르는 것은 뒤의 아이가 받는다 */
+#tapHint {position:fixed;z-index:1;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .5s}
+#tapHint.on {opacity:1}
+#tapHint svg {position:absolute;left:-90px;top:-90px;width:180px;height:180px;overflow:visible;transform:scale(var(--size,1))}
+#tapHint path {fill:none;stroke:#ee8276;stroke-width:2.4;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#tapHint .core {fill:rgba(255,240,235,.88);stroke-width:3}
+#tapHint .wave {opacity:0}
+#tapHint span {position:absolute;left:0;top:calc(30px*var(--size,1) + 8px);transform:translateX(-50%);white-space:nowrap;font:var(--word,16px)/1 'Jua',sans-serif;color:#d9645a;letter-spacing:.3px;-webkit-text-stroke:4px #fffaf5;paint-order:stroke fill}
+#tapHint.on .core {animation:tap-core 3.6s ease-in-out infinite}
+#tapHint.on .wave {animation:tap-wave 3.6s cubic-bezier(.2,.55,.45,1) .2s infinite backwards}
+#tapHint.on .wave:nth-child(2) {animation-delay:.72s}
+#tapHint.on .wave:nth-child(3) {animation-delay:1.24s}
+@keyframes tap-core {0%,30%,100% {transform:scale(1)} 6% {transform:scale(.86)} 13% {transform:scale(1.05)} 20% {transform:scale(.88)}}
+@keyframes tap-wave {0% {opacity:0;transform:scale(1)} 8% {opacity:1} 75%,100% {opacity:0;transform:scale(2.8)}}
+@media (prefers-reduced-motion:reduce) {#tapHint.on .core,#tapHint.on .wave {animation:none} #tapHint .wave {opacity:.5;transform:scale(1.7)} #tapHint .wave:nth-child(2) {opacity:.3;transform:scale(2.4)} #tapHint .wave:nth-child(3) {opacity:0}}
+#petTip {margin:4px 0 0;font-size:13px;color:#a0685f}

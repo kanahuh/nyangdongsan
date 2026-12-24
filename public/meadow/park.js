@@ -8,6 +8,8 @@ export function bindPark({cats,gifts,placeGift,count}) {
   let active = null;
   const hearts = Object.assign(document.createElement('p'),{id:'petTotal'});
   date.after(hearts);
+  const tip = Object.assign(document.createElement('p'),{id:'petTip',textContent:'톡톡 두 번 누르면 쓰다듬어요'});
+  hearts.after(tip);
   function item(label,src,choose,portrait) {
     const button = document.createElement('button'), image = new Image();
     image.alt = '';
@@ -30,6 +32,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
     face.src = cat.def.portrait || '/meadow/' + look + '.webp';
     title.textContent = name + (age == null ? '' : age===0 ? ' · 아기' : ' · ' + age + '살');
     date.textContent = cat.def.date;
+    tip.hidden = false;
     showHearts();
     refreshPets().then(()=>{ if (active === cat) showHearts(); });
     for(const button of list.querySelectorAll('button')){
@@ -51,7 +54,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
     title.textContent = '아이 찾기';
     date.textContent = '';
     choices.hidden = seek.hidden = false;
-    face.hidden = list.hidden = give.hidden = hearts.hidden = true;
+    face.hidden = list.hidden = give.hidden = hearts.hidden = tip.hidden = true;
     seekName.value = '';
     listCats();
     open();
