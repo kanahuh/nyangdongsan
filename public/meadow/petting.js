@@ -179,7 +179,7 @@ export function bindPetting({canvas,controls,project,sit,setPose}) {
         }
         if (held && !c.art.still && !(c.groomT > 0)) {
           c.petTime = (c.petTime || 0)+dt;
-          if (c.pose === 'sit' && c.petTime > 5 && c.petFront==null) { setPose(c,'loaf'); c.petTime = 0; }
+          if (c.pose === 'sit' && c.petTime > 5 && c.petFront==null && !c.petKeep) { setPose(c,'loaf'); c.petTime = 0; }
           else if (c.pose === 'loaf' && c.petTime > 7) { setPose(c,'curl'); c.petTime = 0; }
         }
       }

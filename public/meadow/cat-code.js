@@ -53,15 +53,18 @@ export function makeStage(renderer){
     return c;
   }
   function webgl(sheet,own){
-    const vao=g.createVertexArray(),units=[null,null],names=new Map(),state={p:null,unit:0,blend:false,bf:[g.ONE,g.ZERO],array:null,clear:[0,0,0,0]},me={};own.push(()=>g.deleteVertexArray(vao));
-    const enter=()=>{if(active===me)return;active=me;g.bindFramebuffer(g.FRAMEBUFFER,sheet.room.f);g.viewport(0,0,sheet.W,sheet.H);plain();g.bindVertexArray(vao);g.useProgram(state.p);g.bindBuffer(g.ARRAY_BUFFER,state.array);g[state.blend?'enable':'disable'](g.BLEND);g.blendFunc(...state.bf);
+    const vao=g.createVertexArray(),units=[null,null],names=new Map(),state={p:null,unit:0,blend:false,bf:[g.ONE,g.ZERO],array:null,clear:[0,0,0,0],fb:null},me={};own.push(()=>g.deleteVertexArray(vao));
+    const enter=()=>{if(active===me)return;active=me;g.bindFramebuffer(g.FRAMEBUFFER,state.fb??sheet.room.f);g.viewport(0,0,sheet.W,sheet.H);plain();g.bindVertexArray(vao);g.useProgram(state.p);g.bindBuffer(g.ARRAY_BUFFER,state.array);g[state.blend?'enable':'disable'](g.BLEND);g.blendFunc(...state.bf);
       units.forEach((t,i)=>{g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,t)});g.activeTexture(g.TEXTURE0+state.unit)};
     for(const k in g){const v=g[k];me[k]=typeof v==='function'?(...a)=>{enter();return v.apply(g,a)}:v}
+    const boxes=()=>{for(const [n,l] of state.p.boxes){const b=info.get(units[state.p.units?.[n]??0])?.box;if(b)g.uniform4f(l,...b)}};
     const once=(fn)=>{const seen=new Map();return (p,n)=>{let m=seen.get(p);if(!m)seen.set(p,m=new Map());if(!m.has(n))m.set(n,fn(p,n));return m.get(n)}};
     const kept=(make,drop)=>(...a)=>{enter();const o=g[make](...a);own.push(()=>g[drop](o));return o};
     Object.assign(me,{canvas:sheet,createBuffer:kept('createBuffer','deleteBuffer'),createProgram:kept('createProgram','deleteProgram'),createTexture:kept('createTexture','deleteTexture'),
       getUniformLocation:once((p,n)=>{const l=g.getUniformLocation(p,n);if(l)names.set(l,n);return l}),getAttribLocation:once((p,n)=>g.getAttribLocation(p,n)),
       useProgram(p){enter();state.p=p;g.useProgram(p)},enable(k){enter();if(k===g.BLEND)state.blend=true;g.enable(k)},blendFunc(...a){enter();state.bf=a;g.blendFunc(...a)},
+      // 화면 안에서 따로 겹치는 판. 크기는 줄여 그리는 판과 같다
+      createFramebuffer:kept('createFramebuffer','deleteFramebuffer'),bindFramebuffer(k,f){enter();state.fb=f;g.bindFramebuffer(k,f??sheet.room.f)},
       viewport(){enter();g.viewport(0,0,sheet.W,sheet.H)},pixelStorei:noop,clear(k){enter();g.clearColor(...state.clear);g.clear(k)},clearColor(...a){state.clear=a},
       bindBuffer(k,b){enter();if(k===g.ARRAY_BUFFER)state.array=b;g.bindBuffer(k,b)},
       activeTexture(u){enter();state.unit=u-g.TEXTURE0;g.activeTexture(u)},bindTexture(k,t){enter();units[state.unit]=t;g.bindTexture(k,t)},
@@ -70,8 +73,8 @@ export function makeStage(renderer){
       shaderSource(s,t){enter();const used=new Set();t=t.replace(/texture2D\((\w+),/g,(_,n)=>{used.add(n);return 'read_'+n+'('});
         if(used.size){const at=t.search(/\bvec2 lip\(|void main\(/);t=t.slice(0,at)+[...used].map(n=>`uniform vec4 box_${n};vec4 read_${n}(vec2 p){return texture2D(${n},(p-box_${n}.xy)/box_${n}.zw);}\n`).join('')+t.slice(at)}g.shaderSource(s,t)},
       linkProgram(p){enter();g.linkProgram(p);p.boxes=[];for(let i=0;i<g.getProgramParameter(p,g.ACTIVE_UNIFORMS);i++){const n=g.getActiveUniform(p,i).name;if(n.startsWith('box_'))p.boxes.push([n.slice(4),g.getUniformLocation(p,n)])}},
-      drawElements(...a){enter();for(const [n,l] of state.p.boxes){const b=info.get(units[state.p.units?.[n]??0])?.box;if(b)g.uniform4f(l,...b)}g.drawElements(...a)},
-      texImage2D(...a){enter();const o=a[5],t=units[state.unit];upload(t,o.raw??o,o.box);const i=info.get(t);own.bytes+=i.w*i.h*4;i.full=[o.naturalWidth||o.width,o.naturalHeight||o.height]},
+      drawElements(...a){enter();boxes();g.drawElements(...a)},drawArrays(...a){enter();boxes();g.drawArrays(...a)},
+      texImage2D(...a){enter();const o=a[5],t=units[state.unit];if(a.length>6){g.texImage2D(g.TEXTURE_2D,0,g.RGBA,sheet.W,sheet.H,0,g.RGBA,g.UNSIGNED_BYTE,null);info.set(t,{box:[0,0,1,1],w:sheet.W,h:sheet.H});own.bytes+=sheet.W*sheet.H*4;return}upload(t,o.raw??o,o.box);const i=info.get(t);own.bytes+=i.w*i.h*4;i.full=[o.naturalWidth||o.width,o.naturalHeight||o.height]},
       // 눈 조각: 원래 크기로 받아 몸 그림의 그 자리에 맞춰 얹는다
       texSubImage2D(...a){enter();const [,,x,y,w,h,,,data]=a,t=units[state.unit],i=info.get(t);
         if(!i.f){i.f=g.createFramebuffer();const f=i.f;own.push(()=>g.deleteFramebuffer(f));g.bindFramebuffer(g.FRAMEBUFFER,i.f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0)}

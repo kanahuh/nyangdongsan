@@ -278,9 +278,9 @@ function restingPose(c) {
     c.restQueue=cuts;
     const hold=c.poseHold!=null&&cuts[0][0]===c.poseHold?cuts.shift():null;
     const steps=[];
-    const profile=art.id==='gon' && art.walk2 && ({40:100,100:101,116:117})[c.view];
-    if(pose==='stretch' && art.id==='gon'){
-      // Keep the side on which Gonji woke. Each side has its own five poses.
+    const profile=(art.id==='gon' && art.walk2 || c.code?.live) && ({40:100,100:101,116:117})[c.view];
+    if(pose==='stretch' && (art.id==='gon' || c.code?.live)){
+      // Keep the side on which the cat woke. Each side has its own five poses.
       cuts.splice(0,cuts.length,...(cuts[0][0]===1 ? [[loaf,cuts[0][1]]] : [[side,.12]]));
       c.view=side===leftStep?104:108;
     }else if(pose==='stretch'){
@@ -327,9 +327,10 @@ export function frameFor(c, time) {
   if (c.transition?.length) return c.transition[0][0];
   const a = c.act;
   const kind = a?.g.k;
-  if(kind==='house' && c.art.id==='gon')return a.g.m.userData.entryRight ? 82 : 2;
+  // 잼잼은 옛 자는 그림의 좌우 번호가 반대다
+  if(kind==='house' && (c.art.id==='gon' || c.code?.live))return !!a.g.m.userData.entryRight!==(c.art.id==='jam') ? 82 : 2;
   if(a?.snack){
-    if(!a.ate)return a.snack;
+    if(!a.ate)return c.art.id==='jam' ? 81-a.snack : a.snack;
     return seats[c.art.id][a.snack===80?leftStep:rightStep][0];
   }
   if (a && c.art.play) {
@@ -375,7 +376,7 @@ export function frameFor(c, time) {
     return first+(t < .36 || t >= 1.6 ? 0 : t < .57 || t >= 1.31 ? 1 : t < .77 || t >= 1.09 ? 2 : 3);
   }
   const phase = (time + c.index * .81) % 5;
-  if (c.pose === 'stretch' && c.art.id==='gon'){
+  if (c.pose === 'stretch' && (c.art.id==='gon' || c.code?.live)){
     const left=c.restSide===leftStep;
     const ms=Math.round((2.4-c.t)*1000);
     const i=[700,835,935,1070,2050,2175,2275].filter(end=>end<=ms).length;
@@ -850,7 +851,7 @@ export function drawCat(c, time) {
   if(!c.code)return drawSheets(c,time);
   const drawn=c.code.draw(time,frameFor,frame=>poseLid(c,time,frame));
   if(drawn!==false){
-    if(drawn && c.frame===71 && !c.art.pet)
+    if(drawn && c.art.id==='gon' && c.frame===71 && !c.art.pet)
       c.art.pet=load('gon-pet').then(map=>{c.art.petImage=map.image;}).catch(()=>{c.art.pet=null;});
     return c.frame;
   }
@@ -878,6 +879,8 @@ function drawSheets(c, time) {
   if(drawChuru(c,snackLoaf) || drawGonScratch(c) || drawScratch(c) || drawLaps(c,time) || drawNut(c,sheets))return c.frame;
   const {mesh,art}=c, id=art.id;
   let requested=frameFor(c,time);
+  // 관절 코드에만 있는 자세를 열지 못했으면 옛 그림에서 가장 가까운 자세를 쓴다
+  if(id!=='gon' && c.code && !['-daily','-walk','-walk2'].some(n=>sheets[id+n]?.frames[requested]))requested=requested>=87&&requested<=96 ? (c.t>.7?11:27) : ({100:109,101:105,117:27})[requested]??requested;
   if(id==='gon' && c.stretchFailed && requested>=87 && requested<=96)requested=requested>=92?105:109;
   if(id==='gon' && requested>=87 && requested<=96){
     const name=requested>=92?'stretch2':'stretch';
@@ -989,11 +992,12 @@ function drawSheets(c, time) {
     const shell=c.act.g.m.scale;
     dx=-.156*shell.x;
     dy=.105*shell.y;
-    if(id==='gon'){
+    if(id==='gon' || c.code?.live){
+      const left=(frame===82)!==(id==='jam');
       // Centres and bottom edges on the two approved 2304 × 2106 compositions.
       // The shell alone is mirrored. The curled bodies are separate paintings.
-      dx=((frame===82?1612:744.5)/2304-.5)*Math.abs(shell.x);
-      dy=(1-(frame===82?1815:1816)/2106-61/1199)*shell.y;
+      dx=((left?1612:744.5)/2304-.5)*Math.abs(shell.x);
+      dy=(1-(left?1815:1816)/2106-61/1199)*shell.y;
     }
   }
   swayTail(c,time,frame,mesh.scale.x,w,h);

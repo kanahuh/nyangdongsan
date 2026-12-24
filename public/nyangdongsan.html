@@ -88,7 +88,7 @@ import {privateGuests,saveGuest,watchGuests,previewOnly} from "/meadow/guests.js
 import {bindPark} from "/meadow/park.js";
 import {bindPetting} from "/meadow/petting.js";
 import {faceOf,placeTags} from "/meadow/tags.js";
-import {codeRipple,codeTimes,giveCode,gonPace,nutPath,nutRoll,nutScale,nutSides,nutTime,sipSide,useRenderer} from "/meadow/gon-code.js";
+import {codeRipple,codeTimes,coded,cupScale,giveCode,gonPace,nutPath,nutRoll,nutScale,nutSides,sipSide,useRenderer} from "/meadow/gon-code.js";
 import {loadRig} from "/meadow/cat-meadow.js";
 
 
@@ -591,7 +591,7 @@ function makeCat(def,i,art,id=''){
   const grp=new THREE.Group();grp.add(mesh,tongue);scene.add(grp);scene.add(sh);
   const a=i*1.57+.9,cat={def,owner,index:i,art,mesh,grp,sh,tongue,lastState:'idle',x:Math.cos(a)*4,z:Math.sin(a)*3,y:0,tx:0,tz:0,state:'idle',pose:'sit',t:rr(1,4),dir:1,step:0,pawT:0,pawSide:0,walkT:0,lift:0,cd:10};
   grp.rotation.order='YXZ';grp.userData.cat=cat;mesh.userData.cat=cat;
-  if(art.id==='gon'&&!art.still)cat.code=giveCode(cat);   /* 확정된 관절 코드로 움직인다 */
+  if(coded(art.id)&&!art.still)cat.code=giveCode(cat);   /* 확정된 관절 코드로 움직인다 */
   cat.wig=Object.assign(document.createElement('div'),{className:'wigl',innerHTML:WIGSVG});document.body.appendChild(cat.wig);
   /* 이름표: 천사 날개 + 고리, 머리 위에 둥둥 */
   cat.tag=Object.assign(document.createElement('div'),{className:'ntag',innerHTML:`<div class="in"><span class="w">${WING}</span><span class="pl"><b></b><em></em></span><span class="w r">${WINGR}</span></div>`});
@@ -626,7 +626,7 @@ function inView(x,z,half=BODY[0],high=BODY[1]){
   return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
 }
 const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.home||1),0,view);
-const nests=owner=>owner==='resident-gon'||!!cats.find(o=>o.owner===owner)?.art.rig?.nest;
+const nests=owner=>/^resident-(gon|jam|ses)$/.test(owner)||(o=>!!(o?.art.rig?.nest||o?.code))(cats.find(o=>o.owner===owner));
 const sips=owner=>!!cats.find(o=>o.owner===owner)?.art.rig?.sip;
 /* 고양이 컵 바로 옆에 서서 마시는 아이. 컵 둘레를 좁게 비워 둔다 */
 const nearCup=(owner,e)=>sips(owner)||!e&&!!cats.find(o=>o.owner===owner)?.code?.ready;
@@ -756,9 +756,9 @@ const bedBlocks=(x,z,limit,c)=>{if(behindBed(x,z))return true;const me=seen(x,z,
 /* 앞의 아이가 뒤의 아이를 가리는 정도. 뒤의 아이가 웅크리거나 엎드려 낮아져도 보이는지 본다 */
 const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];return share(seen(fx,fz,...BODY),seen(bx,bz,.95,1.05))};
 /* 곤지가 땅콩으로 노는 동안 보여야 할 곳 [화면 상자, z]. 달리는 동안에는 지금 몸과 끝에 누울 몸, 누운 뒤에는 누운 몸만 본다 */
-const nutStage=(x,z,side,at)=>{const p=nutPath(side),[ex,ez]=nutSpot(x,z,p.dir*p.end,p.back);return [[seen(ex,ez,1.1,1.3),ez],...at?[[seen(...at,.85,1.7),at[1]]]:[]]};
+const nutStage=(x,z,side,at,c)=>{const p=nutPath(side,c?.art.id),[ex,ez]=nutSpot(x,z,p.dir*p.end,p.back);return [[seen(ex,ez,...p.body),ez],...at?[[seen(...at,.85,1.7),at[1]]]:[]]};
 const nutPlay=o=>{const g=o.act?.nut?o.act.g:o.goal?.k==='peanut'&&nutCat(o)&&o.nutSide?o.goal:null;if(!g)return null;
-  const side=o.act?.nut??o.nutSide;return nutStage(g.x,g.z,side,!o.act?standingPoint(g,o):o.act.t<6.42?[o.x,o.z]:null)};
+  const side=o.act?.nut??o.nutSide;return nutStage(g.x,g.z,side,!o.act?standingPoint(g,o):o.act.t<nutPath(side,o.art.id).stop?[o.x,o.z]:null,o)};
 const nutHide=(stage,box,z)=>Math.max(0,...stage.map(([b,bz])=>z>bz+.05?share(box,b):0));
 /* 이 자리에 머물면 놀고 있는 곤지를 가리는 정도 */
 const hidesNut=(box,z,c)=>Math.max(0,...cats.map(o=>{const s=o!==c&&nutPlay(o);return s?nutHide(s,box,z):0}));
@@ -864,7 +864,7 @@ function setPose(c,p){c.pose=p}
 // Brief intermediate postures run before the next action clock. Foot
 // contact stays at the same world point throughout a change of pose.
 /* 엎드리고 일어날 때 거치는 자세. 잼잼과 쎄쎄는 새로 그린 서기를 쓴다 */
-const risePose=c=>c.art.walk&&{jam:105,ses:109,gon:c.restSide??109}[c.art.id]||39;
+const risePose=c=>c.art.walk&&c.code?.live?c.restSide??109:c.art.walk&&{jam:105,ses:109,gon:c.restSide??109}[c.art.id]||39;
 const gonStand={40:100,100:101,116:117};
 // 앉거나 엎드려 있다가 자세를 바꿀 때는 지금 그림에서 눈부터 감는다
 const lying=p=>p==='loaf'||p==='curl';
@@ -877,6 +877,7 @@ function transition(c,previous,pose){
 function changePose(c,previous,pose){
   if(c.transition?.length||!(c.art.daily||c.art.id==='ses'&&c.art.walk))return;
   const fromWalk=previous==='walk'||previous==='hop';
+  if(previous==='act'&&c.frame===57&&c.state==='idle'&&c.code){c.transition=[[c.view===104?105:109,.3]];return}   /* 땅콩을 놓고 선 자리에서 앉는다 */
   if(previous==='act'&&c.lastTray){c.view=c.art.scratch?.view??108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
   if(c.state==='act'&&isMouse(c.act?.g.k)&&fromWalk&&c.art.walk){
     const turn=c.dir<0?105:109;
@@ -885,11 +886,12 @@ function changePose(c,previous,pose){
     c.view=c.act.view;return;
   }
   if(c.state==='act'&&c.act?.snack){
-    c.transition=fromWalk&&c.art.walk?[[c.restSide,.14],[c.act.snack,.14]]:[[c.act.snack,.24]];
+    const lie=c.art.id==='jam'?81-c.act.snack:c.act.snack;   // 잼잼은 옛 그림의 좌우 번호가 반대다
+    c.transition=fromWalk&&c.art.walk?[[c.restSide,.14],[lie,.14]]:[[lie,.24]];
     return;
   }
   if(c.state==='act'&&['churu','scratch','bowl','peanut'].includes(c.act?.g.k)&&fromWalk&&c.art.walk){
-    if(c.art.id==='gon' && (c.act.g.k==='scratch'||c.act.sip||c.act.nut)){
+    if(c.code && (c.act.g.k==='scratch'&&c.art.scratch?.view||c.act.sip||c.act.nut)){
       const side=c.act.sip||c.act.nut?(c.act.sip||c.act.nut)==='L'?104:108:c.art.scratch.view;
       const crossing=side===104?c.view===40||c.view===108:c.view===100||c.view===104;
       c.transition=[...(crossing?[[113,.1]]:[]),[side===104?105:109,c.act.nut?.36:.14]];
@@ -901,7 +903,7 @@ function changePose(c,previous,pose){
   }
   if(c.act?.g.k==='churu'){c.transition=[[c.art.id==='jam'?80:1,.24]];return}   /* 앉거나 자던 자리에서 엎드려 받는다 */
   if(c.pose==='stretch'&&c.state==='idle'){
-    if(c.art.id==='gon'){
+    if(c.art.id==='gon'||c.code?.live){
       c.restSide=fromWalk?(c.view===104||c.view===100?105:c.view===108||c.view===40?109:c.restSide??109):c.restSide??109;
       c.transition=fromWalk?[[c.restSide,.12]]:[[1,pose==='curl'?.28:.16]];
       c.view=c.restSide===105?104:108;
@@ -945,7 +947,7 @@ function changePose(c,previous,pose){
   }
   if(c.pose==='curl'&&pose!=='curl')cuts.push([1,.28]);
   else if(c.pose==='sit'&&(pose==='curl'||previous==='act'&&c.frame>=53&&c.frame<=56))cuts.push([1,.24]);
-  if(c.art.id==='gon' && c.art.walk2){
+  if(c.art.id==='gon' && c.art.walk2 || c.code?.live){
     if(fromWalk && gonStand[c.view])cuts.unshift([gonStand[c.view],.12]);
     if(!fromWalk && (c.state==='walk'||c.state==='hop') && gonStand[c.view]){
       if(cuts.at(-1)?.[0]===27)cuts.pop();
@@ -1104,7 +1106,7 @@ function makeGift(k,x,z,ry,e,owner=null){
   if(!Number.isInteger(e)||e<0)e=k==='bowl'?0:Math.floor(RND()*variants);   // 새로 주는 물그릇은 고양이 컵이다
   e%=variants;if(k==='bowl'&&sips(owner)||k==='peanut'&&nutCat(null,owner))e=0;   // 새 아이의 물 마시기는 고양이 컵에 맞춰 그렸다
   const m=giftArt(k,e,k==='house' && nests(owner),x<0);m.material.depthTest=m.material.depthWrite=false;
-  const small=k==='peanut'&&nutCat(null,owner)?nutScale:1;
+  const small=k==='peanut'&&nutCat(null,owner)?nutScale(lookOf(owner)):1;
   scene.add(m);
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.6}));
   sh.rotation.x=-Math.PI/2;
@@ -1150,18 +1152,19 @@ function mousePoint(g,c){
 }
 /* 코드로 물을 마시는 아이가 컵의 어느 쪽을 보고 마시는지. 바깥쪽에 놓인 컵은 안쪽에서 마신다 */
 function sipOf(c,g){return g.k==='bowl'&&!g.e&&c?.code?.ready?g.x<0?'L':'R':null}
+const lookOf=owner=>cats.find(o=>o.owner===owner)?.art.id;
 const nutCat=(c,owner)=>(c??cats.find(o=>o.owner===owner))?.code;
 const nutSpot=(x,z,ahead,back=0)=>[x+right.x*ahead-right.z*back,z+right.z*ahead+right.x*back];
-function nutFits(x,z,side){const p=nutPath(side),d=p.dir;
+function nutFits(x,z,side,c){const p=nutPath(side,c?.art.id),d=p.dir;
   return inView(...nutSpot(x,z,-d*p.stand,p.back),.8,2)&&inView(...nutSpot(x,z,d*p.end,p.back),.95,1.4)&&inView(...nutSpot(x,z,d*p.toy),.28,.5)}
 const NUT_BEHIND=.45;   // 뒤에 앉은 아이는 이만큼 떨어져 있으면 앞을 지나가도 닿지 않는다. 앞에 앉은 아이는 곤지를 가리므로 더 비운다
 /* 달려가서 눕고 땅콩을 놓을 자리까지 보이고 비어 있는지. 베개 그림은 자리(z)에서 뒤쪽으로 깔리고, 밟으면 올라서는 범위(stepHeight)는 앞쪽까지다 */
-function nutClear(x,z,side,c,self){const stage=nutStage(x,z,side);
+function nutClear(x,z,side,c,self){const stage=nutStage(x,z,side,null,c);
   return !cats.some(o=>{if(o===c)return false;if(o.onCush!=null){const k=CUSH[o.onCush];return nutHide(stage,sleepBox(k),k.z)>.15}
     if(!o.act&&!o.goal&&!o.want)return false;const [ox,oz]=o.act?[o.x,o.z]:[o.tx??o.x,o.tz??o.z];return nutHide(stage,seen(ox,oz,...BODY),oz)>.15})&&
     !GIFTS.some(g=>g!==self&&g.k!=='churu'&&nutHide(stage,giftBox(g),g.z)>.15)}
-function nutRoom(x,z,side,c,blocks,self){if(!nutFits(x,z,side)||self!==true&&!nutClear(x,z,side,c,self))return false;
-  const p=nutPath(side),d=p.dir,from=nutSpot(x,z,-d*p.stand,p.back),to=nutSpot(x,z,d*p.toy,p.back);
+function nutRoom(x,z,side,c,blocks,self){if(!nutFits(x,z,side,c)||self!==true&&!nutClear(x,z,side,c,self))return false;
+  const p=nutPath(side,c?.art.id),d=p.dir,from=nutSpot(x,z,-d*p.stand,p.back),to=nutSpot(x,z,d*p.toy,p.back);
   for(let u=-.8;u<=p.stand+p.toy+.3;u+=.2){const [px,pz]=nutSpot(...from,d*u);if(CUSH.some(q=>{const deep=(q.deep??3)/2,[cx,cz]=nutSpot(q.x,q.z,0,-deep),a=px-cx,b=pz-cz;return !q.off&&(stepHeight(px,pz,q)>0||Math.hypot((a*right.x+b*right.z)/1.68,(b*right.x-a*right.z)/(deep+.12))<1)})||behindBed(px,pz))return false}
   return clearSegment(blocks(),...from,...to)&&!cats.some(o=>{if(o===c||o.onCush!=null)return false;const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:[o.x,o.z],u=((ox-from[0])*right.x+(oz-from[1])*right.z)*d;return u>-.9&&u<p.stand+p.toy+.7&&(v=>v>-NUT_BEHIND&&v<.75)((oz-from[1])*right.x-(ox-from[0])*right.z)})}
 /* 쫓을 쪽. 바깥쪽에 놓인 땅콩은 안쪽으로 쫓고, 그쪽이 막혔으면 반대쪽을 본다. 둘 다 막혔으면 null */
@@ -1175,10 +1178,10 @@ const nutReach=(blocks,from)=>{const met=[from],next=[from];let rest=[];
   return (x,z)=>met.some(p=>clearSegment(blocks,...p,x,z))};
 const nutAlone=(g,c)=>{nutStrict=true;try{return !!nutSide(g.x,g.z,c,g)}finally{nutStrict=false}};
 function standingPoint(g,c){
-  if(g.k==='peanut'&&nutCat(c,g.owner)){const side=g.nut??nutSide(g.x,g.z,nutCat(c,g.owner)&&(c??cats.find(o=>o.owner===g.owner)),g);if(!side&&!GIFTS.includes(g))return null;const p=nutPath(side??nutSides[0]);return nutSpot(g.x,g.z,-p.dir*p.stand,p.back)}
+  if(g.k==='peanut'&&nutCat(c,g.owner)){const side=g.nut??nutSide(g.x,g.z,nutCat(c,g.owner)&&(c??cats.find(o=>o.owner===g.owner)),g);if(!side&&!GIFTS.includes(g))return null;const p=nutPath(side??nutSides[0],c?.art.id??lookOf(g.owner));return nutSpot(g.x,g.z,-p.dir*p.stand,p.back)}
   if(isMouse(g.k))return mousePoint(g,c);
   // 물 마시기는 컵에 맞춰 따로 그린다. 전후 보행에서는 앞발과 컵 사이를 비운다.
-  const sip=sipOf(c,g),cup=sip||g.k==='bowl'&&sips(c?.owner??g.owner),offset={bowl:sip?sipSide[sip]:cup?.82:1.04,house:.68,peanut:1.02,scratch:0,churu:.65}[g.k];
+  const sip=sipOf(c,g),cup=sip||g.k==='bowl'&&sips(c?.owner??g.owner),offset={bowl:sip?sipSide(c.art.id,sip):cup?.82:1.04,house:.68,peanut:1.02,scratch:0,churu:.65}[g.k];
   // 숨숨집은 앞벽 바깥 입구까지만 걸어간다. 꺼내 놓은 집도 같은 입구로 나온다.
   const front=g.k==='house'?1.45:0;
   const entryRight=cup?g.x<0:g.m?.userData.entryRight??(g.k==='house' && nests(c?.owner) && g.x<0);
@@ -1297,10 +1300,11 @@ function roomToEat(c){
 // Lock the side before starting the gift. A resting loaf takes precedence
 // over a stale navigation heading (including pillow slots and front views).
 function snackPose(c){
-  if(c.art.id!=='gon')return null;   // 쎄쎄 양방향 그림을 배포할 때 'ses'를 더한다
+  const jam=c.art.id==='jam';
+  if(c.art.id!=='gon'&&!(c.code?.has('churuL')&&c.code.has('churuR')))return null;
   if(c.state==='idle'&&(c.pose==='loaf'||c.pose==='curl')){
-    if(c.frame===80||c.frame===81||c.frame===82)return 80;
-    if(c.frame===1||c.frame===17||c.frame===2)return 1;
+    if(c.frame===80||c.frame===81||c.frame===82)return jam?1:80;
+    if(c.frame===1||c.frame===17||c.frame===2)return jam?80:1;
     if(c.restSide!=null)return c.restSide===105?80:1;
   }
   if(c.view===100||c.view===104)return 80;
@@ -1352,7 +1356,7 @@ function goGift(c,g){
   const [tx,tz]=spot;
   const path=route(c.x,c.z,tx,tz,c);
   if(!g.busy&&path.cost>=2)return false;
-  if(g.k==='scratch' && c.art.id==='gon')c.scratchView=walkingView(tx-c.x,tz-c.z,right);
+  if(g.k==='scratch' && (c.art.id==='gon'||c.code))c.scratchView=walkingView(tx-c.x,tz-c.z,right);
   if(g.k==='peanut'&&nutCat(c)){if(!g.busy||!g.nut)g.nut=nutSide(g.x,g.z,c,g);if(!g.nut)return false;c.nutSide=g.nut}
   c.sip=sipOf(c,g);c.sipLeft=c.sip==='L';
   if(!c.art.rig&&['scratch','peanut','churu','bowl','mouse','toy'].includes(g.k))preparePlay(c,g.k);
@@ -1370,7 +1374,7 @@ function startAct(c){
   if(c.art.pending||!g.m.userData.ready)return;
   const needed={peanut:'nut',bowl:'bowl',scratch:'scratch',churu:'churu'}[g.k];
   const sip=g.k==='bowl'&&c.sip&&c.code?.has('drink'+c.sip)?c.sip:null;
-  const nutted=g.k==='peanut'&&c.nutSide&&c.code?.has('chase'+c.nutSide)&&c.code.has('kick'+c.nutSide)?c.nutSide:null;
+  const nutted=g.k==='peanut'&&c.nutSide&&c.code?.nutted(c.nutSide)?c.nutSide:null;
   if(needed&&!c.art.rig&&!c.art[needed] || g.k==='peanut'&&!nutted || g.k==='bowl'&&c.sipLeft&&!sip || isMouse(g.k)&&!(c.art.hunt||c.art.daily)?.image){
     g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=3;return;
   }
@@ -1383,7 +1387,7 @@ function startAct(c){
     c.transition=[];
   }else if(!isMouse(g.k))c.dir=(sip??nutted)==='L'?-1:1;
   const a=c.act={g,t:0,x0:c.x,z0:c.z,rx:right.x,rz:right.z},k=g.k;
-  if(k==='churu'){a.snack=snack;setPose(c,'loaf');a.dur=c.art.id==='gon'?8.4:9}
+  if(k==='churu'){a.snack=snack;setPose(c,'loaf');a.dur=c.art.id==='gon'?8.4:9;if(snack)a.dur=codeTimes.churu}
   else if(k==='house'){a.dur=rr(12,22)*PROF[periodOf(TOD.h)].rest;setPose(c,'curl');a.purr=1;c.sayTxt='쏙'}
   else if(isMouse(k)){
     a.dur=6;
@@ -1402,7 +1406,7 @@ function startAct(c){
     // The arrival tick already draws the cat. Queue its turn before that draw.
     transition(c,'walk',c.pose);
   }
-  else if(k==='peanut'){a.nut=nutted;c.restSide=nutted==='L'?105:109;setPose(c,'loaf');a.dur=nutTime}
+  else if(k==='peanut'){a.nut=nutted;c.restSide=nutted==='L'?105:109;setPose(c,'loaf');a.dur=nutPath(nutted,c.art.id).time}
   else if(k==='scratch'){setPose(c,'sit');a.dur=c.code?.has(c.art.scratch?.view===104?'scratchL':'scratchR')?codeTimes.scratch:c.art.id==='gon'?gonScratchDuration:5;c.sayTxt='벅벅 벅벅'}
   else{setPose(c,'loaf');a.sip=sip;a.dur=sip?codeTimes.sip:c.art.rig?.sip||drinkDuration;c.sayTxt=c.art.rig||sip?null:'할짝할짝'}}
 function endAct(c){const a=c.act,g=a.g;
@@ -1412,7 +1416,7 @@ function endAct(c){const a=c.act,g=a.g;
     c.sh.visible=true;c.x=a.x0;c.z=a.z0;
   }
   if(a.nut){
-    const p=nutPath(a.nut);[g.x,g.z]=nutSpot(c.x,c.z,p.dir*(p.toy-p.end),-p.back);g.tx=g.x;g.tz=g.z;g.roll={t:0,side:a.nut,x:c.x,z:c.z};c.view=a.nut==='L'?104:108;saveGifts();
+    const p=nutPath(a.nut,c.art.id);[g.x,g.z]=nutSpot(c.x,c.z,p.dir*(p.toy-p.end),-p.back);g.tx=g.x;g.tz=g.z;if(p.roll)g.roll={t:0,side:a.nut,x:c.x,z:c.z};c.view=a.nut==='L'?104:108;saveGifts();
   }
   else if(g.k==='peanut'){
     g.x=g.tx=c.x+a.rx*.56;g.z=g.tz=c.z+a.rz*.56;saveGifts();
@@ -1420,13 +1424,13 @@ function endAct(c){const a=c.act,g=a.g;
   c.sayTxt=null;c.act=null;c.jy=0;if(g)g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=rr(2,5);c.groomT=0}
 function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
   if(!GIFTS.includes(g)&&g.k!=='churu'){endAct(c);return}
-  if(g.k==='churu'&&c.art.id==='gon'){
+  if(g.k==='churu'&&a.snack){
     // 식빵 자세와 봉지를 눈인사 끝까지 유지한다.
     c.sayTxt=a.t<6?'냠냠 할짝':null;
     a.purr=a.t>=6;
     if(a.t>=a.dur){
       removeGift(g);
-      c.view=a.snack===80?104:108;c.transition=[[a.snack,.24]];
+      c.view=a.snack===80?104:108;c.transition=[[c.art.id==='jam'?81-a.snack:a.snack,.24]];
     }
   }
   else if(g.k==='churu'){
@@ -1454,10 +1458,10 @@ function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
     else{setPose(c,'sit');c.sayTxt=g.k==='mouse'?'잡았다':'톡톡'}}
   else if(a.sip)c.sayTxt=a.t>1.6&&a.t<6.2?'할짝할짝':null;
   else if(g.k==='house'){if(a.t>1.6)c.sayTxt=null}   /* '쏙' 들어간 뒤엔 안에서 골골 */
-  else if(g.k==='scratch'&&!(c.art.id==='ses'||c.art.id==='gon'?c.art.scratch:c.art.play))g.shake=Math.max(g.shake,.6);
+  else if(g.k==='scratch'&&!(c.art.id==='ses'||c.art.id==='gon'||c.art.scratch?.view?c.art.scratch:c.art.play))g.shake=Math.max(g.shake,.6);
   else if(a.nut){
     if(c.transition?.length)a.t=0;
-    const d=c.code.ran(a.nut,a.t)*c.dir;c.x=a.x0+a.rx*d;c.z=a.z0+a.rz*d;c.sayTxt=a.t>7.3&&a.t<11.2?'뒹굴뒹굴':null;
+    const d=c.code.ran(a.nut,a.t)*c.dir;c.x=a.x0+a.rx*d;c.z=a.z0+a.rz*d;c.sayTxt=c.frame===53&&a.t>7.3&&a.t<11.2?'뒹굴뒹굴':null;
   }
   else if(g.k==='peanut'){
     // Stop travelling before lying down. Never interpolate back to the
@@ -1488,7 +1492,8 @@ function updateGifts(dt){const t=uTime.value;
     const {x,z}=g;
     g.m.position.set(x,groundH(x,z),z);
     g.m.quaternion.copy(camera.quaternion);
-    if(g.k==='peanut'&&!g.fit&&g.m.userData.ready){g.fit=true;if(nutCat(null,g.owner))g.m.scale.multiplyScalar(nutScale)}
+    if(g.k==='peanut'&&!g.fit&&g.m.userData.ready){g.fit=true;if(nutCat(null,g.owner))g.m.scale.multiplyScalar(nutScale(lookOf(g.owner)))}
+    if(g.k==='bowl'&&!g.fit&&!g.e&&g.m.userData.ready){g.fit=true;g.m.scale.multiplyScalar(cupScale(lookOf(g.owner)))}   /* 확정 화면에서 아이와 컵의 크기 비율 */
     const inset=g.m.scale.y*GROUND[g.k][g.e%GROUND[g.k].length];
     if(g.roll){const q=nutRoll(g.roll.side,g.roll.t+=dt),[rx,rz]=nutSpot(g.roll.x,g.roll.z,nutPath(g.roll.side).dir*q.x,-nutPath(g.roll.side).back);
       g.size??=g.m.scale.clone();g.m.scale.copy(g.size).multiplyScalar(q.size);if(q.flip)g.m.scale.x*=-1;g.m.position.set(rx,groundH(rx,rz)+q.y,rz);g.m.rotateZ(q.turn);g.m.translateY(-g.m.scale.y/2);under(g.sh,rx,rz,g.sh.scale.y*.8);g.sh.position.y=.015;
@@ -1907,10 +1912,10 @@ function tick(){
       }}
     else{
       // Wait in the standing pose while a stretch sheet is being decoded.
-      if(c.art.id!=='gon'||c.pose!=='stretch'||(c.frame>=87&&c.frame<=96)||c.stretchFailed)c.t-=dt;
+      if(c.art.id!=='gon'&&!c.code?.live||c.pose!=='stretch'||(c.frame>=87&&c.frame<=96)||c.frame===11||c.frame===27||c.stretchFailed)c.t-=dt;
       if(c.groomT>0){
         // 세수 시트가 처음 풀리는 동안 첫 자세를 건너뛰지 않는다.
-        if(c.art.id==='gon' && c.art.seat && !((c.frame>=45&&c.frame<=48)||(c.frame>=73&&c.frame<=76)||(c.frame>=83&&c.frame<=86))){
+        if((c.art.id==='gon' && c.art.seat || c.code?.live) && !((c.frame>=45&&c.frame<=48)||(c.frame>=73&&c.frame<=76)||(c.frame>=83&&c.frame<=86))){
           c.t+=dt;
         }else c.groomT-=dt;
         setPose(c,c.groomT<=0?'sit':(c.groomT%1.8)>.9?'groomA':'groomB')}   /* 핥기 0.9초 ↔ 세수 0.9초 */
@@ -2032,7 +2037,7 @@ function tick(){
     const sayOn=!!c.sayTxt;if(sayOn!==c.sayOn){c.sayOn=sayOn;c.say.classList.toggle('on',sayOn)}
     if(sayOn){if(c.say.dataset.t!==c.sayTxt){c.say.dataset.t=c.sayTxt;c.say.innerHTML=c.sayTxt.split(' ').map(w=>`<i>${w}</i>`).join(' ')}
       if(vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.say.style.fontSize=fs+'px';c.say.style.transform=`translate(${(sx+c.tagX).toFixed(1)}px,${(sy-4-38*k+c.tagY).toFixed(1)}px) translate(-50%,-100%)`}}
-    const on=!sayOn&&(c.petted>0||c.art.motion?.purr||(c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr));
+    const on=!sayOn&&!!(c.petted>0||c.art.motion?.purr||(c.state==='idle'&&/^(loaf|curl|groomA|groomB)$/.test(c.pose))||(c.state==='act'&&c.act.purr));
     if(on!==c.purrOn){c.purrOn=on;c.purr.classList.toggle('on',on)}
     if(on&&vis){const fs=Math.max(11,Math.min(19,190/c.cd));c.purr.style.fontSize=fs+'px';
       c.purr.style.transform=`translate(${(sx+c.tagX).toFixed(1)}px,${(sy-4-38*k+c.tagY).toFixed(1)}px) translate(-50%,-100%)`}}
