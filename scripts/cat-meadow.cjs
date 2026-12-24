@@ -134,7 +134,7 @@ async function build(look){
 function patch(file,text,beds=true){
   const one=(a,b)=>{if(text.split(a).length!==2)throw Error(file+' 한 곳이 아님: '+a);text=text.replace(a,()=>b)};
   if(file==='nyangdongsan.html')one('window.__dbg={cats,CUSH};','window.__dbg={cats,CUSH,GIFTS,placeGift,addGuest,renderer,walkTo,focusOn,camera,petting,setPose,obstacles,resters,clearSegment,detour,walkable,standingPoint};window.__zoom={behindBed,crowded,clouds,BIRDS,FLOWERS,skyPlane,skyWidth,zoom,nearest,controls,zoomBy,updateView};');
-  text=acts.patch(file,rest.patch(file,text));return load.patch(file,beds?bed(file,text):text);   // 랄의 자는 숨쉬기, 확정했지만 아직 운영에 없는 동작
+  text=acts.patch(file,file==='meadow/art.js'?text:rest.patch(file,text));return load.patch(file,acts.ral(file,beds?bed(file,text):text));   // rest: 랄의 숨숨집 허락(자는 그림은 이제 랄 확정 동작이 맡는다). acts: 확정했지만 아직 운영에 없는 동작
 }
 const rest=require('./cat-meadow-rest.cjs'),acts=require('./cat-meadow-acts.cjs'),bed=require('./cat-meadow-bed.cjs'),load=require('../output/로딩단축-patch.cjs');   // load: 로딩 단축 세 가지(t7h, 12-24 가나 님이 시험용 초원에 승인).   // bed: 구름 방석 시험, 가나 님 확정 전
 module.exports={read,build,patch,CATS};
@@ -143,7 +143,7 @@ if(require.main===module)(async()=>{
   // 끝날 때 이 서버가 만든 복사본 하나만 지운다(하나에 약 60MB)
   process.on('exit',()=>fs.rmSync(dir,{recursive:true,force:true}));for(const k of ['SIGINT','SIGTERM','SIGHUP'])process.on(k,()=>process.exit(0));
   execSync(`git archive ${base} public | tar -x -C "${dir}"`,{cwd:root,shell:'/bin/bash'});acts.lay(path.join(dir,'public'));
-  const files=Object.assign({},...await Promise.all([...Object.keys(CATS).map(build),rest.build()])),cats=[],gifts=[];
+  const files=Object.assign({},...await Promise.all(Object.keys(CATS).map(build))),cats=[],gifts=[];
   const type={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',svg:'image/svg+xml',png:'image/png',json:'application/json'};
   // 켤 때 그림을 모두 만드느라 CPU를 2분 넘게 쓴다. 덧댄 초원 코드(patch)만 고쳤으면 다시 켜지 않고 새로고침하면 된다
   let made=fs.statSync(__filename).mtimeMs,now=patch;
