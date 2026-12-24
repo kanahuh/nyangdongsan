@@ -657,10 +657,10 @@ function others(c){
   const resting=cats.filter(o=>o!==c&&o.onCush==null).map(o=>seen(o.x,o.z,...BODY));
   /* 사냥을 마친 아이가 앉을 자리도 미리 비워 둔다. 도약 중에는 출발 쪽도 계속 피한다. */
   for(const o of cats)if(o!==c&&o.state==='hunt'&&o.hunt.t<2.3)resting.push(seen(o.hunt.lx,o.hunt.lz,...BODY));
-  return {sleeping,resting,blocks:obstacles(c,GIFTS,CUSH)};
+  return {sleeping,resting,nut:cats.map(o=>o!==c&&nutPlay(o)).filter(Boolean),blocks:obstacles(c,GIFTS,CUSH)};
 }
 /* 이 길로 걸을 때 다른 아이를 가리는 정도. 0이면 아무도 가리지 않는다 */
-function pathCost(x0,z0,x1,z1,{sleeping,resting,blocks}){
+function pathCost(x0,z0,x1,z1,{sleeping,resting,blocks,nut=[]}){
   const len=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(len/.4));let cost=0;
   // 여기서는 후보를 비교한다. 실제 걸음은 아래에서 매번 경로 전체를 검사한다.
   if(!clearSegment(blocks,x0,z0,x1,z1))cost+=6;
@@ -670,6 +670,7 @@ function pathCost(x0,z0,x1,z1,{sleeping,resting,blocks}){
     if(!inView(x,z,.7))cost+=3;
     for(const b of sleeping)if(cover(me,b)>.12)cost+=6;
     for(const b of resting)if(cover(me,b)>.25)cost+=1;
+    for(const s of nut)if(nutHide(s,me,z)>.2)cost+=1;
   }
   return cost;
 }
@@ -754,9 +755,16 @@ const bedBlocks=(x,z,limit,c)=>{if(behindBed(x,z))return true;const me=seen(x,z,
   return CUSH.some(k=>!k.off&&cover(me,bedBox(k))>limit&&(k.slots.some(o=>o&&o!==c)||z<k.z+.6||Math.hypot(x-k.x,(z-k.z)*1.4)<k.r+.7));};
 /* 앞의 아이가 뒤의 아이를 가리는 정도. 뒤의 아이가 웅크리거나 엎드려 낮아져도 보이는지 본다 */
 const buries=(x,z,ox,oz)=>{const [fx,fz,bx,bz]=z>oz?[x,z,ox,oz]:[ox,oz,x,z];return share(seen(fx,fz,...BODY),seen(bx,bz,.95,1.05))};
+/* 곤지가 땅콩으로 노는 동안 보여야 할 곳 [화면 상자, z]. 달리는 동안에는 지금 몸과 끝에 누울 몸, 누운 뒤에는 누운 몸만 본다 */
+const nutStage=(x,z,side,at)=>{const p=nutPath(side),[ex,ez]=nutSpot(x,z,p.dir*p.end,p.back);return [[seen(ex,ez,1.1,1.3),ez],...at?[[seen(...at,.85,1.7),at[1]]]:[]]};
+const nutPlay=o=>{const g=o.act?.nut?o.act.g:o.goal?.k==='peanut'&&nutCat(o)&&o.nutSide?o.goal:null;if(!g)return null;
+  const side=o.act?.nut??o.nutSide;return nutStage(g.x,g.z,side,!o.act?standingPoint(g,o):o.act.t<6.42?[o.x,o.z]:null)};
+const nutHide=(stage,box,z)=>Math.max(0,...stage.map(([b,bz])=>z>bz+.05?share(box,b):0));
+/* 이 자리에 머물면 놀고 있는 곤지를 가리는 정도 */
+const hidesNut=(box,z,c)=>Math.max(0,...cats.map(o=>{const s=o!==c&&nutPlay(o);return s?nutHide(s,box,z):0}));
 /* 선물을 쓰러 가거나 쓰는 다른 아이를 이 자리의 아이가 앞에서 가리는 정도 */
-const blocksPlay=(x,z,c)=>{let most=0;
-  for(const o of cats){const g=o.act?.g||o.goal;if(o===c||!g||o.art.still)continue;
+const blocksPlay=(x,z,c)=>{let most=hidesNut(seen(x,z,...BODY),z,c);
+  for(const o of cats){const g=o.act?.g||o.goal;if(o===c||!g||o.art.still||nutPlay(o))continue;
     const [px,pz]=o.act?[o.x,o.z]:isMouse(g.k)?[o.tx,o.tz]:standingPoint(g);
     if(z>pz+.05)most=Math.max(most,share(seen(x,z,...BODY),seen(px,pz,...BODY)));
     if(g.k!=='bowl'&&g.k!=='churu'&&z>g.z+.05)most=Math.max(most,share(seen(x,z,...BODY),giftBox(g)));}
@@ -1044,7 +1052,7 @@ function pick(c,first){
         c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
   // Unassigned legacy objects stay visible. Do not guess who received them.
   if(!first&&GIFTS.length&&RND()<P.gift){
-    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&(g.k!=='peanut'||c.code?.ready));   /* 땅콩: 새 그림이 있는 아이만 논다 */
+    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&(g.k!=='peanut'||c.code?.ready&&nutAlone(g,c))&&(at=>!at||hidesNut(seen(...at,...BODY),at[1],c)<.15)(standingPoint(g,c)));   /* 땅콩: 새 그림이 있는 아이만 논다 */
     if(own.length&&goGift(c,own[Math.floor(RND()*own.length)]))return;
   }
   const roam=full||!first&&RND()<Math.min(.95,P.walk*c.mood);
@@ -1054,7 +1062,7 @@ function pick(c,first){
     const passes=(o,box)=>{const at=[[o.x,o.z],...(o.via?[o.via,...(o.turns??[])]:[]),[o.tx,o.tz]];
       return at.slice(1).some(([x,z],i)=>{const [px,pz]=at[i],n=Math.max(1,Math.ceil(Math.hypot(x-px,z-pz)/.4));
         for(let j=0;j<=n;j++)if(cover(seen(px+(x-px)*j/n,pz+(z-pz)*j/n,...WALK),box)>.12)return true;return false})};
-    const beds=CUSH.filter(k=>!k.off&&!k.slots[0]&&!resting.some(b=>cover(b,sleepBox(k))>.12)&&
+    const beds=CUSH.filter(k=>!k.off&&!k.slots[0]&&hidesNut(sleepBox(k),k.z,c)<.15&&!resting.some(b=>cover(b,sleepBox(k))>.12)&&
       !cats.some(o=>o!==c&&o.state==='walk'&&passes(o,sleepBox(k))));
     if(beds.length&&RND()<(full?Math.max(.6,P.cush):P.cush)){
       const start=Math.floor(RND()*beds.length);
@@ -1148,13 +1156,24 @@ function nutFits(x,z,side){const p=nutPath(side),d=p.dir;
   return inView(...nutSpot(x,z,-d*p.stand,p.back),.8,2)&&inView(...nutSpot(x,z,d*p.end,p.back),.95,1.4)&&inView(...nutSpot(x,z,d*p.toy),.28,.5)}
 const NUT_BEHIND=.45;   // 뒤에 앉은 아이는 이만큼 떨어져 있으면 앞을 지나가도 닿지 않는다. 앞에 앉은 아이는 곤지를 가리므로 더 비운다
 /* 달려가서 눕고 땅콩을 놓을 자리까지 보이고 비어 있는지. 베개 그림은 자리(z)에서 뒤쪽으로 깔리고, 밟으면 올라서는 범위(stepHeight)는 앞쪽까지다 */
-function nutRoom(x,z,side,c,blocks){if(!nutFits(x,z,side))return false;
+function nutClear(x,z,side,c,self){const stage=nutStage(x,z,side);
+  return !cats.some(o=>{if(o===c)return false;if(o.onCush!=null){const k=CUSH[o.onCush];return nutHide(stage,sleepBox(k),k.z)>.15}
+    if(!o.act&&!o.goal&&!o.want)return false;const [ox,oz]=o.act?[o.x,o.z]:[o.tx??o.x,o.tz??o.z];return nutHide(stage,seen(ox,oz,...BODY),oz)>.15})&&
+    !GIFTS.some(g=>g!==self&&g.k!=='churu'&&nutHide(stage,giftBox(g),g.z)>.15)}
+function nutRoom(x,z,side,c,blocks,self){if(!nutFits(x,z,side)||self!==true&&!nutClear(x,z,side,c,self))return false;
   const p=nutPath(side),d=p.dir,from=nutSpot(x,z,-d*p.stand,p.back),to=nutSpot(x,z,d*p.toy,p.back);
   for(let u=-.8;u<=p.stand+p.toy+.3;u+=.2){const [px,pz]=nutSpot(...from,d*u);if(CUSH.some(q=>{const deep=(q.deep??3)/2,[cx,cz]=nutSpot(q.x,q.z,0,-deep),a=px-cx,b=pz-cz;return !q.off&&(stepHeight(px,pz,q)>0||Math.hypot((a*right.x+b*right.z)/1.68,(b*right.x-a*right.z)/(deep+.12))<1)})||behindBed(px,pz))return false}
   return clearSegment(blocks(),...from,...to)&&!cats.some(o=>{if(o===c||o.onCush!=null)return false;const [ox,oz]=o.state==='walk'?[o.tx,o.tz]:[o.x,o.z],u=((ox-from[0])*right.x+(oz-from[1])*right.z)*d;return u>-.9&&u<p.stand+p.toy+.7&&(v=>v>-NUT_BEHIND&&v<.75)((oz-from[1])*right.x-(ox-from[0])*right.z)})}
 /* 쫓을 쪽. 바깥쪽에 놓인 땅콩은 안쪽으로 쫓고, 그쪽이 막혔으면 반대쪽을 본다. 둘 다 막혔으면 null */
+let nutStrict=false;
 function nutSide(x,z,c,self){let list;const blocks=()=>list??=obstacles(c,GIFTS,CUSH).filter(b=>b.object!==self);
-  return [...nutSides].sort((a,b)=>((nutPath(b).dir>0)===(x<0))-((nutPath(a).dir>0)===(x<0))).find(s=>nutRoom(x,z,s,c,blocks))??null}
+  const sides=[...nutSides].sort((a,b)=>((nutPath(b).dir>0)===(x<0))-((nutPath(a).dir>0)===(x<0)));
+  return sides.find(s=>nutRoom(x,z,s,c,blocks,self))??(nutStrict?null:sides.find(s=>nutRoom(x,z,s,c,blocks,true)))??null}
+const nutReach=(blocks,from)=>{const met=[from],next=[from];let rest=[];
+  for(const b of blocks)for(let i=0;i<16;i++){const u=b.x+(b.rx*1.04+.08)*Math.cos(i*Math.PI/8),v=b.z+(b.rz*1.04+.08)*Math.sin(i*Math.PI/8);if(walkable(u,v)&&clearSegment(blocks,u,v,u,v))rest.push([u,v])}
+  while(next.length&&rest.length){const p=next.pop();rest=rest.filter(q=>{if(!clearSegment(blocks,...p,...q))return true;met.push(q);next.push(q);return false})}
+  return (x,z)=>met.some(p=>clearSegment(blocks,...p,x,z))};
+const nutAlone=(g,c)=>{nutStrict=true;try{return !!nutSide(g.x,g.z,c,g)}finally{nutStrict=false}};
 function standingPoint(g,c){
   if(g.k==='peanut'&&nutCat(c,g.owner)){const side=g.nut??nutSide(g.x,g.z,nutCat(c,g.owner)&&(c??cats.find(o=>o.owner===g.owner)),g);if(!side&&!GIFTS.includes(g))return null;const p=nutPath(side??nutSides[0]);return nutSpot(g.x,g.z,-p.dir*p.stand,p.back)}
   if(isMouse(g.k))return mousePoint(g,c);
@@ -1167,14 +1186,20 @@ function standingPoint(g,c){
   return [g.x-right.x*side-right.z*front,g.z-right.z*side+right.x*front];
 }
 /* 받는 아이가 가까운 곳에서 바로 사용할 수 있게 한다. 방석 위라면 내려올 쪽도 본다. */
+let openOnly=false;
+const stayOpen=(blocks,from)=>{const was=nutReach(blocks,from),spots=[];for(const x of [-1.6,0,1.6])for(const z of [-4.5,-2.5,-.5,1.5,3.5])if(walkable(x,z)&&clearSegment(blocks,x,z,x,z)&&was(x,z))spots.push([x,z]);
+  return placed=>{const all=[...blocks,...placed],now=nutReach(all,from);return spots.every(([x,z])=>!clearSegment(placed,x,z,x,z)||now(x,z))}};
 function giftSpot(k,c,self){
+  if(k==='peanut'&&!nutStrict&&nutCat(c??cats.find(o=>o.owner===self?.owner))){nutStrict=true;try{const at=giftSpot(k,c,self);if(at)return at}finally{nutStrict=false}}
+  if(!openOnly&&(k==='house'||k==='scratch'||k==='bowl')){openOnly=true;try{const at=giftSpot(k,c,self);if(at)return at}finally{openOnly=false}}
   c??=cats.find(o=>o.owner===self?.owner);
   const origin=c??self,owner=origin.owner;
   const [half,high]=giftSize(k,owner);
   const from=c?.onCush!=null?bedExit(CUSH[c.onCush],c):[origin.x,origin.z];
   const found=[],beds=CUSH.filter(q=>fixed(k,q));
   const blocks=obstacles(c,GIFTS,CUSH).filter(b=>b.object!==self);
-  let least=[Infinity],closest=Infinity;
+  const keepOpen=openOnly?stayOpen(blocks,from):null;
+  let least=[Infinity],closest=Infinity;const reach=k==='peanut'&&nutCat(c,owner)?nutReach(blocks,from):null;
   aimAngles();
   for(const [x,z] of giftPositions(k,origin,right)){
     if(k==='churu')return [x,z];
@@ -1183,7 +1208,7 @@ function giftSpot(k,c,self){
     const spot=standingPoint({x,z,k},c);
     if(!spot)continue;
     const [tx,tz]=spot;
-    if(!clearSegment(blocks,tx,tz,tx,tz)||!clearSegment(blocks,x,z,x,z))continue;
+    if(!clearSegment(blocks,tx,tz,tx,tz)||!clearSegment(blocks,x,z,x,z)||reach&&!reach(tx,tz))continue;
     const placed=obstacles(null,[{x,z,k,owner,busy:c,near:k==='bowl'&&nearCup(owner,0)}],[]);
     if(cats.some(o=>!clearSegment(placed,o.x,o.z,o.x,o.z)))continue;
     if(isMouse(k)&&!clearSegment(blocks,tx,tz,x,z))continue;
@@ -1193,6 +1218,7 @@ function giftSpot(k,c,self){
     else if(k==='peanut'&&!inView(tx+right.x*1.965,tz+right.z*1.965,1.15))continue;
     // 가려지는 빈 베개는 치울 수 있지만 사용 중인 베개와 집은 바닥부터 분리한다.
     if(k==='house'&&beds.some(q=>Math.hypot((x-q.x)/(half+q.r),(z-q.z)/(1+q.r/1.4))<1))continue;
+    if(keepOpen&&!keepOpen(placed))continue;
     const box=seen(x,z,half,high),me=seen(tx,tz,...BODY);
     // 물건이 방석 밖이어도 아이가 설 곳이 보행 금지 반경 안이면 도착할 수 없다.
     if(CUSH.some(q=>q.slots.some(o=>o&&o!==c)&&Math.hypot(tx-q.x,tz-q.z)<q.r+.2))continue;
@@ -1333,6 +1359,7 @@ function goGift(c,g){
   // 재시도 때는 다른 아이가 차지한 경유지를 버리고 현재 위치에서 다시 출발한다.
   walkTo(c,tx,tz,c.late?{via:null}:path);c.goal=g;
   g.busy=c;
+  if(g.k==='peanut'&&nutCat(c))for(const o of cats)if(o!==c&&o.state==='walk'&&!o.goal&&!o.want&&o.cush==null&&!o.yawn){const to=blocksPlay(o.tx,o.tz,o)>.15?findSpot(o,60):[o.tx,o.tz];if(to)walkTo(o,...to)}
   /* 앞을 가리는 아이는 도착하기 전에 비켜 준다 */
   for(const o of cats)if(o!==c&&!o.art.still&&o.state==='idle'&&o.onCush==null&&!o.act&&blocksPlay(o.x,o.z,o)>.15)Object.assign(o,{t:Math.min(o.t,.6),groomT:0});
   return true;
@@ -1822,7 +1849,9 @@ function tick(){
       if(!clear&&open&&!c.tight&&!arriving(c)){c.tight=true;c.waitPath=0;blocks.length=things;blocks.push(...resters(c));clear=nextLeg(c,blocks,dt)}
       if(!clear){
         c.blockedFor=(c.blockedFor||0)+dt;
-        if(c.blockedFor>(c.goal?2.5:1)){
+        const nut=c.goal?.k==='peanut'&&nutCat(c);
+        if(nut&&c.blockedFor>.5){const to=c.via||[c.tx,c.tz];for(const o of cats)if(o!==c&&!o.art.still&&o.state==='idle'&&o.onCush==null&&!o.act&&(Math.hypot(o.x-c.tx,o.z-c.tz)<1.6||!clearSegment([{x:o.x,z:o.z,rx:1.5,rz:1.5}],c.x,c.z,...to))){const at=findSpot(o,60);if(at)walkTo(o,...at)}}
+        if(c.blockedFor>(nut?6:c.goal?2.5:1)){
           if(c.cush!=null)releaseBed(c);
           if(c.goal){c.goal.busy=null;c.goal=null;}
           c.state='idle';setPose(c,'sit');c.t=c.late?.55:rr(2,4);
@@ -1848,6 +1877,8 @@ function tick(){
         // 다른 고양이를 피하는 방향이 벽을 향하면 안전한 원래 경로를 유지한다.
         if(!clearSegment(blocks,c.x,c.z,c.x+ux*sp,c.z+uz*sp) ||
            !clearSegment(blocks,c.x+ux*sp,c.z+uz*sp,wx,wz)){ux=dx/d;uz=dz/d;}
+        if(!c.goal&&cats.some(o=>o!==c&&o.act?.nut)){const at=k=>{const x=c.x+ux*k,z=c.z+uz*k;return hidesNut(seen(x,z,...WALK),z,c)};
+          if(at(0)<=.15&&at(.3)>.15&&!crowded(c)){if(c.cush!=null)releaseBed(c);c.via=null;c.state='idle';setPose(c,'sit');c.t=rr(2,4);continue}}
         c.x+=ux*sp;c.z+=uz*sp;showStep(c,ux,uz,sp,dt);
         c.pawT-=sp;if(c.pawT<=0){c.pawT=.45;c.pawSide^=1;addPaw(c.x+(c.pawSide?.12:-.12)*uz,c.z-(c.pawSide?.12:-.12)*ux,Math.atan2(ux,uz))}}}
     else if(c.state==='hunt'){const h=c.hunt;h.t+=dt;c.jy=0;
