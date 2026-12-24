@@ -8,8 +8,8 @@ const CATS={'coats/new-munchkin':{name:'먼치킨',swap:'munchkin'},'coats/new-p
 const VIEWS={side:'걷기',diag:'오른쪽45',turn:'정면뒤'},LEFT={sideL:'걷기-왼쪽',diagL:'왼쪽45'};
 // 좌우 무늬가 다른 아이(젖소·삼색·카오스)는 '새아이-이름왼-몸.png'이 있다. 왼쪽으로 걸을 때 그 원화를 뒤집어 쓴다
 // 식빵과 웅크려 자기는 그림이 있는 아이만 싣는다. 좌우 무늬가 다른 아이는 양쪽이 다 있어야 싣는다. 잠은 식빵에서 이어지므로 식빵이 있어야 한다
-const has=f=>fs.existsSync(path.join(root,'output/새아이-'+f)),views=name=>{const two=has(name+'왼-몸.png'),ready=k=>has(name+`-${k}-오른쪽.html`)&&(!two||has(name+`왼-${{앉기:'앉기45',물마시기:'물'}[k]||k}몸.png`)&&has(name+`-${k}-왼쪽.html`)),seat=ready('앉기'),loaf=ready('식빵'),curl=loaf&&ready('잠'),drink=seat&&ready('물마시기');
-  return {...VIEWS,...two?LEFT:{},...seat?{seat:'앉기-오른쪽',...two?{seatL:'앉기-왼쪽'}:{}}:{},...loaf?{loaf:'식빵-오른쪽',...two?{loafL:'식빵-왼쪽'}:{}}:{},...curl?{curl:'잠-오른쪽',...two?{curlL:'잠-왼쪽'}:{}}:{},...drink?{drink:'물마시기-오른쪽',...two?{drinkL:'물마시기-왼쪽'}:{}}:{}}};
+const has=f=>fs.existsSync(path.join(root,'output/새아이-'+f)),views=name=>{const two=has(name+'왼-몸.png'),ready=k=>has(name+`-${k}-오른쪽.html`)&&(!two||has(name+`왼-${{앉기:'앉기45',물마시기:'물'}[k]||k}몸.png`)&&has(name+`-${k}-왼쪽.html`)),seat=ready('앉기'),loaf=ready('식빵'),curl=loaf&&ready('잠'),drink=seat&&ready('물마시기'),scratch=seat&&['오른쪽','왼쪽'].every(d=>has(name+'-스크래쳐-'+d+'.html'));
+  return {...VIEWS,...two?LEFT:{},...seat?{seat:'앉기-오른쪽',...two?{seatL:'앉기-왼쪽'}:{}}:{},...loaf?{loaf:'식빵-오른쪽',...two?{loafL:'식빵-왼쪽'}:{}}:{},...curl?{curl:'잠-오른쪽',...two?{curlL:'잠-왼쪽'}:{}}:{},...drink?{drink:'물마시기-오른쪽',...two?{drinkL:'물마시기-왼쪽'}:{}}:{},...scratch?{scratch:'스크래쳐-오른쪽',...two?{scratchL:'스크래쳐-왼쪽'}:{}}:{}}};
 // 걷기 그림이 다 갖춰진 아이만 싣는다
 for(const [k,c] of Object.entries(CATS))if(Object.values(views(c.name)).some(v=>!fs.existsSync(path.join(root,`output/새아이-${c.name}-${v}.html`)))){console.log('아직 걷기 그림이 없어 뺌: '+c.name);delete CATS[k]}
 
@@ -26,6 +26,7 @@ const smiling=(frag,name,view)=>{const K=lipsOf(name,view);if(!K)return frag;con
 function read(name,view){
   const kind=view.replace('L',''),s=fs.readFileSync(path.join(root,`output/새아이-${name}-${views(name)[view]}.html`),'utf8'),all=s.slice(s.indexOf('<script>')+8);
   if(kind==='curl')return readCurl(name,view,all);
+  if(kind==='scratch')return scratch.readScratch(name,all);
   const img=JSON.parse(all.match(/IMG=(\{"[^}]*\})/)[1]),sit=kind==='turn'&&path.join(root,`output/새아이-${name}-정면앉기.png`),SIT=sit&&fs.existsSync(sit);
   if(SIT)img.sit='x,'+fs.readFileSync(sit).toString('base64');
   const cut=(a,b)=>{const i=all.indexOf(a),j=all.indexOf(b,i);if(i<0||j<0)throw Error(name+' '+kind+': '+a);return all.slice(i+a.length,j)};
@@ -134,15 +135,15 @@ async function build(look){
 function patch(file,text,beds=true){
   const one=(a,b)=>{if(text.split(a).length!==2)throw Error(file+' 한 곳이 아님: '+a);text=text.replace(a,()=>b)};
   if(file==='nyangdongsan.html')one('window.__dbg={cats,CUSH};','window.__dbg={cats,CUSH,GIFTS,placeGift,addGuest,renderer,walkTo,focusOn,camera,petting,setPose,obstacles,resters,clearSegment,detour,walkable,standingPoint};window.__zoom={behindBed,crowded,clouds,BIRDS,FLOWERS,skyPlane,skyWidth,zoom,nearest,controls,zoomBy,updateView};');
-  text=acts.patch(file,file==='meadow/art.js'?text:rest.patch(file,text));return load.patch(file,acts.ral(file,beds?bed(file,text):text));   // rest: 랄의 숨숨집 허락(자는 그림은 이제 랄 확정 동작이 맡는다). acts: 확정했지만 아직 운영에 없는 동작
+  text=hunt.patch(file,acts.patch(file,text));return load.patch(file,scratch.patch(file,beds?bed(file,text):text,CATS));   // acts: 확정했지만 아직 운영에 없는 동작. hunt: 쎄쎄 쥐돌이 사냥. scratch: 새 아이 스크래쳐. load: 로딩 단축
 }
-const rest=require('./cat-meadow-rest.cjs'),acts=require('./cat-meadow-acts.cjs'),bed=require('./cat-meadow-bed.cjs'),load=require('../output/로딩단축-patch.cjs');   // load: 로딩 단축 세 가지(t7h, 12-24 가나 님이 시험용 초원에 승인).   // bed: 구름 방석 시험, 가나 님 확정 전
+const acts=require('./cat-meadow-acts.cjs'),hunt=require('./cat-meadow-hunt.cjs'),bed=require('./cat-meadow-bed.cjs'),load=require('../output/로딩단축-patch.cjs'),scratch=require('./cat-meadow-scratch.cjs');   // load: 로딩 단축 세 가지(t7h, 12-24 가나 님이 시험용 초원에 승인).   // bed: 구름 방석 시험, 가나 님 확정 전
 module.exports={read,build,patch,CATS};
 if(require.main===module)(async()=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nyang-')),base='bee63c7';   // 12-24 운영 코드(곤지·잼잼·쎄쎄의 확정 동작과 톡톡 안내까지 들어 있다). 운영이 바뀌면 이 값을 올리고 patch에서 이미 들어간 것을 뺀다
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nyang-')),base='83b1e4c';   // 12-25 운영 코드(곤지·잼잼·쎄쎄·랄의 확정 동작, 쉬는 시간, 톡톡 안내까지 들어 있다). 운영이 바뀌면 이 값을 올리고 patch에서 이미 들어간 것을 뺀다
   // 끝날 때 이 서버가 만든 복사본 하나만 지운다(하나에 약 60MB)
   process.on('exit',()=>fs.rmSync(dir,{recursive:true,force:true}));for(const k of ['SIGINT','SIGTERM','SIGHUP'])process.on(k,()=>process.exit(0));
-  execSync(`git archive ${base} public | tar -x -C "${dir}"`,{cwd:root,shell:'/bin/bash'});acts.lay(path.join(dir,'public'));
+  execSync(`git archive ${base} public | tar -x -C "${dir}"`,{cwd:root,shell:'/bin/bash'});acts.lay(path.join(dir,'public'));await hunt.lay(path.join(dir,'public'));
   const files=Object.assign({},...await Promise.all(Object.keys(CATS).map(build))),cats=[],gifts=[];
   const type={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',svg:'image/svg+xml',png:'image/png',json:'application/json'};
   // 켤 때 그림을 모두 만드느라 CPU를 2분 넘게 쓴다. 덧댄 초원 코드(patch)만 고쳤으면 다시 켜지 않고 새로고침하면 된다
