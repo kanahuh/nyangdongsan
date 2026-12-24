@@ -60,6 +60,8 @@ const jamStill={0:'sitF',16:'sitF',72:'sitR',70:'sitL',1:'loafL',17:'loafL',80:'
 const unit=.0064,by=(px,box,face,x=0,y=-.002)=>at(unit/px,box,x,y,face),nest=.0010967,drop=-.063;
 function looks(p){return {...p,washR:p.sitR,washL:p.sitL,washF:p.sitF,petSitF:p.sitF,petLoafR:p.loafR,petLoafL:p.loafL,petCurlR:p.curlR,petCurlL:p.curlL}}
 const chased=(dir,run,body,foot,reach,face,bow,wide)=>({dir,k:unit/3.95,run,body,foot,reach,face,bow,wide});
+// 랄은 귀 끝~턱이 88칸으로 다른 아이보다 작다. 45° 화면들의 얼굴은 서기와 1:1이라 배율도 하나다
+const ralStill={...still,0:'sitF',16:'sitF'},ralR=(...a)=>by(4.571,...a);
 const LOOK={
   gon:{poses,nuts:gonNuts,low:gonLow,tray:gonTray,mug:gonMug,still,sip:{R:.88,L:.76},stride:.474,nutWide,back:nutBack,cup:1},
   jam:{poses:looks({
@@ -91,11 +93,23 @@ const LOOK={
     nuts:{R:chased(1,1137.714,-167,1412,641.35,[-60,332,282,722],[147,245],[-604,282,356]),L:chased(-1,1137.714,-206,1412,649.47,[-93,332,234,703],[137,255],[-604,282,356])},
     low:{stretchR:[.517,.566,.748,.84],stretchL:[.26,.566,.5,.82]},
     tray:{R:[[851,1340],[0,400]],L:[[887,1340],[0,400]]},mug:{R:[1263.9,1046],L:[444.9,1047]},still,sip:{R:.79,L:.747},stride:.479,nutWide:.5373,back:0,cup:1,
-    nest:{R:[.2765,.836],L:[.7241,.8366]}}
+    nest:{R:[.2765,.836],L:[.7241,.8366]}},
+  // 물 마시기·스크래쳐·땅콩은 확정 화면이 아직 없다. 물과 스크래쳐는 옛 그림을 쓰고 땅콩은 받지 않는다
+  ral:{poses:looks({
+      walkR:by(4.476,[127,1456,1370],[.678,.13,.905,.393]),walkL:by(4.539,[147,1499,1378],[.091,.128,.316,.4]),
+      walkR45:ralR([216,1269,1408],[.567,.122,.828,.391]),walkL45:ralR([267,1313,1409],[.18,.125,.435,.394]),
+      walkF:by(5.079,[356,906,1589],[.326,.125,.68,.386]),walkB:by(5.203,[354,906,1588],[.31,.123,.7,.386]),
+      sitR:ralR([96,974,1281],[.52,.055,.891,.349]),sitL:ralR([137,1013,1281],[.14,.066,.501,.361]),sitF:by(5.32,[147,1042,1503],[.267,.078,.682,.363]),
+      loafR:ralR([231,1337,1017],[.566,.275,.801,.631],0,drop),loafL:ralR([321,1420,1016],[.195,.279,.425,.636],0,drop),
+      churuR:ralR([231,1337,1017],[.566,.275,.801,.631],0,drop),churuL:ralR([321,1420,1016],[.195,.279,.425,.636],0,drop),
+      curlR:at(.001067,[150,1536,1001],0,-.001,[.523,.164,.926,.73]),curlL:at(.001067,[106,1514,1002],0,-.001,[.065,.206,.457,.73]),
+      stretchR:ralR([104,1136,1349],[.404,.089,.621,.38],-.004),stretchL:ralR([713,1742,1352],[.397,.094,.609,.385],-.012)}),
+    low:{stretchR:[.53,.618,.774,.893],stretchL:[.226,.612,.469,.893]},still:ralStill,stride:.448,
+    nest:{R:[.2953,.8372],L:[.7184,.8372]}}
 };
 // 땅콩에서 본 자리들: 서는 곳, 달린 뒤 아이가 쉬는 곳, 놓아 준 땅콩. 앞쪽(+)이 달리는 쪽이다
 // 발차기 화면이 확정된 아이(곤지)만 안고 눕는다. 다른 아이는 쫓기 화면의 끝처럼 일어서서 마치고, 땅콩은 앞에 놓인다
-export const nutPath=(side,id)=>{const l=LOOK[id]??LOOK.gon,n=l.nuts[side],far=(n.reach-n.body)*n.k,end=n.run*n.k+(n.rest??0)-far;
+export const nutPath=(side,id)=>{const l=LOOK[id]?.nuts?LOOK[id]:LOOK.gon,n=l.nuts[side],far=(n.reach-n.body)*n.k,end=n.run*n.k+(n.rest??0)-far;
   return {dir:n.dir,stand:far,back:l.back,end,toy:end+(n.kick?nutLet:far),roll:!!n.kick,stop:n.kick?nutCut:chaseStop,time:n.kick?nutCut+nutTo-nutFrom:chaseTime,body:n.kick?[1.1,1.3]:[.85,1.7]}};
 export const nutScale=id=>(LOOK[id]??LOOK.gon).nutWide/.76,cupScale=id=>LOOK[id]?.cup??1,sipSide=(id,side)=>LOOK[id].sip[side];
 export const coded=id=>id in LOOK;
@@ -160,7 +174,7 @@ export function giveCode(c){
     prepare(kind,time,fallback){
       if(!stage)return false;
       const keys=kind==='scratch'?['scratch'+sideOf()]:kind==='churu'?['churuL','churuR']:kind==='bowl'?['drink'+(c.sipLeft?'L':'R')]:kind==='peanut'?['chase'+c.nutSide,...nuts[c.nutSide]?.kick?['kick'+c.nutSide]:[]]:null;
-      if(!keys||c.act)return false;
+      if(!keys||c.act||kind==='scratch'&&!tray||kind==='bowl'&&!mug||kind==='peanut'&&!nuts)return false;   // 화면이 없는 동작은 옛 그림으로 한다
       wanted=keys;               // 선물까지 걸어가는 동안 치우지 않는다
       const list=keys.map(k=>get(k,time)),name=kind==='peanut'?'nut':kind;
       if(kind==='scratch')c.art.scratch={view:keys[0].endsWith('L')?104:108};else c.art[name]??={code:true};
@@ -171,6 +185,7 @@ export function giveCode(c){
     has:key=>!!open.get(key)?.ready,
     // 지금 화면에 나온 그림의 이름. 옛 그림을 쓰는 중이면 null
     get shown(){return c.mesh.material===own?drawnKey:null},
+    nuts:!!nuts,sips:!!mug,       // 땅콩과 물 마시기 화면이 있는 아이
     nutted(side){return this.has('chase'+side)&&(!nuts[side].kick||this.has('kick'+side))},
     // 땅콩을 쫓아 처음 선 자리에서 나아간 거리(초원 길이)
     ran(side,t){const n=nuts[side],p=open.get('chase'+side)?.ready;if(!n.kick)return (t<chaseStop?p?.probe(t).cat??0:n.run)*n.k;return (t<nutCut?(p?.probe(t).cat??0):n.run)*n.k+(t<nutCut?0:n.rest)},
@@ -180,11 +195,11 @@ export function giveCode(c){
       const a=c.act,kind=a?.g.k,turning=!!c.transition?.length,t=time+c.index*2.37,dt=Math.min(.05,time-(last??time));last=time;
       let key,s,frame,shell=null;
       if(!turning&&kind==='churu'&&a.snack){key=a.snack===80?'churuL':'churuR';s={t:Math.min(a.t,8.39)};frame=13}
-      else if(!turning&&kind==='scratch'){key=c.art.scratch?.view===104?'scratchL':'scratchR';s={t:Math.min(a.t,codeTimes.scratch-.001)};frame=49}
+      else if(!turning&&kind==='scratch'){if(!tray)return false;key=c.art.scratch?.view===104?'scratchL':'scratchR';s={t:Math.min(a.t,codeTimes.scratch-.001)};frame=49}
       else if(!turning&&kind==='bowl'){if(!a.sip)return false;key='drink'+a.sip;s={t:Math.min(a.t,codeTimes.sip-.001)};frame=12}
       else if(!turning&&kind==='peanut'){if(!a.nut)return false;const lie=!!nuts[a.nut].kick&&a.t>=nutCut;key=(lie?'kick':'chase')+a.nut;s={t:lie?Math.min(a.t-nutCut+nutFrom,nutTo):Math.min(a.t,chaseTime)};frame=lie?53:57}
       if(!c.goal&&!a)wanted=[];
-      if(kind!=='scratch'&&c.goal?.k!=='scratch')c.art.scratch=null;
+      if(tray&&kind!=='scratch'&&c.goal?.k!=='scratch')c.art.scratch=null;
       if(!key){
         frame=frameFor(c,time);key=keyOf(frame,id);
         if(c.petFront!=null||!key||kind&&kind!=='house'&&!turning&&a.t>0&&kind!=='churu'&&kind!=='scratch'&&kind!=='bowl'&&!look.still[frame])return false;

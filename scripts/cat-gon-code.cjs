@@ -1,4 +1,4 @@
-// 곤지·잼잼·쎄쎄의 확정 화면을 초원에서 쓰는 파일로 바꾼다: node scripts/cat-gon-code.cjs 나올폴더 [gon|jam|ses] [확정 화면 폴더]
+// 곤지·잼잼·쎄쎄의 확정 화면을 초원에서 쓰는 파일로 바꾼다: node scripts/cat-gon-code.cjs 나올폴더 [gon|jam|ses|ral] [확정 화면 폴더]
 // 움직임 코드는 글자 그대로 싣고 그림과 큰 수치만 파일로 떼어 낸다. 확정 화면(output/)은 읽기만 한다.
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),sharp=require('sharp'),root=path.join(__dirname,'..');
 const POSES={walkR:'걷기',walkL:'왼쪽걷기',walkR45:'오른쪽45걷기',walkL45:'왼쪽45걷기',walkF:'정면걷기',walkB:'뒤걷기',sitF:'정면앉기',sitR:'오른쪽45앉기',sitL:'왼쪽45앉기',
@@ -9,7 +9,9 @@ const POSES={walkR:'걷기',walkL:'왼쪽걷기',walkR45:'오른쪽45걷기',wal
 const BASE=Object.fromEntries(Object.entries(POSES).filter(([k])=>!/^kick/.test(k))),CATS={
   gon:{name:'곤지',poses:POSES},
   jam:{name:'잼잼-새얼굴',poses:{...BASE,petSitF:'쓰다듬기-정면'},file:{walkB:'네아이-잼잼-뒤걷기.html'}},
-  ses:{name:'쎄쎄',poses:{...BASE,petSitF:'쓰다듬기-정면'}}};
+  ses:{name:'쎄쎄',poses:{...BASE,petSitF:'쓰다듬기-정면'}},
+  // 랄은 스크래쳐·물 마시기·땅콩 화면이 아직 확정되지 않았다. 기지개는 이 도구로 옮기면 귀 뒤에 띠가 생겨 따로 옮긴 파일을 쓴다
+  ral:{name:'랄',poses:{...Object.fromEntries(Object.entries(BASE).filter(([k])=>!/^(scratch|drink|chase|stretch)/.test(k))),petSitF:'쓰다듬기-정면'}}};
 async function build(out,who='gon',from0=path.join(root,'output'),only=Object.keys(CATS[who].poses)){
   const {name:cat,poses,file:own={}}=CATS[who];
   fs.mkdirSync(out,{recursive:true});const made=new Map(),orig=new Map(),put=(name,b)=>{fs.writeFileSync(path.join(out,name),b);return name};
@@ -33,7 +35,7 @@ async function build(out,who='gon',from0=path.join(root,'output'),only=Object.ke
     const file=own[key]??`네아이-${cat}-${name}.html`,from=path.join(from0,file),html=fs.readFileSync(from,'utf8');
     let t=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));const files={},one=(a,b)=>{if(t.split(a).length!==2)throw Error(name+' 한 곳이 아님: '+a);t=t.replace(a,()=>b)};
     // 눈 조각은 화소를 직접 읽으므로 원래 크기로 둔다
-    const jobs=[];t=t.replace(/(?:"(open|lid|bare|open2|lid2|eye\d-\w+)":)?"data:image\/\w+;base64,([^"]+)"/g,(_,eye,d)=>{const n=jobs.push([d,!!eye])-1;return (eye?`"${eye}":`:'')+`"@@${n}@@"`});
+    const jobs=[];t=t.replace(/(?:"(open|lid|shut|bare|open2|lid2|eye\d-\w+)":)?"data:image\/\w+;base64,([^"]+)"/g,(_,eye,d)=>{const n=jobs.push([d,!!eye])-1;return (eye?`"${eye}":`:'')+`"@@${n}@@"`});
     t=t.replace(/'data:image\/\w+;base64,([^']+)'/g,(_,d)=>`"@@${jobs.push([d,false])-1}@@"`);
     const ids=await Promise.all(jobs.map(([d,s])=>image(Buffer.from(d,'base64'),s,Q)));ids.forEach(([id,f],i)=>{files[id]=f;t=t.replace(`@@${i}@@`,id)});
     // 몸 원화에서 화소를 바로 읽는 자리(눈 둘레, 잼잼의 턱 밑)는 줄이기 전 원화에서 그만큼만 잘라 따로 싣는다
@@ -50,6 +52,7 @@ async function build(out,who='gon',from0=path.join(root,'output'),only=Object.ke
       .replace(/drawImage\(await image\(([\w.[\]]+)\),0,0\)/g,'drawImage((await image($1)).raw,0,0)').replace(/gl_FragCoord\.([xy])/g,`(gl_FragCoord.$1/${Q})`);   // 줄여 그린 만큼 화면 좌표를 되돌린다
     // 쎄쎄 기지개: 잘라 둔 그림의 자리를 셈하려면 그림마다 바로 읽어야 한다
     if(who==='ses'&&key.startsWith('stretch')){one('vec4 g(sampler2D s,vec2 c){vec2 q=step(vec2(0),c)*step(c,vec2(1));return texture2D(s,c)*q.x*q.y;}','float inside(vec2 c){vec2 q=step(vec2(0),c)*step(c,vec2(1));return q.x*q.y;}');one('g(B,v)','texture2D(B,v)*inside(v)');one('g(A,u)','texture2D(A,u)*inside(u)')}
+    t=t.replace(/x\.drawImage\(await load\(s\),0,0\)/g,'x.drawImage((await load(s)).raw,0,0)');
     if(/atob\(/.test(t))throw Error(name+' 남은 atob');
     const top=/^(churu|wash|drink)/.test(key);
     // 확정 화면이 스타일로 뒤집어 보이는 층: 'all'은 화면 전체, 'top'은 위에 얹는 층(봉지·혀·앞발)만

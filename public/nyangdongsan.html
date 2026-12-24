@@ -627,10 +627,10 @@ function inView(x,z,half=BODY[0],high=BODY[1]){
   return l>-.97&&r<.97&&b>-1+2*100/innerHeight;
 }
 const bedBox=(k,view)=>seen(k.x,k.z,k.r*1.15,2.23*BED*(k.home||1),0,view);
-const nests=owner=>/^resident-(gon|jam|ses)$/.test(owner)||(o=>!!(o?.art.rig?.nest||o?.code))(cats.find(o=>o.owner===owner));
+const nests=owner=>/^resident-(gon|jam|ses|ral)$/.test(owner)||(o=>!!(o?.art.rig?.nest||o?.code))(cats.find(o=>o.owner===owner));
 const sips=owner=>!!cats.find(o=>o.owner===owner)?.art.rig?.sip;
 /* 고양이 컵 바로 옆에 서서 마시는 아이. 컵 둘레를 좁게 비워 둔다 */
-const nearCup=(owner,e)=>sips(owner)||!e&&!!cats.find(o=>o.owner===owner)?.code?.ready;
+const nearCup=(owner,e)=>sips(owner)||!e&&(c=>!!(c?.ready&&c.sips))(cats.find(o=>o.owner===owner)?.code);
 const giftSize=(k,owner)=>{const width=k==='house'&&nests(owner)?3.7:(gifts[k]||gifts.mouse)[1];return [width/2,k==='house'?width*.87:k==='scratch'?.9:width]};
 /* 끝까지 돌리거나 당기고 밀어 봐도 선물과 방석이 겹치지 않는지, 아홉 시점에서 본다 */
 const homeTarget=controls.target.clone();
@@ -1055,7 +1055,7 @@ function pick(c,first){
         c.state='hunt';c.hunt={b:best,t:0,x0:c.x,z0:c.z,lx,lz};setPose(c,'crouchA');return}}}
   // Unassigned legacy objects stay visible. Do not guess who received them.
   if(!first&&GIFTS.length&&RND()<P.gift){
-    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&(g.k!=='peanut'||c.code?.ready&&nutAlone(g,c))&&(at=>!at||hidesNut(seen(...at,...BODY),at[1],c)<.15)(standingPoint(g,c)));   /* 땅콩: 새 그림이 있는 아이만 논다 */
+    const own=GIFTS.filter(g=>g.owner===c.owner&&!g.busy&&!onBreak(c,g.k)&&(g.k!=='peanut'||c.code?.ready&&c.code.nuts&&nutAlone(g,c))&&(at=>!at||hidesNut(seen(...at,...BODY),at[1],c)<.15)(standingPoint(g,c)));   /* 땅콩: 새 그림이 있는 아이만 논다 */
     if(own.length&&goGift(c,own[Math.floor(RND()*own.length)]))return;
   }
   const roam=full||!first&&RND()<Math.min(.95,P.walk*c.mood);
@@ -1129,6 +1129,8 @@ try{
   }
 }catch{}
 function isMouse(k){return k==='mouse'||k==='toy'}
+/* 쥐돌이나 캣잎으로 놀고 나면 3분, 물을 마시고 나면 10분 동안 스스로 다시 가지 않는다. 새로 선물을 주면 쉬는 중에도 바로 쓴다 (12-24 가나 님) */
+const breaks={play:180000,bowl:600000},breakOf=k=>isMouse(k)||k==='peanut'?'play':k,onBreak=(c,k)=>performance.now()<c.breakEnd?.[breakOf(k)];
 // Approach from the owner's side. If directly in front or behind, allow
 // room for a paw beside the mouse so it stays in sight during the crouch.
 function mousePoint(g,c){
@@ -1152,9 +1154,9 @@ function mousePoint(g,c){
   return null;
 }
 /* 코드로 물을 마시는 아이가 컵의 어느 쪽을 보고 마시는지. 바깥쪽에 놓인 컵은 안쪽에서 마신다 */
-function sipOf(c,g){return g.k==='bowl'&&!g.e&&c?.code?.ready?g.x<0?'L':'R':null}
+function sipOf(c,g){return g.k==='bowl'&&!g.e&&c?.code?.ready&&c.code.sips?g.x<0?'L':'R':null}
 const lookOf=owner=>cats.find(o=>o.owner===owner)?.art.id;
-const nutCat=(c,owner)=>(c??cats.find(o=>o.owner===owner))?.code;
+const nutCat=(c,owner)=>(o=>o?.nuts?o:undefined)((c??cats.find(o=>o.owner===owner))?.code);
 const nutSpot=(x,z,ahead,back=0)=>[x+right.x*ahead-right.z*back,z+right.z*ahead+right.x*back];
 function nutFits(x,z,side,c){const p=nutPath(side,c?.art.id),d=p.dir;
   return inView(...nutSpot(x,z,-d*p.stand,p.back),.8,2)&&inView(...nutSpot(x,z,d*p.end,p.back),.95,1.4)&&inView(...nutSpot(x,z,d*p.toy),.28,.5)}
@@ -1422,6 +1424,7 @@ function endAct(c){const a=c.act,g=a.g;
   else if(g.k==='peanut'){
     g.x=g.tx=c.x+a.rx*.56;g.z=g.tz=c.z+a.rz*.56;saveGifts();
   }
+  const kind=breakOf(g.k);if(breaks[kind])(c.breakEnd??={})[kind]=performance.now()+breaks[kind];
   c.sayTxt=null;c.act=null;c.jy=0;if(g)g.busy=null;c.goal=null;c.state='idle';setPose(c,'sit');c.t=rr(2,5);c.groomT=0}
 function updateAct(c,dt){const a=c.act,g=a.g;a.t+=dt;
   if(!GIFTS.includes(g)&&g.k!=='churu'){endAct(c);return}
@@ -2016,14 +2019,15 @@ function tick(){
     c.sh.material.opacity=1-.65*(c.jy||0);
   }
   petting.look(dt);
-  if(window.__ok)tapHint.look(cats.some(c=>c.petted>0));
+  if(window.__ok)tapHint.look(cats.some(c=>c.petted>0||nutPlay(c)));
   /* 씰룩 선: 사냥 웅크림 중에만 엉덩이 둘레 */
   for(const c of cats){const on=!c.transition?.length&&((c.state==='hunt'&&c.hunt&&c.hunt.t<1.6)||(c.state==='act'&&!!c.act.wig));if(on!==c.wigOn){c.wigOn=on;c.wig.classList.toggle('on',on)}
     if(on){const sc=c.grp.scale.x,b=c.pose==='crouchB';tmpV.set(c.grp.position.x-right.x*c.dir*CW*.2*sc,c.grp.position.y+(b?.86:.8)*sc,c.grp.position.z-right.z*c.dir*CW*.2*sc).project(camera);
       const w=Math.max(28,Math.min(90,1150/c.cd));c.wig.style.width=w+'px';c.wig.style.height=(w*50/70)+'px';
       c.wig.style.transform=`translate(${((tmpV.x+1)/2*innerWidth).toFixed(1)}px,${((1-tmpV.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-50%) scaleX(${c.dir}) rotate(${b?-4:0}deg)`}}
   /* 이름표 + 골골골골: 그림 속 머리 꼭대기(자세마다 다름)를 화면 좌표로 */
-  const nutFace=c=>c.drawn&&(c.frame===53||c.frame===57)?c.drawn.face:null;for(const c of cats)if(!!nutFace(c)!==!!c.nutTag)tagWait=0;
+  /* 놀 때와 기지개(87~96)는 머리가 빨리 움직여 이름표를 얼굴에 바로 붙인다 */
+  const nutFace=c=>c.drawn&&(c.frame===53||c.frame===57||c.frame>=87&&c.frame<=96)?c.drawn.face:null;for(const c of cats)if(!!nutFace(c)!==!!c.nutTag)tagWait=0;
   const tags=[],settle=(tagWait-=dt)<=0;if(settle)tagWait=.25;
   for(const c of cats){
     c.grp.updateMatrixWorld(true);

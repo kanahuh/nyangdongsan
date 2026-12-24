@@ -36,7 +36,7 @@ export function bindPark({cats,gifts,placeGift,count}) {
     showHearts();
     refreshPets().then(()=>{ if (active === cat) showHearts(); });
     for(const button of list.querySelectorAll('button')){
-      button.hidden=button.dataset.kind==='peanut' ? !cat.code?.ready : !!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
+      button.hidden=button.dataset.kind==='peanut' ? !(cat.code?.ready&&cat.code.nuts) : !!cat.art.still && !cat.art.motion?.accepts(button.dataset.kind);
     }
     list.querySelector('p').hidden=!!cat.art.still;
     give.hidden = !list.querySelector('button:not([hidden])');
