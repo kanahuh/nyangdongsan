@@ -43,7 +43,8 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 #seekNone {margin:16px 0 4px;font-size:15px;line-height:1.6;word-break:keep-all}
 #seekNone:empty {display:none}
 #gifts {grid-template-columns:repeat(3,minmax(0,1fr))}
-#gifts:has(p[hidden]) button:not([hidden]) {grid-column:2}
+#gifts:has(p[hidden]):not([hidden]) {display:flex;justify-content:center}
+#gifts:has(p[hidden]) button {flex:0 0 calc((100% - 16px)/3)}
 #choices button,#gifts button {background:#f5f1e4;border-radius:18px;font-weight:700;font-size:15px;line-height:1.3;padding:11px 2px 13px}
 #choices img,#gifts img {display:block;object-fit:contain;margin:0 auto 6px;width:90%;height:76px}
 @media (hover:hover){

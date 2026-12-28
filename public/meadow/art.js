@@ -881,6 +881,8 @@ function drawSheets(c, time) {
   let requested=frameFor(c,time);
   // 관절 코드에만 있는 자세를 열지 못했으면 옛 그림에서 가장 가까운 자세를 쓴다
   if(id!=='gon' && c.code && !['-daily','-walk','-walk2'].some(n=>sheets[id+n]?.frames[requested]))requested=requested>=87&&requested<=96 ? (c.t>.7?11:27) : ({100:109,101:105,117:27})[requested]??requested;
+  // 돌아서는 칸은 두 번째 걷기 그림에만 있다. 아직 안 왔으면 45°로 선 그림을 쓴다. 없는 칸을 꺼내면 초원이 멈춘다
+  if(id==='gon' && !art.walk2)requested=({100:109,101:105,117:c.restSide===105?105:109})[requested]??requested;
   if(id==='gon' && c.stretchFailed && requested>=87 && requested<=96)requested=requested>=92?105:109;
   if(id==='gon' && requested>=87 && requested<=96){
     const name=requested>=92?'stretch2':'stretch';
