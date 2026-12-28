@@ -1,7 +1,8 @@
 // 새 아이 옆모습 공통 틀: node scripts/cat-rig.cjs [--build]
 const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..');
 const rig=JSON.parse(fs.readFileSync(path.join(root,'docs/cat-rig.json'),'utf8'));
-// 접힌 귀(스코티시 폴드): 두개골·눈·턱·다리는 공통 치수 그대로 두고 귀만 정수리에 붙인다. 맨 위 높이가 300에서 281로 낮아지고 귀는 조금만 움직인다
+// 접힌 귀(스코티시 폴드): 두개골·눈·턱은 공통 치수 그대로 두고 귀만 정수리에 붙인다. 맨 위 높이가 300에서 281로 낮아지고 귀는 조금만 움직인다
+// 주의: 확정된 다리는 공통보다 25 짧다(12-24 가나 님, 맨 위 높이 256). 이 틀에는 아직 넣지 않아 --build로 다시 만들면 긴 다리로 돌아간다. 확정 화면은 output/스코티시폴드-다리25-시험도구-1224.tgz로 만든다
 const FOLD=/폴드/.test(process.argv[2]||''),TOP=FOLD?281:300;
 if(FOLD){rig.ears={near:{back:[5,262],tip:[20,281],front:[42,268]},far:{back:[43,272],tip:[47,280],front:[53,268]}};rig.motion.ear.degrees=-4}
 // 장모종(앙고라·랙돌·노르웨이 숲·페르시안): 관절과 몸은 공통 치수 그대로이고 목둘레·배·허벅지·꼬리 털만 그 바깥으로 길게 더한다. 다리에도 몸통과 같은 털결을 잇는다(docs/04_prd.md #coat-length)

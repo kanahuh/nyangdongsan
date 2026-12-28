@@ -52,10 +52,21 @@ async function build(name,swap,K2,files){
   return `stretch:{layers:${JSON.stringify(layers)},uv:'${uvUrl}',make(){const D=${JSON.stringify(rest)};${calc};
 return {D,K:${K},S:${S},TOP:${TOP},USED:${JSON.stringify(used)},RIGHT:${JSON.stringify(right.map(v=>v??0))},frag:${JSON.stringify(frag)},ss,at,fine,nX,nY,NT,strip,skin,pc,tail}}}`;
 }
+// 아비시니안은 다리 사이의 자리 보정이 촘촘해, 초원처럼 작게 그리면 한 점이 보정 하나만 읽어 톱니와 점이 생긴다. 보정하는 동안 한 점을 네 곳에서 읽어 섞는다(12-28)
+function fine4(f){
+  if(!f.includes('(P-boxA.xy)'))return [v=>v,f];
+  const sw=(a,b)=>{if(f.split(a).length!==2)throw Error('기지개 톱니 '+a);f=f.replace(a,()=>b)};
+  sw('void main(){','vec2 Gx,Gy;vec4 pick(vec2 v){');
+  const S=f.match(/vec2 S=vec2\([^)]*\)/)[0];
+  sw('if(o<.999){','return g;}void main(){'+S+',q=step(vec2(0),v)*step(v,S),X=dFdx(v),Y=dFdy(v);vec4 g;if(kf>0.){Gx=X*.33;Gy=Y*.33;g=(pick(v+X*.125+Y*.375)+pick(v-X*.125-Y*.375)+pick(v+X*.375-Y*.125)+pick(v-X*.375+Y*.125))*.25;}else{Gx=X*.66;Gy=Y*.66;g=pick(v);}if(o<.999){');
+  f=f.replace(/texture2D\(a,(\((?:V|P)-boxA\.xy\)\/boxA\.zw),-\.6\)/g,'textureGrad(a,$1,Gx/boxA.zw,Gy/boxA.zw)').replace(/texture2D/g,'texture').replace(/varying/g,'in').replace(/gl_FragColor/g,'outC').replace('precision highp float;','precision highp float;out vec4 outC;');
+  return [v=>v.replace(/attribute/g,'in').replace(/varying/g,'out'),f,'300 es'];
+}
 function patch(file,text,cats={}){
   const one=(a,b)=>{if(text.split(a).length!==2)throw Error('기지개 '+(text.split(a).length-1)+'곳: '+a);text=text.replace(a,()=>b)};
   // 이름표와 손길이 따라갈 얼굴 자리. 기지개 동안에만 있다
   if(file==='meadow/tags.js'){one('const f=c.drawn?.face;','const f=c.art.rig?.face??c.drawn?.face;');return text}
+  if(file==='meadow/cat-meadow.js'){one('{vertexShader,fragmentShader:S.frag,','{vertexShader:fine4(S.frag)[0](vertexShader),fragmentShader:fine4(S.frag)[1],glslVersion:fine4(S.frag)[2]??null,');return text+'\n'+fine4.toString()}
   if(file!=='nyangdongsan.html')return text;
   one('const nutFace=c=>c.drawn&&','const nutFace=c=>c.art.rig?.face?c.art.rig.face:c.drawn&&');
   one('const sleepy=c=>(c.art.daily||','const sleepy=c=>(c.art.daily||c.art.rig?.stretch||');

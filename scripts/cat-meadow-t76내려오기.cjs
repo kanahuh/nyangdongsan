@@ -26,12 +26,16 @@ function makeTower([kind,x,z,face,color]){
   const edge=[...rim,[rim.at(-1)[0],low],[rim[0][0],low]],geo=new THREE.ShapeGeometry(new THREE.Shape(edge.map(p=>new THREE.Vector2(...at(p))))),uv=geo.attributes.uv,pos=geo.attributes.position;
   for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/(950*TS)+.5,(pos.getY(i)-(foot-475)*TS)/(950*TS)+.5);
   const front=put(paper(map,3),3);front.geometry.dispose();front.geometry=geo;front.visible=false;
+  /* 내려오려고 낮출 때 꼬리가 목 뒤로 지나가게, 목과 안쪽 테두리 윤곽대로 한 번 더 그린다 */
+  const box=(a,b,y)=>new THREE.Shape([[a,y],[b,y],[b,low],[a,low]].map(p=>new THREE.Vector2(...at(p)))),neck=[[60,180],[300,180],[300,440],[284,462],[268,474],[252,486],[243,490],[247,504],[256,520],[270,533],[285,543],[300,551],[318,557],[335,563],[352,572],[374,589],[374,low],[60,low]],wingGeo=new THREE.ShapeGeometry([kind==='dino'?new THREE.Shape(neck.map(p=>new THREE.Vector2(...at(p)))):box(rim[0][0]-150,rim[0][0]+1,rim[0][1]-300),box(rim.at(-1)[0]-1,rim.at(-1)[0]+150,rim.at(-1)[1]-300)]),wu=wingGeo.attributes.uv,wp=wingGeo.attributes.position;
+  for(let i=0;i<wu.count;i++)wu.setXY(i,wp.getX(i)/(950*TS)+.5,(wp.getY(i)-(foot-475)*TS)/(950*TS)+.5);
+  const wing=put(paper(map,3),3);wing.geometry.dispose();wing.geometry=wingGeo;wing.visible=false;
   const nap=put(paper(radialTex([[0,'rgba(90,70,54,.36)'],[.6,'rgba(90,70,54,.28)'],[1,'rgba(90,70,54,0)']],128),2),2);nap.scale.set(450*TS,84*TS,1);nap.position.set(...at([seat[0],seat[1]-22]),0);nap.visible=false;
   const c=document.createElement('canvas'),g=c.getContext('2d');c.width=475;c.height=100;
   for(const [px,py,r,a] of [[kind==='dino'?400:480,foot-8,400,.34],...feet.map(f=>[...f,.5])]){const X=flip>0?px:950-px;g.save();g.translate(X/2,(py-foot+110)/2);g.scale(1,.24);const q=g.createRadialGradient(0,0,0,0,0,r/2);q.addColorStop(0,'rgba(46,48,26,'+a+')');q.addColorStop(.55,'rgba(46,48,26,'+a*.7+')');q.addColorStop(1,'rgba(46,48,26,0)');g.fillStyle=q;g.beginPath();g.arc(0,0,r/2,0,7);g.fill();g.restore()}
   const dark=new THREE.CanvasTexture(c);dark.colorSpace=THREE.SRGBColorSpace;const shade=put(paper(dark,0),0);shade.scale.set(950*TS,200*TS,1);shade.position.set(0,10*TS,0);
   scene.add(grp);
-  return {x,z,r:1.95,top:.5,flat:1,home:1,deep:1.6,slots:[null],m,shade,grp,front,nap,map,tower:kind,color,tail:flip>0?1:0,seat:new THREE.Vector3(...at(seat),0)};
+  return {x,z,r:1.95,top:.5,flat:1,home:1,deep:1.6,slots:[null],m,shade,grp,front,wing,nap,map,tower:kind,color,tail:flip>0?1:0,seat:new THREE.Vector3(...at(seat),0)};
 }
 for(const spot of TOWERS.slice(0,/^\d$/.test(towerWish??'')?+towerWish:99))CUSH.push(makeTower(spot));
 /* 거니는 범위는 타워가 없을 때와 같게 둔다. 맨 뒤 타워까지 넓히면 아이들이 너무 작게 보인다 */
@@ -40,7 +44,7 @@ const roamEdge=()=>Math.min(portraitLayout?-6:-4.5,...CUSH.filter(k=>!k.tower).m
 const climbSide=c=>c.onCush==null&&c.cush!=null&&CUSH[c.cush].tower?(CUSH[c.cush].tail?'L':'R'):null;
 function updateTower(k){
   k.grp.visible=field.visible&&!!k.map.image;k.grp.position.set(k.x,groundH(k.x,k.z),k.z);k.grp.quaternion.copy(camera.quaternion);k.grp.updateMatrixWorld(true);
-  k.m.material.color.setRGB(1,1,1).lerp(TOD.t,.45);k.front.material.color.copy(k.m.material.color);
+  k.m.material.color.setRGB(1,1,1).lerp(TOD.t,.45);k.front.material.color.copy(k.m.material.color);k.wing.material.color.copy(k.m.material.color);
 }
 /* 타워에 있거나 오르내리는 아이의 타워 */
 const towerOf=c=>c.hop?c.hop.climb:c.onCush!=null&&CUSH[c.onCush].tower?CUSH[c.onCush]:null;
@@ -54,7 +58,7 @@ const FORE={R:[[1.7,.222,.002],[1.72,.264,.007],[1.74,.35,.027],[1.76,.475,.056]
 const NOSE=.3;   // 앞발이 닿을 때 앞으로 숙인 각도
 const foreAt=(side,t)=>{const q=FORE[side];let i=1;while(i<q.length-1&&t>q[i][0])i++;const a=q[i-1],b=q[i],u=THREE.MathUtils.clamp((t-a[0])/(b[0]-a[0]),0,1);return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]};
 const ease=(x,a=0,b=1)=>(x=THREE.MathUtils.clamp((x-a)/(b-a),0,1),x*x*(3-2*x));
-const LOOK=1;   // 오른 뒤 서서 둘러보는 시간
+const LOOK=1,downTest=decodeURIComponent(location.hash).startsWith('#내려오기');   // 오른 뒤 서서 둘러보는 시간
 function spring(c,dt){
   const h=c.hop,S=SPRING,left=(h.x1-h.x0)*right.x+(h.z1-h.z0)*right.z<0,side=left?'L':'R',flat=left?100:40,open=left?104:108;h.t=(h.t??0)+dt;h.low=0;h.a??=0;
   const ready=c.code.leapReady(side);
@@ -77,7 +81,7 @@ function spring(c,dt){
   else{
     p=Math.min(1.86,1.7+(s-T));a=THREE.MathUtils.clamp((s-T-S.kick)/S.fly,0,1);p-=.07*ease(a,.6,1);
     s-=T+S.kick+S.fly;if(s>=0){down=ease(s/S.land);p=1.79-.09*down;s-=S.land;if(s>=0){const mid=s-S.sink-S.back;p=mid<0?1.6999-.022*(s<S.sink?ease(s/S.sink):1-ease((s-S.sink)/S.back)):.88-.48*ease(mid/S.rise);sit=mid>=S.rise}}}
-  h.a=a;h.leap={side,t:p,land:a>=1};h.u=a**1.35;h.y=1.3*(1-((a-.68)/.68)**2)*(a<1?1:0)+(a<1?0:1);if(a===0)h.y=0;
+  h.a=a;h.leap={side,t:p,land:a>=1,calm:!h.up};h.u=a**1.35;h.y=1.3*(1-((a-.68)/.68)**2)*(a<1?1:0)+(a<1?0:1);if(a===0)h.y=0;
   h.tilt=.34*ease(h.s,T-.02,T+S.kick+.04)*(1-ease(a,.15,.6))-NOSE*ease(a,.45,.95)*(1-down);h.plant=ease(a,.6,1);
   if(!h.up){   /* 내려오기: 살짝 떠서 앞으로 나간 뒤 떨어진다. 뒷발로 밀 때 몸을 세우지 않고, 앞발이 먼저 닿게 숙인다 */
     h.u=a;h.y=1-a*a+.5*a*(1-a);h.tilt=-NOSE*ease(a,.1,.8)*(1-down)}
@@ -137,13 +141,13 @@ one("    else if(c.state==='hop'){","    else if(c.state==='hop'&&c.hop.climb)cl
 one("  for(const k of CUSH){\n    if(k.wait","  for(const k of CUSH){\n    if(k.tower){updateTower(k);continue}\n    if(k.wait");
 one("for(const k of CUSH)if(!k.off){const dx=x-k.x","for(const k of CUSH)if(!k.off&&!k.tower){const dx=x-k.x");
 one("if(!k.off&&(i===(c.onCush??c.cush)||Math","if(!k.off&&(i===(c.onCush??c.cush)&&(!k.tower||c.state!=='walk')||!k.tower&&Math");
-one("  list.sort((a,b)=>b[0]-a[0]).forEach(","  for(const k of CUSH)if(k.tower)k.front.visible=false;\n  list.sort((a,b)=>b[0]-a[0]).forEach(");
-one("    c.tongue.renderOrder=m.renderOrder+.3;","    const on=towerOf(c);if(on&&!(c.hop&&Math.abs((c.hop.up?c.hop.z0:c.hop.z1)-on.z)>.5)){on.front.visible=true;on.front.renderOrder=m.renderOrder+.9;on.nap.renderOrder=m.renderOrder-.1}   /* 앞 테두리는 자는 아이 앞 */\n    c.tongue.renderOrder=m.renderOrder+.3;");
+one("  list.sort((a,b)=>b[0]-a[0]).forEach(","  for(const k of CUSH)if(k.tower)k.front.visible=k.wing.visible=false;\n  list.sort((a,b)=>b[0]-a[0]).forEach(");
+one("    c.tongue.renderOrder=m.renderOrder+.3;","    const on=towerOf(c);if(on&&!(c.hop&&Math.abs((c.hop.up?c.hop.z0:c.hop.z1)-on.z)>.5)){on.front.visible=true;on.front.renderOrder=on.wing.renderOrder=m.renderOrder+.9;on.wing.visible=!!c.hop&&!c.hop.up&&!!c.hop.leap&&!((c.hop.a??0)>0);if(c.hop?.leap&&!c.hop.up&&c.hop.a>.15)on.front.visible=false;on.nap.renderOrder=m.renderOrder-.1}   /* 앞 테두리는 자는 아이 앞 */\n    c.tongue.renderOrder=m.renderOrder+.3;");
 one("for(const k of CUSH)if(!k.off && (!k.slots[0]","for(const k of CUSH)if(!k.off && !k.tower && (!k.slots[0]");
-one("    c.grp.quaternion.copy(camera.quaternion);\n","    c.grp.quaternion.copy(camera.quaternion);\n    const on=towerOf(c);c.climbs=climbSide(c);c.leaves=on&&(c.onCush!=null&&(c.t<6||c.hop))?(on.tail?'R':'L'):null;c.perched=0;if(on)perch(c,on);\n");
+one("    c.grp.quaternion.copy(camera.quaternion);\n","    c.grp.quaternion.copy(camera.quaternion);\n    const on=towerOf(c);c.climbs=climbSide(c);if(downTest&&on&&c.art.id==='gon'&&c.onCush!=null&&!c.hop){c.nap=0;if(c.t>1.5)c.t=1.5}c.leaves=on&&(c.onCush!=null&&(c.t<6||c.hop))?(on.tail?'R':'L'):null;c.perched=0;if(on)perch(c,on);\n");
 one("    c.sh.material.opacity=1-.65*(c.jy||0);","    c.sh.material.opacity=1-.65*(c.jy||0);if(c.perched)c.sh.material.opacity*=1-c.perched;");
 one("  updateCushions();\n  for(const c of cats){","  updateCushions();for(const k of CUSH)if(k.tower)k.nap.visible=false;\n  for(const c of cats){");
-one("window.__dbg={",`{const [what,who]=decodeURIComponent(location.hash).split('-'),kind={'#타워':'dino','#기린':'giraffe'}[what];if(kind)setInterval(()=>{
+one("window.__dbg={",`{const [what,who]=decodeURIComponent(location.hash).split('-'),kind={'#타워':'dino','#내려오기':'dino','#기린':'giraffe'}[what];if(kind)setInterval(()=>{
   /* 공룡과 뛰는 자리가 지금 화면 안에 다 보이는 타워만 고른다(시험 주소에서만) */
   const at=new THREE.Vector3(),inside=(x,y,z)=>{at.set(x,y,z).project(camera);return Math.abs(at.x)<.98&&Math.abs(at.y)<.98},whole=k=>k.tower===kind&&[-1,1].every(s=>inside(k.x+s*(s>0===!!k.tail?3.1:2.1),.3,k.z)),some=CUSH.some(whole),good=k=>k.tower===kind&&(!some||whole(k));
   const c=cats.find(c=>c.def.name===who)??cats[1];if(!c)return;if(c.onCush!=null&&good(CUSH[c.onCush])){c.nap=Math.min(c.nap||0,12);if(c.pose==='curl')c.t=Math.min(c.t,12);return}
@@ -158,10 +162,12 @@ exports.patch=(file,text)=>{if(file==='nyangdongsan.html')return html(text);
   // 타워는 비어 있어도 돌아서 간다. 타고 있는 아이만 지나간다
   if(file==='meadow/paths.js'){const a='  for(const bed of beds){\n';if(text.split(a).length!==2)throw Error('캣타워 paths');
     text=text.replace(a,()=>a+"    if(bed.tower){if(!(cat&&bed.slots[0]===cat&&(cat.onCush!=null||cat.state==='hop')))blocks.push({x:bed.x,z:bed.z,rx:2.4,rz:1.24,object:bed});continue}\n")}
+  // 내려올 때(calm)만 사냥의 엉덩이 씰룩임을 끈다
+  if(/^meadow\/(gon|ses)\/hunt[LR]\.js$/.test(file))for(const [a,b] of [["wig=(t,lag)=>{","wig=(t,lag)=>{if(window.calm)return 0;"],["document.title='ready'","{const draw=window.shot;window.shot=h=>{window.calm=!!h.calm;draw(h)}}document.title='ready'"]]){if(text.split(a).length!==2)throw Error('씰룩임 '+file+' '+a);text=text.replace(a,()=>b)}
   // 도약 그림의 가까운 뒷다리: 무릎 아래만 기울여 발을 fx픽셀 옮긴다
   if(/^meadow\/gon\/hunt[LR]\.js$/.test(file)){for(const [a,b] of [["uniform vec2 g;uniform vec3 T;","uniform float fx;uniform vec2 g;uniform vec3 T;"],["vec2 r=p+vec2(s,-.28*s);","vec2 r=p+vec2(s,-.28*s);r.x+=fx*(1.-smoothstep(740.,860.,p.x))*smoothstep(1130.,1385.,p.y)*step(1.5,layer)*(1.-step(2.5,layer));"],["const show=t=>{if(t<PUSH)low(t);","let FX=0;const show=t=>{gl.uniform1f(U('fx'),FX);if(t<PUSH)low(t);"],["window.shot=h=>{from=h.head?3:0;show(h.t)}","window.shot=h=>{from=h.head?3:0;FX=h.fx||0;show(h.t)}"]]){if(text.split(a).length!==2)throw Error('착지 '+file+' '+a);text=text.replace(a,()=>b)}return text}
   if(file==='meadow/gon-code.js'){const one=(a,b)=>{if(text.split(a).length!==2)throw Error('도약 '+a);text=text.replace(a,()=>b)};
-    one("frame=54}\n","frame=54}\n      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land?hindFix(l.side,l.t):0};frame=54}\n");
+    one("frame=54}\n","frame=54}\n      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land?hindFix(l.side,l.t):0,calm:l.calm};frame=54}\n");
     // 착지부터 설 때까지 가까운 뒷발을 서기 그림의 발 자리에 묶는다. 표는 도약 그림에서 그 발이 닿는 점(칸)이다
     one("const mice={","const hindAt={R:[-.47,[.4,-.442],[.55,-.448],[.62,-.468],[.8,-.467],[.88,-.462],[1.68,-.455],[1.7,-.462]],L:[-.53,[.4,-.525],[.55,-.526],[.6,-.514],[.66,-.495],[.7,-.481],[.75,-.456],[.8,-.432],[.88,-.395],[1.68,-.381],[1.7,-.395]]};\nconst hindFix=(side,t)=>{const [to,...q]=hindAt[side];let i=1;while(i<q.length-1&&t>q[i][0])i++;const a=q[i-1],b=q[i],u=Math.max(0,Math.min(1,(t-a[0])/(b[0]-a[0])));return (to-a[1]-(b[1]-a[1])*u)/mice['m'+side].k*(1-smooth(t,1.7,1.77))};\nconst mice={");
     one("      if(!c.goal&&!a)wanted=[];\n","      if(!c.goal&&!a)wanted=[];\n      if(c.climbs&&id==='gon'){wanted=['hunt'+c.climbs,'walk'+c.climbs+'45','loaf'+c.climbs];for(const k of wanted)get(k,time)}\n      if(c.leaves&&id==='gon')for(const k of ['hunt'+c.leaves,'walk'+c.leaves+'45'])get(k,time);   // 타워로 걸어갈 때 미리 연다\n");

@@ -73,5 +73,5 @@ const hunters={gon:['mR','mL'],ses:['sR','sL']};   // 쥐돌이 사냥 화면이
     one("multiplyScalar(mouseScale)","multiplyScalar(mouseScale(lookOf(g.owner)))");
   }
   return t}
-module.exports={build,patch,lay:pub=>build(path.join(pub,'meadow/ses'))};
+module.exports={image,faceOf,build,patch,lay:pub=>build(path.join(pub,'meadow/ses'))};
 if(require.main===module)build(process.argv[2]).then(o=>console.log(o.join('\n')));

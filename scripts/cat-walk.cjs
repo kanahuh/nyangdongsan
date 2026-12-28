@@ -47,8 +47,8 @@ function eyeFit(o,c,X,Y,center=rig.eye.center,tall=1.15){   // 노랑·초록·�
   let best=blob(o);
   // 호박색 눈: 주황까지 넓혔을 때 눈이 훨씬 온전해지고, 둘레 털에는 주황이 거의 없을 때만 넓힌 범위를 쓴다
   amber=true;{let warm=0,rim=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<w*.1||y<h*.1||y>h*.9){rim++;warm+=iris(o,x0+x,y0+y)}const wide=blob(o);if(warm<=rim*.03&&wide.length>best.length*1.4&&(o===c||blob(c).length<=wide.length*.03))best=wide;else amber=false}   // 감은 그림에도 같은 색이 있으면 눈이 아니라 갈색 털이다
-  // 금빛 눈에 베이지 줄무늬인 폴드만: 털의 주황(31도 아래)은 빼고 진한 금색(33도부터)으로 다시 찾는다
-  if(R.FOLD){amber=false;gold=true;best=blob(o)}
+  // 금빛 눈에 베이지 줄무늬인 폴드와 붉은 갈색 털인 아비시니안만: 털의 주황(31도 아래)은 빼고 진한 금색(33도부터)으로 다시 찾는다
+  if(R.FOLD||process.argv[2]==='아비시니안'){amber=false;gold=true;best=blob(o)}
   const blue=best.filter(i=>{const k=((y0+(i/w|0))*o.w+x0+i%w)*4;return o.d[k+2]>o.d[k]+6&&o.d[k+2]>=o.d[k+1]}).length;
   if(best.length<200||blue>best.length*.6){pale=true;best=blob(o)}   // 샴처럼 옅은 파란 눈
   const left=blob(c).length;if(best.length<200)throw Error('홍채를 찾지 못했습니다');
@@ -56,6 +56,9 @@ function eyeFit(o,c,X,Y,center=rig.eye.center,tall=1.15){   // 노랑·초록·�
   r=Math.max(r,l+(b-t)*.76);   // 동공이 앞쪽 눈꼬리에 붙어 홍채가 끊긴 만큼
   const top=Math.min(t,b-(r-l)*tall);   // 윗부분이 눈꺼풀 그늘에 묻힌 만큼
   const eye=[x0+(l+r)/2,y0+(top+b)/2,(r-l)/2+6,(b-top)/2+6];
+  // 아비시니안 옆모습: 호박색 눈의 위쪽이 털과 같은 주황이라 눈이 작게 잡힌다. 원화에서 잰 눈 테두리(12-23)를 쓴다
+  if(process.argv[2]==='아비시니안'&&Math.hypot(eye[0]-1193,eye[1]-257)<4)eye.splice(0,4,1198,244,29,37);
+  if(process.argv[2]==='아비시니안'&&Math.hypot(eye[0]-949,eye[1]-512)<4)eye.splice(0,4,947,502,27,40);   // 오른쪽 45° 먼 눈
   // 감은 선: 눈 너비 안에서 세로로 가장 어두운 자리를 포물선으로 잇는다
   let pts=[];for(let x=Math.round(eye[0]-eye[2]*.9);x<=eye[0]+eye[2]*.9;x+=2){let m=[1e9,0];for(let y=Math.round(eye[1]-eye[3]*.5);y<=eye[1]+eye[3]*1.05;y++){const v=blur(c,x,y,2)-(blur(c,x,y-12,2)+blur(c,x,y+12,2))/2;if(v<m[0])m=[v,y]}pts.push([(x-eye[0])/eye[2],m[1]])}
   const fit=P=>{const A=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];for(const [x,y] of P){const v=[1,x,x*x];for(let i=0;i<3;i++){for(let j=0;j<3;j++)A[i][j]+=v[i]*v[j];A[i][3]+=v[i]*y}}for(let i=0;i<3;i++){for(let j=0;j<3;j++)if(j!==i){const f=A[j][i]/A[i][i];for(let k=0;k<4;k++)A[j][k]-=f*A[i][k]}}return A.map((r,i)=>r[3]/r[i])};

@@ -59,7 +59,7 @@ const NOSE=.3;   // 앞발이 닿을 때 앞으로 숙인 각도
 const foreAt=(side,t)=>{const q=FORE[side];let i=1;while(i<q.length-1&&t>q[i][0])i++;const a=q[i-1],b=q[i],u=THREE.MathUtils.clamp((t-a[0])/(b[0]-a[0]),0,1);return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]};
 const ease=(x,a=0,b=1)=>(x=THREE.MathUtils.clamp((x-a)/(b-a),0,1),x*x*(3-2*x));
 /* 오른 뒤 가끔 자리 바닥을 긁는다. 그림과 박자는 확정된 스크래쳐 긁기 그대로이고 판만 없다. 앞발을 뻗는 만큼 뒤에 내려앉았다가 다 긁으면 걸어 나와 앉는다 */
-const CLAW={odds:.25,time:5.4,back:{L:.359,R:.457},wait:.5,step:.85},clawAlways=decodeURIComponent(location.hash).startsWith('#긁기');
+const CLAW={odds:.25,time:5.4,back:{L:.349,R:.437},deep:{L:.06,R:.085},reach:.35,wait:.5,step:.85},clawAlways=decodeURIComponent(location.hash).startsWith('#긁기');
 const LOOK=1;   // 오른 뒤 서서 둘러보는 시간
 function spring(c,dt){
   const h=c.hop,S=SPRING,left=(h.x1-h.x0)*right.x+(h.z1-h.z0)*right.z<0,side=left?'L':'R',flat=left?100:40,open=left?104:108;h.t=(h.t??0)+dt;h.low=0;h.a??=0;
@@ -71,7 +71,7 @@ function spring(c,dt){
     return}
   if(h.look!=null){   /* 다 섰다: 눈을 뜬 채 잠깐 둘러보고, 식빵 그림이 준비되면 한 번 깜빡이며 감은 순간에 앉는다 */
     if(h.back&&!h.clawed){h.look+=dt;
-      if(h.look>CLAW.wait){h.claw=(h.claw??0)+dt;c.sayTxt='벅벅 벅벅';if(h.claw>=CLAW.time){h.claw=null;h.clawed=true;h.look=-CLAW.step;h.full=h.back;c.sayTxt=null}}
+      if(h.look>CLAW.wait){h.claw=(h.claw??0)+dt;h.reach=CLAW.reach;c.sayTxt='벅벅 벅벅';if(h.claw>=CLAW.time){h.claw=null;h.clawed=true;h.look=-CLAW.step;h.full=h.back;c.sayTxt=null}}
       return}
     if(h.back){const u=THREE.MathUtils.clamp(1+(h.look+dt)/CLAW.step,0,1),was=h.back;h.back=h.full*(1-u);c.step+=was-h.back;h.steps=Math.min(1,u/.25,(1-u)/.25)}
     h.look+=dt;const loaf=c.code.has('loaf'+side);
@@ -104,7 +104,7 @@ const perchAt=new THREE.Vector3(),perchUp=new THREE.Vector3(),perchTo=new THREE.
 function perch(c,k){
   const h=c.hop,a=h?h.a??0:1;let u=!h?1:h.up?a:1-a;c.perched=u;
   perchAt.copy(k.seat).applyMatrix4(k.grp.matrixWorld);
-  if(h?.back)perchAt.addScaledVector(right,-c.dir*h.back).addScaledVector(perchUp.set(0,1,0).applyQuaternion(camera.quaternion),h.back*.27);   /* 자리의 가운데 깊이가 가장 넓다 */
+  if(h?.back)perchAt.addScaledVector(right,-c.dir*h.back).addScaledVector(perchUp.set(0,1,0).applyQuaternion(camera.quaternion),h.back*(.27+CLAW.deep[c.climbs]/CLAW.back[c.climbs]));   /* 자리의 가운데 깊이가 가장 넓다. deep: 발끝이 앞 테두리에 가리지 않게 더 안쪽에 선다 */
   if(h?.leap){const g=c.grp.position;g.set(h.x0,0,h.z0);const y=(perchAt.y-g.y)*h.y;g.lerp(perchAt,h.u);g.y=y+.5*Math.sin(Math.max(0,h.tilt));c.grp.rotateZ(c.dir*h.tilt);   /* 미는 동안 뒷발이 축이다 */
     if(h.plant>0&&h.leap.t>=1.7){const S=h.leap.side,[fx,fy]=foreAt(S,h.leap.t),n=Math.sin(h.tilt),o=Math.cos(h.tilt);perchUp.set(0,1,0).applyQuaternion(camera.quaternion);
       perchTo.copy(perchAt).sub(g).addScaledVector(right,c.dir*(FORE[S][0][1]-fx*o+fy*n)).addScaledVector(perchUp,-(fx*n+fy*o));g.addScaledVector(perchTo,h.plant)}
@@ -166,10 +166,11 @@ exports.patch=(file,text)=>{if(file==='nyangdongsan.html')return html(text);
   // 타워는 비어 있어도 돌아서 간다. 타고 있는 아이만 지나간다
   if(file==='meadow/paths.js'){const a='  for(const bed of beds){\n';if(text.split(a).length!==2)throw Error('캣타워 paths');
     text=text.replace(a,()=>a+"    if(bed.tower){if(!(cat&&bed.slots[0]===cat&&(cat.onCush!=null||cat.state==='hop')))blocks.push({x:bed.x,z:bed.z,rx:2.4,rz:1.24,object:bed});continue}\n")}
+  if(/^meadow\/gon\/scratch[LR]\.js$/.test(file)){for(const [a,b] of [["const paw=(g,t)=>","let RC=0;const paw=(g,t)=>"],["x=.5-.5*Math.cos(w*PI2),up=","x0=.5-.5*Math.cos(w*PI2),x=x0*(1-RC),up="],["return{x:-x*(g=='n'?150:132)*a,y:-x*18*a-up*34*a,r:-up*.16*a,back:x*a}","const q=RC+x*a;return{x:-q*(g=='n'?150:132),y:-q*18-up*34*a,r:-up*.16*a,back:q}"],["window.shot=h=>show(","window.shot=h=>{RC=+h.reach||0;return show("],[".get('t')||0));document.title='ready'",".get('t')||0))};document.title='ready'"]]){if(text.split(a).length!==2)throw Error('긁기 '+file+' '+a);text=text.replace(a,()=>b)}return text}
   // 도약 그림의 가까운 뒷다리: 무릎 아래만 기울여 발을 fx픽셀 옮긴다
   if(/^meadow\/gon\/hunt[LR]\.js$/.test(file)){for(const [a,b] of [["uniform vec2 g;uniform vec3 T;","uniform float fx;uniform vec2 g;uniform vec3 T;"],["vec2 r=p+vec2(s,-.28*s);","vec2 r=p+vec2(s,-.28*s);r.x+=fx*(1.-smoothstep(740.,860.,p.x))*smoothstep(1130.,1385.,p.y)*step(1.5,layer)*(1.-step(2.5,layer));"],["const show=t=>{if(t<PUSH)low(t);","let FX=0;const show=t=>{gl.uniform1f(U('fx'),FX);if(t<PUSH)low(t);"],["window.shot=h=>{from=h.head?3:0;show(h.t)}","window.shot=h=>{from=h.head?3:0;FX=h.fx||0;show(h.t)}"]]){if(text.split(a).length!==2)throw Error('착지 '+file+' '+a);text=text.replace(a,()=>b)}return text}
   if(file==='meadow/gon-code.js'){const one=(a,b)=>{if(text.split(a).length!==2)throw Error('도약 '+a);text=text.replace(a,()=>b)};
-    one("frame=54}\n","frame=54}\n      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land?hindFix(l.side,l.t):0};frame=54}\n      else if(!turning&&c.hop?.claw!=null){key='scratch'+c.climbs;s={t:Math.min(c.hop.claw,codeTimes.scratch-.001)};frame=49}\n");
+    one("frame=54}\n","frame=54}\n      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land?hindFix(l.side,l.t):0};frame=54}\n      else if(!turning&&c.hop?.claw!=null){key='scratch'+c.climbs;s={t:Math.min(c.hop.claw,codeTimes.scratch-.001),reach:c.hop.reach};frame=49}\n");
     // 착지부터 설 때까지 가까운 뒷발을 서기 그림의 발 자리에 묶는다. 표는 도약 그림에서 그 발이 닿는 점(칸)이다
     one("const mice={","const hindAt={R:[-.47,[.4,-.442],[.55,-.448],[.62,-.468],[.8,-.467],[.88,-.462],[1.68,-.455],[1.7,-.462]],L:[-.53,[.4,-.525],[.55,-.526],[.6,-.514],[.66,-.495],[.7,-.481],[.75,-.456],[.8,-.432],[.88,-.395],[1.68,-.381],[1.7,-.395]]};\nconst hindFix=(side,t)=>{const [to,...q]=hindAt[side];let i=1;while(i<q.length-1&&t>q[i][0])i++;const a=q[i-1],b=q[i],u=Math.max(0,Math.min(1,(t-a[0])/(b[0]-a[0])));return (to-a[1]-(b[1]-a[1])*u)/mice['m'+side].k*(1-smooth(t,1.7,1.77))};\nconst mice={");
     one("      if(!c.goal&&!a)wanted=[];\n","      if(!c.goal&&!a)wanted=[];\n      if(c.climbs&&id==='gon'){wanted=['hunt'+c.climbs,'walk'+c.climbs+'45','loaf'+c.climbs,...c.claws?['scratch'+c.climbs]:[]];for(const k of wanted)get(k,time)}   // 타워로 걸어갈 때 미리 연다\n");
