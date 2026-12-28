@@ -15,7 +15,7 @@ const segs=J=>[0,1,2].map(i=>Math.atan2(J[i+1][1]-J[i][1],J[i+1][0]-J[i][0]));
 // 관절 하나에서 위아래 마디로 나누는 비중
 function legWeights(id,x,y){const J=REST[id].map(toPx),w=[];
   for(const j of [1,2]){const a=J[j-1],b=J[j],c=J[j+1],u=Math.hypot(b[0]-a[0],b[1]-a[1]),v=Math.hypot(c[0]-b[0],c[1]-b[1]);
-    let dx=(b[0]-a[0])/u+(c[0]-b[0])/v,dy=(b[1]-a[1])/u+(c[1]-b[1])/v;const d=Math.hypot(dx,dy);w.push(ss(-(GROUND?90:68)*U4,(GROUND?90:68)*U4,((x-b[0])*dx+(y-b[1])*dy)/d))}
+    let dx=(b[0]-a[0])/u+(c[0]-b[0])/v,dy=(b[1]-a[1])/u+(c[1]-b[1])/v;const d=Math.hypot(dx,dy);w.push(ss(-(GROUND>30?90:68)*U4,(GROUND>30?90:68)*U4,((x-b[0])*dx+(y-b[1])*dy)/d))}
   let dist=1e9;for(let i=0;i<3;i++){const a=J[i],b=J[i+1],l=(b[0]-a[0])**2+(b[1]-a[1])**2,t=Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/l));dist=Math.min(dist,Math.hypot(x-a[0]-t*(b[0]-a[0]),y-a[1]-t*(b[1]-a[1])))}
   const hind=id.endsWith('Hind'),front=!hind&&x>J[0][0],down=ss(J[0][1]-(front?60*U4:10),J[1][1]+20,y);   // 가슴은 다리를 따라 완만하게
   w.push(id==='farFore'?ss(Y0-146*K,Y0-low(72)*K,y):id==='farHind'?1:down*(1-(hind?ss(80*U4,300*U4,dist):front?ss(60*U4,170*U4,dist):ss(62*U4,300*U4,dist))));return w}
@@ -37,7 +37,7 @@ function pose(m,s){const J=s.legs,D={};for(const id of ids){const a=segs(REST[id
   const node=[0,...ang.slice(1).map((a,i)=>(a+ang[i])/2),ang.at(-1)];
   m.v.forEach((o,k)=>{let x=o.x,y=o.y;
     for(const [id,w] of o.legs){const P=D[id].map(d=>{const u=o.x-d[2],v=o.y-d[3];return [d[4]+u*d[0]-v*d[1],d[5]+u*d[1]+v*d[0]]});
-      const q=[0,1].map(i=>mix(mix(mix(P[0][i],P[1][i],w[0]),P[2][i],w[1]),P[3][i],ss(Y0-((GROUND?92:40)+AT[id][1])*K,Y0-((GROUND?58:12)+AT[id][1])*K,o.y)));x+=(q[0]-o.x)*w[2];y+=(q[1]-o.y)*w[2]}
+      const q=[0,1].map(i=>mix(mix(mix(P[0][i],P[1][i],w[0]),P[2][i],w[1]),P[3][i],ss(Y0-((GROUND>30?92:40)+AT[id][1])*K,Y0-((GROUND>30?58:12)+AT[id][1])*K,o.y)));x+=(q[0]-o.x)*w[2];y+=(q[1]-o.y)*w[2]}
     if(o.tail){const [w,i,t,dx,dy]=o.tail,a=mix(node[i],node[i+1],t),c=Math.cos(a),n=Math.sin(a);x+=(mix(T[i][0],T[i+1][0],t)+dx*c-dy*n-o.x)*w;y+=(mix(T[i][1],T[i+1][1],t)+dx*n+dy*c-o.y)*w}
     if(o.ear&&s.ear){const q=toPx(earPoint(CAT,toRig([o.x,o.y]),s.ear));x+=(q[0]-o.x)*o.ear;y+=(q[1]-o.y)*o.ear}
     m.pos[k*2]=x;m.pos[k*2+1]=y})}

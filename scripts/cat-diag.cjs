@@ -1,6 +1,7 @@
 // 새 아이 오른쪽 45° 걷기: node scripts/cat-diag.cjs 이름 "털색과 무늬(영어)" → output/새아이-이름-오른쪽45.html
 // 옆모습 몸(새아이-이름-몸.png)이 먼저 있어야 한다. 단위는 머리 높이 100, x는 가까운 앞다리 어깨에서, y는 바닥에서 위.
 const fs=require('fs'),os=require('os'),path=require('path'),sharp=require('sharp'),R=require('./cat-rig.cjs'),{make,HEAD,LIGHT,FOLDED,LONGCOAT,LONGLEG,longRef,LONGSET,longText}=require('./cat-make.cjs'),{eyeFit,tailLine,bellyPath}=require('./cat-walk.cjs');
+const Q=require('./cat-photo.cjs');
 const {joint,leg,rest,walk,GROUND:GR,low}=R,HX=GR?4:0,root=path.join(__dirname,'..'),W=1024,H=1536,K=4.06,X0=623,GY=1470;
 // 옆모습 걸음을 45°로 투영한다. AT: 네 아이 기준판에서 눈으로 잰 네 발 자리의 중앙값(제안값)
 const TURN=Math.SQRT1_2,AT={nearFore:[0,0],farFore:[38,3],nearHind:[14,8],farHind:[68,14]};
@@ -61,6 +62,7 @@ async function measure(f){
   const paws=runs(Math.round(sole-low(14)*u));if(paws.length===2)[-119+HX,2].forEach((c,i)=>near(((paws[i][0]+paws[i][1])/2-X0)/K,c,7,i?'앞발 자리':'뒷발 자리'));
   const face=runs(Math.round(sole-245*u)).filter(r=>r[1]>X(20)).at(-1);if(face)near((face[1]-face[0])/K,PLUSH?105:85,R.LONG?14:10,'얼굴 폭');
   const eyes=EYES.map((e,i)=>{try{const z=eyeFit(m,m,x=>X0+x*K,y=>sole-y*K,[e[0]+(i?1:1),e[1]]).eye;near((z[0]-X0)/K,e[0],6,'눈 자리');near((sole-z[1])/K,e[1],7,'눈높이');return z}catch{bad.push('눈을 찾지 못함');return null}});
+  bad.push(...await require('./cat-photo.cjs').edge(f));
   return {bad,size:{px:[meta.width,meta.height],ear,sole,head:Math.round(u*100*meta.width/W),eyes}};
 }
 async function build(){
@@ -72,6 +74,7 @@ async function build(){
   const right=(z,h)=>{let x=W-1;while(x>X(0)&&!z.a(x,Math.round(YY(h))))x--;return x},HI=140,LO=R.low(72),top=right(m,HI)-2*K,low=right(f,LO),slope=(right(f,LO-8)-low)/8;
   for(let y=0;y<YY(LO);y++){const h=(Y0-y)/K,t=(HI-h)/(HI-LO),edge=h>HI?0:top*(1-t)**2*(1+2*t)+low*t*t*(3-2*t)+slope*(HI-LO)*t*t*(t-1);
     for(let x=X(0);x<W;x++){const i=(y*W+x)*4+3;f.d[i]=Math.round(f.d[i]*Math.max(0,Math.min(1,(edge-x)/5+.5)))}}
+  if(R.PHOTO){R.photo();for(const z of [m,c,f])R.trimLegs(z.d,W,H,K,Y0,40)}
   const FIT={W,H,K,X0,Y0,farDrop:Y0-(3+GR)*K-far-1,eyes:eyes.map(e=>({eye:e.eye,line:e.line})),tail:tailLine(m,XX,YY,TAIL,K).map(p=>[(p[0]-X0)/K,(Y0-p[1])/K]),name};
   const png=b=>sharp(b.d,{raw:{width:W,height:H,channels:4}}).png().toBuffer(),near=await png(m),B=bellyPath(m,XX,-62,[120,120]);
   const under=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><path d="${B.svg}"/></svg>`)).blur(1.5).png().toBuffer(),belly=await sharp(near).composite([{input:under,blend:'dest-in'}]).png().toBuffer();
@@ -88,7 +91,7 @@ if(require.main===module)(async()=>{
   const t0=Date.now(),log=(...a)=>console.log(`${((Date.now()-t0)/1000).toFixed(0)}초`,...a),dir=fs.mkdtempSync(path.join(os.tmpdir(),'diag-')),G={};for(const k in GUIDE)G[k]=await guide(k,dir);log('틀',dir);
   if(process.argv.includes('--guide'))return;
   const body=file('오른쪽45몸');
-  for(let round=0;round<2&&!fs.existsSync(body);round++){const ok=[];for(const x of await Promise.allSettled([1,2].map(i=>make(longRef('오른쪽45몸')?longText(PROMPT.몸):PROMPT.몸,[G.몸,file('몸'),longRef('오른쪽45몸')||path.join(root,REF),path.join(root,PAWREF)],path.join(dir,`몸-${round*2+i}.png`))))){if(x.status==='rejected'){log(x.reason.message);continue}const m=await measure(x.value);log(path.basename(x.value),JSON.stringify(m.size),m.bad.length?'탈락: '+m.bad.join(', '):'통과');if(!m.bad.length)ok.push(x.value)}if(ok.length)fs.copyFileSync(ok[0],body)}
+  for(let round=0;round<2&&!fs.existsSync(body);round++){const ok=[];for(const x of await Promise.allSettled([1,2].map(i=>make(longRef('오른쪽45몸')?longText(PROMPT.몸):R.PHOTO?PROMPT.몸.replace('IMAGE 2 is the approved cat itself seen from the side; it fixes IDENTITY, coat and painting style.',Q.IDENTITY)+'\n'+Q.STYLE:PROMPT.몸,[G.몸,file(R.PHOTO?'정면앉기':'몸'),longRef('오른쪽45몸')||path.join(root,REF),path.join(root,PAWREF)],path.join(dir,`몸-${round*2+i}.png`))))){if(x.status==='rejected'){log(x.reason.message);continue}const m=await measure(x.value);if(R.PHOTO)m.bad.push(...await Q.same(x.value,file('정면앉기')));log(path.basename(x.value),JSON.stringify(m.size),m.bad.length?'탈락: '+m.bad.join(', '):'통과');if(!m.bad.length)ok.push(x.value)}if(ok.length)fs.copyFileSync(ok[0],body)}
   if(!fs.existsSync(body))throw Error('통과한 몸 없음: '+dir);
   const one=(k,imgs)=>{const o=file('오른쪽45'+k);return fs.existsSync(o)?null:make(PROMPT[k],imgs,o).catch(e=>{log(k,'다시 그림:',e.message);return make(PROMPT[k],imgs,o)})};
   await Promise.all([one('먼다리',[G.먼다리,body,path.join(root,PAWREF)]),one('눈감음',[body])]);log('그림 세 장 완료');

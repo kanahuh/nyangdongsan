@@ -39,6 +39,8 @@ HEAD SIZE FIRST: long fur must not make the head smaller. The cheek and jaw are 
 // 장모종은 확정된 앙고라 옆모습을 털 길이·매끈한 윤곽·다리 털결·옆발의 기준으로 함께 넣는다(12-23)
 // 페르시안은 털이 가장 풍성해 앙고라 윤곽을 따르지 않는다. 첫 옆모습(옆기준)에서 얼굴과 자세만 가져오고 털은 더 길게 한다(12-23 가나 님)
 const PLUSH=/페르시안/.test(name||''),LONGREF=path.join(root,PLUSH?'output/새아이-페르시안-옆기준.png':'output/새아이-터키시앙고라-몸.png'),REF3=R.LONG&&name!=='터키시앙고라'&&fs.existsSync(LONGREF);
+// 12-23 가나 님 옆발 기준. 장모종 지시문에만 있어 12-28 사진 아이의 네 발이 정면 발로 나왔다. 모든 아이에게 넣는다
+const SIDEPAW=`PAWS IN SIDE VIEW (docs #profile-paw). Each paw points RIGHT like the face. The back line of the leg runs smoothly down into the heel with no bulge behind the ankle; the paw extends short and round forward of the ankle. Four toes gathered at the front: the nearest is the largest, the next ones are narrower and partly hidden. Short rounded creases lie only in the front half; heel and side are smooth fur. Never four equal toes fanned across the paw, never a hoof bulging equally on both sides of the ankle.`;
 const body=`${HEAD}IMAGE 1 is a plain mannequin that fixes POSE, PROPORTIONS and the POSITION of every body part. IMAGE 2 is an approved game character that fixes PAINTING STYLE only: do not copy its colour, face, build or seated pose.${REF3&&PLUSH?` IMAGE 3 is THIS SAME CAT in exactly this pose and layer, but with a coat that is TOO SHORT. Keep from IMAGE 3 exactly: face, profile, eye, ears, head size and place, colour, painting style, leg and paw positions, paw shape and the smooth quality of the outline. CHANGE ONE THING, clearly visible at first glance even when the picture is tiny: the coat becomes much longer, thicker and fluffier, a luxurious show Persian. Fill the larger pale outline of IMAGE 1 completely: a huge round ruff that surrounds the cheek and throat and swells over the shoulder and chest like a big soft collar, a long full skirt of belly fur hanging clearly lower than in IMAGE 3, full fluffy breeches behind the thigh, soft long feathering down the back of every leg, and a very thick bushy tail. The larger volume is soft layered fur, not a fatter body. The outline is billowy, rounded and soft, with no pointed tufts. PAWS IN SIDE VIEW stay exactly as in IMAGE 3.`:REF3?` IMAGE 3 is the approved long-haired cat of this same set in EXACTLY this pose and layer. Match it closely in everything except colour, pattern and eye colour: the size and place of head, body, tail, legs and paws, the profile of the face, the coat length, the calm smooth outline of chest, belly, thigh and tail, the long waves of fur on the legs, and the paws. PAWS IN SIDE VIEW, exactly as in IMAGE 3: each paw points right; the nearest toe is one large smooth rounded mass and the next toes are narrow slivers stacked at the front edge; the heel side is smooth with no crease; never four equal toes spread across the paw. The outline has NO pointed tufts anywhere: where IMAGE 3 is smooth, this cat is equally smooth.`:''}
 
 Paint the BODY LAYER of a cut-out puppet: one new original cat in exact right-facing 90 degree side profile, standing, precisely over the mannequin of IMAGE 1.
@@ -50,6 +52,8 @@ ${CANVAS}${R.FOLD?`- Highest point, the top of the folded near ear, y ${Y(281)}.
 - Hip ${P(J.nearHind[0])}, knee ${P(J.nearHind[1])}, hock ${P(J.nearHind[2])}, near hind paw centre ${P(J.nearHind[3])}, paw width ${Math.round(rig.hindWidth*K)}.
 - Back line about y ${Y(221)}. Belly line about y ${Y(99)}, tucked and slim. Tail ${Math.round(rig.tailWidth*K)} px thick through ${rig.tail.map(P).join(', ')}, one soft open curve clear of the back.
 ${R.FOLD?`- EARS ARE FOLDED, the defining feature of this breed: each ear is small, folded tightly forward and down so it lies flat like a little cap on the round skull. Only the furred BACK of the ear is visible, in the coat colour; no pink inner ear, no upright or pointed ear anywhere. The mannequin has no upright ears: keep the space above the skull empty. Near folded ear: rear base ${P([4,262])}, rounded fold ridge ${P([22,281])}, flap tip pointing forward and down ${P([42,264])}. Far ear: only a tiny rounded sliver at ${P([48,279])}.`:`- Near ear: rear base ${P(rig.ears.near.back)}, tip ${P(rig.ears.near.tip)}, front base ${P(rig.ears.near.front)}. Far ear: a narrow sliver just in front of it, tip ${P(rig.ears.far.tip)}.`} Visible eye centre ${P(rig.eye.center)}, ${Math.round(rig.eye.size[0]*K)} wide and ${Math.round(rig.eye.size[1]*K)} high.
+
+${SIDEPAW}
 
 THIS CAT. ${coat}
 
@@ -64,6 +68,8 @@ Paint the FAR LEG LAYER: ONLY the two far legs of the cat of IMAGE 1, precisely 
 ${CANVAS}- Far front leg: rounded shoulder top ${P(J.farFore[0])}, elbow ${P(J.farFore[1])}, wrist ${P(J.farFore[2])}, paw centre ${P(J.farFore[3])}.
 - Far hind leg: rounded thigh top ${P(J.farHind[0])}, knee ${P(J.farHind[1])}, hock ${P(J.farHind[2])}, paw centre ${P(J.farHind[3])}.
 - Soles flat on y ${Y(R.GROUND)}.${R.SHORT?' These legs are SHORT, exactly as in the mannequin; never lengthen them.':''} Paws and lower legs have the same shape, thickness and size as the near legs in IMAGE 1.${R.LONG?`\n- ${LONGLEG}`:''}
+
+${SIDEPAW}
 
 Same cat: same fur colour, pattern, sock height and toes as its near legs, evenly a little deeper in shade because they stand behind. ${LIGHT}
 No outline, shadow, ground, halo, guide lines or text.\n`;
@@ -80,12 +86,13 @@ const longText=t=>t.replace(' The reference cat of another colour is short-haire
 module.exports={body,guide,make,HEAD,LIGHT,FOLDED,LONGCOAT,LONGLEG,longRef,LONGSET,longText};
 if(require.main===module)(async()=>{
   const t0=Date.now(),log=(...a)=>console.log(`${((Date.now()-t0)/1000).toFixed(0)}초`,...a);
-  const near=await guide('near'),farGuide=await guide('far'),style=path.join(root,'output/12-17-검수/26-품종/다시그리기/브리티시-원화.png');
+  const near=await guide('near'),farGuide=await guide('far'),style=R.PHOTO?file('정면앉기'):path.join(root,'output/12-17-검수/26-품종/다시그리기/브리티시-원화.png'),Q=require('./cat-photo.cjs'),face=R.PHOTO&&!REF3?[await Q.profile(path.join(tmp,'옆얼굴.png'))]:[],
+    text=R.PHOTO?body.replace('IMAGE 2 is an approved game character that fixes PAINTING STYLE only: do not copy its colour, face, build or seated pose.',Q.IDENTITY)+`\nMEASURES THAT ARE CHECKED. At mid torso the lower edge of the belly fur is at y ${Y(98)}, not higher: the free legs below it are exactly ${98*K} px. The torso from rump to chest is ${Math.round(245*K)} px long at y ${Y(160)}. Ear tip to chin ${100*K} px.\n`+Q.STYLE+(face.length?'\n'+Q.PROFILE:''):body;
   if(!fs.existsSync(file('몸'))){
     const ok=[];
     for(let round=0;round<3&&!ok.length;round++){   // 통과한 장이 없으면 두 장씩 최대 세 번
-    const tries=await Promise.allSettled([1,2].map(i=>make(body,[near,style,...REF3?[LONGREF]:[]],path.join(tmp,`body${round*2+i}.png`))));
-    for(const r of tries){if(r.status==='rejected'){log(r.reason.message);continue}const m=await walk.measure(r.value);log(path.basename(r.value),JSON.stringify(m.size),m.bad.length?'탈락: '+m.bad.join(', '):'통과');if(!m.bad.length)ok.push([Math.abs(m.size.ratio-1/3),r.value])}}
+    const tries=await Promise.allSettled([1,2].map(i=>make(text,[near,style,...REF3?[LONGREF]:[],...face],path.join(tmp,`body${round*2+i}.png`))));
+    for(const r of tries){if(r.status==='rejected'){log(r.reason.message);continue}const m=await walk.measure(r.value);if(R.PHOTO)m.bad.push(...await Q.same(r.value,file('정면앉기')),...R.LONG||R.SHORT?[]:await Q.build(r.value));log(path.basename(r.value),JSON.stringify(m.size),m.bad.length?'탈락: '+m.bad.join(', '):'통과');if(!m.bad.length)ok.push([Math.abs(m.size.ratio-1/3),r.value])}}
     if(!ok.length){log('통과한 몸이 없습니다. 후보:',tmp);process.exitCode=1;return}
     fs.copyFileSync(ok.sort((a,b)=>a[0]-b[0])[0][1],file('몸'))}
   const need=[['먼다리',far,[file('몸'),farGuide]],['눈감음',eye,[file('몸')]]].filter(a=>!fs.existsSync(file(a[0])));

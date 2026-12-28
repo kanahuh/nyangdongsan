@@ -4,6 +4,10 @@ const root=path.join(__dirname,'..'),K=4,[gx,gy,gw]=rig.guide,W=Math.round(gw*K/
 const RATIO=[.3264,.3385];   // 네 아이 옆모습의 머리/키 최소와 최대
 const load=(f,resize)=>{let s=sharp(f).ensureAlpha();if(resize)s=s.resize(W,H,{fit:'fill'});return s.raw().toBuffer({resolveWithObject:true}).then(({data,info})=>({d:data,w:info.width,h:info.height,a:(x,y)=>x>=0&&y>=0&&x<info.width&&y<info.height&&data[(y*info.width+x)*4+3]>128,l:(x,y)=>{const i=(y*info.width+x)*4;return (data[i]*3+data[i+1]*6+data[i+2])/10}}))};
 const median=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+// 장모종은 발목 뒤로 털이 나와 한도가 넓다. 90° 옆발(docs/verify.md#profile-paw-check): 발이 발목 뒤로 불룩하지 않고 앞으로만 나온다. 정면 발은 앞뒤가 비슷하게 나와 걸린다
+function pawSide(m,long=R.LONG){const runs=y=>{const r=[];let s=-1;for(let x=0;x<=m.w;x++){const v=x<m.w&&m.a(x,y);if(v&&s<0)s=x;if(!v&&s>=0){if(x-s>m.w*.03)r.push([s,x-1]);s=-1}}return r};
+  let sole=m.h-1;while(sole>0&&!runs(sole).length)sole--;const out=runs(Math.round(sole-m.h*.092)).slice(0,2).map(([l,r])=>{let L=l,Q=r;for(let y=Math.round(sole-m.h*.045);y<sole-6;y++)for(const [a,b] of runs(y))if(a<r&&b>l){L=Math.min(L,a);Q=Math.max(Q,b)}return [(l-L)/(r-l),(Q-r)/(r-l)].map(v=>+v.toFixed(2))});
+  return {out,ok:out.length===2&&out.every(([b,f])=>f>=.2&&(long?b<=.22&&f-b>=.04:b<=.12&&f-b>=.2))}}
 async function measure(f){   // 생성본을 늘리거나 줄이지 않은 채로 잰다
   const m=await load(f),bad=[],k=m.w/W,ox=(rig.origin[0]-gx)/4*K*k,at=x=>Math.round(ox+x*K*k);
   let ear=0,nose=0,sole=0;const x0=at(0);
@@ -21,6 +25,7 @@ async function measure(f){   // 생성본을 늘리거나 줄이지 않은 채�
   const runs=y=>{const r=[];let s=-1;for(let x=0;x<=m.w;x++){const q=x<m.w&&m.a(x,y);if(q&&s<0)s=x;if(!q&&s>=0){if(x-s>12)r.push([s,x]);s=-1}}return r};
   for(const y of R.LONG?[64,50,25]:R.SHORT?[36,27,16]:[80,50,25]){const r=runs(Math.round(sole-y*K*k));if(r.length!==2){bad.push(`높이 ${y}에서 다리가 ${r.length}개`);break}}   // 장모종은 배 털이 82까지 내려온다
   const paws=runs(Math.round(sole-9*K*k));if(paws.length===2)['nearHind','nearFore'].forEach((id,i)=>{const c=(paws[i][0]+paws[i][1])/2,e=(c-at(J[id][3][0]))/K/k-5;if(Math.abs(e)>6)bad.push(`${id} 발 자리 ${e.toFixed(1)}`)});
+  bad.push(...await require('./cat-photo.cjs').edge(f));const side=pawSide(m);if(!side.ok)bad.push('옆발이 앞을 향하지 않음 '+JSON.stringify(side.out));
   return {bad,size:{canvas:[m.w,m.h],ear,chin,sole,head,height,ratio:+ratio.toFixed(4),...front?{앞선차이:front}:{}}};
 }
 function tailLine(m,X,Y,start=rig.tail,K=4){   // 틀의 꼬리에서 시작해 실제 꼬리의 한가운데로 옮긴다
@@ -92,18 +97,19 @@ async function build(name){
   const at=k=>path.join(root,`output/새아이-${name}-${k}.png`),size=await measure(at('몸')),m=await load(at('몸'),true),c=await load(at('눈감음'),true),f=await load(at('먼다리'),true);
   const sx=H/size.size.canvas[1],X0=(rig.origin[0]-gx)/4*K,Y0=size.size.sole*sx+K+R.GROUND*K,X=x=>X0+x*K,Y=y=>Y0-y*K;
   const farSole=(()=>{for(let y=H-1;;y--){let n=0;for(let x=0;x<W;x++)n+=f.a(x,y);if(n>=20)return y+1}})();
-  const e=eyeFit(m,c,X,Y);if(e.irisLeft>e.iris*.03)size.bad.push('감은 눈에 홍채가 남음');
+  const e=eyeFit(m,c,X,Y);{const s=pawSide(f);if(!s.ok)size.bad.push('먼 옆발이 앞을 향하지 않음 '+JSON.stringify(s.out))}if(e.irisLeft>e.iris*.03)size.bad.push('감은 눈에 홍채가 남음');
+  if(R.PHOTO){R.photo(true);for(const z of [m,c,f])R.trimLegs(z.d,W,H,K,size.size.sole*sx)}
   const cat={W,H,K,X0,Y0,farDrop:Math.round(size.size.sole*sx-farSole),eye:e.eye,line:e.line,tail:tailLine(m,X,Y).map(p=>[(p[0]-X0)/K,(Y0-p[1])/K]),name};
   const png=b=>sharp(b.d,{raw:{width:W,height:H,channels:4}}).png().toBuffer(),near=await png(m),B=bellyPath(m,X,-90,[300,260],84);
   const under=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><path d="${B.svg}"/></svg>`)).blur(1.5).png().toBuffer(),belly=await sharp(near).composite([{input:under,blend:'dest-in'},{input:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${B.line[0][0]-82}" x2="${B.line[0][0]-34}" y1="0" y2="0"><stop offset="0" stop-opacity="0"/><stop offset="1"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/></svg>`),blend:'dest-in'}]).png().toBuffer();
   {const n=Buffer.from(m.d);size.fold=openFold(n,await sharp(belly).ensureAlpha().raw().toBuffer(),X0,Y0,B.line[0]);var open=await png({d:n})}
   const url=async b=>'data:image/webp;base64,'+(await sharp(b).webp({lossless:true}).toBuffer()).toString('base64'),[n,cl,fa,be]=await Promise.all([open,await png(c),await png(f),belly].map(url));
-  const code=['joint','leg','rest','walk','tailAt','earTurn','earPoint','blinkAt'].map(k=>String(R[k])).join('\n')+`\nconst RIG=${JSON.stringify(rig)},FIT=${JSON.stringify(cat)},IMG=${JSON.stringify({near:n,closed:cl,far:fa,belly:be})};`;
+  const code=['joint','leg','rest',...(R.PHOTO?['stride']:[]),'walk','tailAt','earTurn','earPoint','blinkAt'].map(k=>String(R[k])).join('\n')+`\nconst RIG=${JSON.stringify(rig)},FIT=${JSON.stringify(cat)},IMG=${JSON.stringify({near:n,closed:cl,far:fa,belly:be})};`;
   const page=fs.readFileSync(path.join(__dirname,'cat-walk.html'),'utf8').replace('/*CODE*/',()=>code);
   fs.writeFileSync(path.join(root,`output/새아이-${name}-걷기.html`),page);
   // 왼쪽 90도: 좌우 무늬가 같은 아이만 뒤집어 쓴다. 다른 아이는 왼쪽 원화를 따로 그린다. 디딘 발이 이어지도록 반 박자 어긋나게 시작한다
   if(process.argv.includes('--mirror'))fs.writeFileSync(path.join(root,`output/새아이-${name}-걷기-왼쪽.html`),page.replaceAll('새 아이 걷기','새 아이 왼쪽 걷기').replace('</style>','#stage{transform:scaleX(-1)}</style>').replace('let time=0,phase=0,','let time=0,phase=.5,'));
   return {...size,eye:e,farDrop:cat.farDrop,belly:B.line,tail:cat.tail.map(p=>p.map(Math.round))};
 }
-module.exports={measure,build,K,tailLine,eyeFit,bellyPath};
+module.exports={pawSide,measure,build,K,tailLine,eyeFit,bellyPath};
 if(require.main===module)build(process.argv[2]).then(o=>{console.log(JSON.stringify(o));if(o.bad.length)process.exitCode=1});

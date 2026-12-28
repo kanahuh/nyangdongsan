@@ -13,6 +13,14 @@ if(/페르시안/.test(process.argv[2]||'')){rig.fur={ruff:28,belly:28,thigh:20,
 // 먼치킨만 다리가 짧다: 배에서 바닥까지가 공통 다리의 50%(12-23 가나 님). 머리·몸통·꼬리 좌표는 그대로 두고 바닥을 50 올린다. 선 키는 250이다
 const SHORT=/먼치킨/.test(process.argv[2]||'');
 if(SHORT){const q=(157.5-50)/157.5;rig.ground=50;rig.pawY+=50;rig.fore=rig.fore.map(v=>v*q);rig.hind=rig.hind.map(v=>v*q);for(const k of ['reach','shoulderSlide','hindCenter','lift'])rig[k]*=q}
+// 사진으로 만드는 아이(이름이 '사진'으로 시작, 12-28 가나 님): 배 아래 다리만 10 짧아 선 키가 290이다. 머리·몸통·발 크기는 공통이다
+// 원화는 공통 300 틀로 그리고, 묶을 때 photo()가 틀을 바꾸고 trimLegs()가 그림의 다리만 줄인다. 이미 확정된 아이에게는 쓰지 않는다
+const PHOTO=/^사진/.test(process.argv[2]||''),TRIM=10;
+function photo(gait){const q=(157.5-TRIM)/157.5;rig.ground=TRIM;rig.pawY+=TRIM;rig.fore=rig.fore.map(v=>v*q);rig.hind=rig.hind.map(v=>v*q);for(const k of ['reach','shoulderSlide','hindCenter','lift'])rig[k]*=q;
+  if(gait)rig.gait={reach:22,lift:9,slide:8,fore:0,hind:0,wrist:[8,8,9],wristFar:[-3,5,4],elbow:[8,27],hock:[36,8],hip:7}}
+function trimLegs(d,W,H,K,sole,foot=24){   // 배(100)와 발(foot) 사이만 세로로 줄인다. 배 위와 발은 픽셀 그대로다
+  const s=Buffer.from(d),a=sole-100*K,b=sole-foot*K,g=TRIM*K;for(let y=0;y<H;y++){const v=Math.min(H-1,y<=a?y:y>=b-g?y+g:a+(y-a)*(b-a)/(b-g-a)),Y=Math.floor(v),t=v-Y,n=Math.min(H-1,Y+1),end=y>=b-g&&y+g>H-1;
+    for(let x=0;x<W;x++){const i=(y*W+x)*4,p=(Y*W+x)*4,z=(n*W+x)*4,A=end?0:s[p+3]*(1-t),B=end?0:s[z+3]*t,al=A+B;for(let c=0;c<3;c++)d[i+c]=al?Math.round((s[p+c]*A+s[z+c]*B)/al):0;d[i+3]=Math.round(al)}}return d}
 const GROUND=rig.ground||0;
 // 다리가 짧은 아이의 높이: 배(100) 위는 그대로, 발(24)은 크기 그대로 올리고, 그 사이 다리만 줄인다. 공통 다리면 값이 바뀌지 않는다
 const low=(y,g=GROUND)=>!g||y>=100?y:y<=24?y+g:24+g+(y-24)*(76-g)/76;
@@ -34,6 +42,19 @@ function leg(r,id,u,up){
   return [top,joint(top,low,L[0],L[1],fore?-1:1),low,paw];
 }
 function rest(r){return Object.fromEntries(Object.entries(r.rest).map(([k,u])=>[k,leg(r,k,u,0)]))}
+// 고양이 걸음(사진으로 만드는 아이, 12-28 가나 님): 마디 길이와 원화는 그대로 두고 각도만 바꾼다. 기준은 확정한 쎄쎄 90° 걸음의 각도다
+// 뒷발목 꺾임은 거의 일정하게, 앞 팔꿈치는 디딜 때 편하게 펴고 들 때만 굽힌다. 서 있을 때(amount 0)는 원화 자세 그대로다
+function stride(r,id,u,up,amount){
+  const G=r.gait,fore=id.endsWith('Fore'),L=fore?r.fore:r.hind,A=leg(r,id,r.rest[id],0),m=amount,mix=(a,b)=>a+(b-a)*m,rad=Math.PI/180;
+  const paw=[mix(A[3][0],(fore?r.foreCenter+G.fore:r.hindCenter-r.trunk+G.hind)+u*G.reach),r.pawY+up*G.lift*m],at=a=>[paw[0]-Math.sin(a)*L[2],paw[1]+Math.cos(a)*L[2]];
+  const a0=Math.atan2(A[3][0]-A[2][0],A[2][1]-A[3][1]);
+  if(fore){const V=id==='farFore'&&G.wristFar||G.wrist,low=at(mix(a0,(V[0]+V[1]*u+V[2]*up)*rad)),f=(G.elbow[0]+G.elbow[1]*Math.max(0,up)**.75)*rad,d=Math.sqrt(L[0]*L[0]+L[1]*L[1]+2*L[0]*L[1]*Math.cos(f));
+    const x=mix(A[0][0],u*G.slide),y=mix(A[0][1],low[1]+Math.sqrt(d*d-(x-low[0])**2)),D=Math.hypot(x-low[0],y-low[1]),q=Math.min(1,(L[0]+L[1]-1e-6)/D),top=[low[0]+(x-low[0])*q,low[1]+(y-low[1])*q];
+    return [top,joint(top,low,L[0],L[1],-1),low,paw]}
+  const top=[A[0][0]+(G.hipX||0)*m,A[0][1]+(G.hip||0)*m],bend=a=>{const low=at(a);if(Math.hypot(low[0]-top[0],low[1]-top[1])>L[0]+L[1]-.05)return -9;const k=joint(top,low,L[0],L[1],1);return a-Math.atan2(low[0]-k[0],k[1]-low[1])};   // 발목 꺾임이 정한 값이 되는 발목 마디의 기울기
+  const want=(G.hock[0]+G.hock[1]*up)*rad;let lo=-25*rad,hi=45*rad;for(let i=0;i<40;i++){const c=(lo+hi)/2;bend(c)<want?lo=c:hi=c}
+  const low=at(mix(a0,(lo+hi)/2));return [top,joint(top,low,L[0],L[1],1),low,paw];
+}
 function walk(r,phase,amount=1){   // amount: 0 서 있기, 1 걷기
   const at={nearHind:0,nearFore:.25,farHind:.5,farFore:.75},out={};
   for(const k in at){
@@ -41,7 +62,7 @@ function walk(r,phase,amount=1){   // amount: 0 서 있기, 1 걷기
     if(p<r.duty)u=1-2*p/r.duty;
     else{const t=(p-r.duty)/(1-r.duty),v=-2*(1-r.duty)/r.duty,a=t*t,b=a*t;
       u=-(2*b-3*a+1)+(b-2*a+t)*v+(3*a-2*b)+(b-a)*v;up=Math.sin(Math.PI*t)**2}
-    out[k]=leg(r,k,r.rest[k]+(u-r.rest[k])*amount,up*amount);
+    out[k]=r.gait?stride(r,k,u,up,amount):leg(r,k,r.rest[k]+(u-r.rest[k])*amount,up*amount);
   }
   return out;
 }
@@ -137,6 +158,6 @@ function page(cats){
   const code=[joint,leg,rest,walk,shape,draw,tailAt,earTurn,earPoint,blinkAt].map(String).join('\n')+`\nconst RADII=${JSON.stringify(RADII)},RIG=${JSON.stringify(rig)},CATS=${JSON.stringify(cats)};`;
   return fs.readFileSync(path.join(__dirname,'cat-rig.html'),'utf8').replace('/*CODE*/',()=>code);
 }
-module.exports={FOLD,LONG,SHORT,GROUND,low,TOP,page,rig,leg,rest,walk,check,joint,tailAt,earTurn,earPoint,blinkAt};
+module.exports={PHOTO,photo,trimLegs,stride,FOLD,LONG,SHORT,GROUND,low,TOP,page,rig,leg,rest,walk,check,joint,tailAt,earTurn,earPoint,blinkAt};
 if(require.main===module){const o=check(rig);console.log(JSON.stringify({...o,joints:rest(rig)},(k,v)=>typeof v==='number'?+v.toFixed(1):v));
   if(o.bad.length)process.exitCode=1;else if(process.argv.includes('--build'))build()}
