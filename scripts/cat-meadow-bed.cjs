@@ -1,15 +1,15 @@
-// 가나 님 확정 전(t7h). 빼려면 cat-meadow.cjs의 patch에서 bed( ) 한 겹만 벗긴다. 원본은 output/구름방석-시험초원-코드.tgz
+// 12-28 가나 님 확정, 운영 배포는 승인 전(t7h). 빼려면 cat-meadow.cjs의 patch에서 bed( ) 한 겹만 벗긴다. 원본은 output/구름방석-시험초원-코드.tgz
 // 시험용: 새 아이 한 마리에 구름 방석 하나 · 넓은 초원 · 내려다보는 첫 화면
 const html=t=>{const one=(a,b)=>{const n=t.split(a).length-1;if(n!==1)throw Error(n+'곳: '+a.slice(0,90));t=t.replace(a,()=>b)};
 const every=(a,b,want)=>{const n=t.split(a).length-1;if(n!==want)throw Error(n+'곳(예상 '+want+'): '+a.slice(0,90));t=t.split(a).join(b)};
-one("const CUSH=CUSHP.map(([x,z])=>{",`/* 아이들이 다니는 풀밭. 방석이 늘면 뒤와 옆으로 함께 넓어진다 */
-const AREA=portraitLayout?{wide:6,back:-13}:{wide:11,back:-16};
+one("const CUSH=CUSHP.map(([x,z])=>{",`/* 아이들이 다니는 풀밭. 뒤쪽 끝은 언덕 그림보다 앞에 두고 움직이지 않는다. 방석이 늘면 양옆으로만 넓어진다(12-28 가나 님). more는 처음보다 넓어진 폭 */
+const AREA=portraitLayout?{wide:6,back:-13,more:0}:{wide:11,back:-16,more:0};
 const edge=()=>Math.min(portraitLayout?-6:-4.5,...CUSH.map(k=>k.z-1.6));
 const makeBed=([x,z])=>{`);
 one("return {x,z,r:2*BED,top:.75*BED,flat:1,slots:[null],m,shade};\n});",`return {x,z,r:2*BED,top:.75*BED,flat:1,slots:[null],m,shade};
 };
 const CUSH=CUSHP.map(makeBed);
-/* 아이 한 마리에 방석 하나. 이미 놓인 방석과 겹치지 않는 가장 가까운 빈자리에 놓고, 자리가 없으면 풀밭을 뒤와 옆으로 넓힌다 */
+/* 아이 한 마리에 방석 하나. 이미 놓인 방석과 겹치지 않는 가장 가까운 빈자리에 놓고, 자리가 없으면 풀밭을 양옆으로 넓힌다 */
 const bedLook=(x,z)=>{const k=1/(12-z);return [(x-1.52)*k,(x+1.52)*k,-3.5*k,-2.6*k]};   /* 처음 시점에서 보이는 크기 */
 const bedOver=(a,b)=>{const w=Math.min(a[1],b[1])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[2],b[2]);return w>0&&h>0?w*h/Math.min((a[1]-a[0])*(a[3]-a[2]),(b[1]-b[0])*(b[3]-b[2])):0};
 function addBed(){
@@ -18,12 +18,12 @@ function addBed(){
     let best=null,seed=CUSH.length*7919+17;
     for(let z=AREA.back+2;z<=(portraitLayout?-1:1);z+=.5)for(let x=1.6-AREA.wide;x<=AREA.wide-1.6;x+=.5){
       seed=seed*16807%2147483647;const u=x+(seed%100/100-.5)*.4,v=z+(seed%77/77-.5)*.4,box=bedLook(u,v);
-      if(Math.abs(u)>(12-v)*(portraitLayout?.5:.72))continue;   /* 앞쪽에서 화면 옆으로 너무 멀지 않게 */
+      if(Math.abs(u)>(12-v)*(portraitLayout?.5:.72)+AREA.more)continue;   /* 앞쪽에서 화면 옆으로 너무 멀지 않게 */
       if(CUSH.some(k=>Math.hypot(u-k.x,(v-k.z)*1.4)<4.2||bedOver(box,bedLook(k.x,k.z))>.06)||GIFTS.some(g=>Math.hypot(u-g.x,(v-g.z)*1.4)<3.2))continue;
       const score=Math.hypot(u*.8,v-mid)+seed%50/50*1.5;if(!best||score<best[0])best=[score,u,v];
     }
     if(best){const k=makeBed(best.slice(1));k.wait=k.off=true;CUSH.push(k);return k}
-    AREA.back-=4;AREA.wide+=portraitLayout?1.5:3;
+    AREA.back=-16;AREA.wide+=1.5;AREA.more+=1.5;AREA.petals?.(AREA.wide+(portraitLayout?6:12));   /* 세로 화면의 언덕은 z -18.5에서 시작한다. 방석은 -14까지만 */
   }
 }`);
 // 서 있는 아이 발밑에서 솟지 않게, 비었을 때 나타난다
@@ -32,7 +32,7 @@ one("for(const q of CUSH)q.off=!q.slots","for(const q of CUSH)if(!q.wait)q.off=!
 one("cats.push(cat);pick(cat,true);return cat;","cats.push(cat);while(CUSH.length<cats.length)addBed();pick(cat,true);return cat;");
 // 처음 화면 안에서만 → 돌리고 옮겨서 볼 수 있는 풀밭 전체
 one("if(z<(portraitLayout?-6:-4.5)||z>6)return false;","if(z<edge()||z>6||Math.abs(x)+half>AREA.wide+1.5)return false;");
-one("return l>-.97&&r<.97&&b>-1+2*100/innerHeight;","const reach=portraitLayout?2.2:1.6;return l>-reach&&r<reach&&b>-1+2*100/innerHeight;");
+one("return l>-.97&&r<.97&&b>-1+2*100/innerHeight;","const reach=(portraitLayout?2.2:1.6)+AREA.more*(r-l)/(2*half);return l>-reach&&r<reach&&b>-1+2*100/innerHeight;");
 every("const x=(RND()*2-1)*(portraitLayout?2.6:6.4),z=portraitLayout?-6+RND()*11:-4.5+RND()*8.6;","const [x,z]=anywhere();",3);
 one("/* 쉬는 아이끼리 두는 거리 */",`/* 절반은 앞쪽, 절반은 풀밭 전체에서 고른다. 첫 화면 앞이 비지 않게 한다 */
 const anywhere=()=>RND()<.5?[(RND()*2-1)*(portraitLayout?2.6:6.4),portraitLayout?-6+RND()*11:-4.5+RND()*8.6]:[(RND()*2-1)*AREA.wide,edge()+RND()*(4.1-edge())];
@@ -80,6 +80,19 @@ one("    if(r>closest+1.5)break;","    if(openOnly&&r>4.2&&!found.some(f=>f[5]))
 one("const score=r+walk*.65+","const score=r+walk*.65+Math.max(0,origin.z-z)*.4+");
 one("found.push([score,x,z,tx,tz]);","found.push([score,x,z,tx,tz,!under&&direct&&Math.max(covered,behind)<=(k==='house'&&r>4?r>5?1:.6:.3)]);");
 one("    if(onto>.02)continue;","    if(onto>(k==='scratch'?.3:.12))continue;   /* 방석과 방석 사이에도 놓이게 살짝 스치는 것은 둔다 */");
+/* 확대하지 않고 끌어도 넓어진 만큼 옆을 볼 수 있다 */
+one("THREE.MathUtils.clamp(target.x-focusX,-1.5,1.5)","THREE.MathUtils.clamp(target.x-focusX,-1.5-AREA.more,1.5+AREA.more)");
+/* 풀밭이 넓어지면 꽃잎도 그 옆까지 이어 깐다. 처음 깔린 꽃잎은 그대로 둔다 */
+one("m.visible=false;scene.add(m);FLOWERS.push(m);",`m.visible=false;scene.add(m);FLOWERS.push(m);
+  let laid=wide+6,s4=1225;const r4=()=>(s4=s4*16807%2147483647)/2147483647,had=new Map();spots.forEach(([x,z])=>had.set(cell(x,z),(had.get(cell(x,z))||0)+1));
+  AREA.petals=to=>{
+    to=Math.ceil(to);if(to<=laid)return;const list=[];
+    for(let x=-to;x<to;x++)if(x<-laid||x>=laid)for(let z=-5;z<17;z++)for(let i=had.get(cell(x,z))||0,want=z<3?2+r4()*3:9+r4()*7;i<want;i++)list.push([x+r4(),z+r4(),.034+r4()*.03,r4()*6.283,paints[r4()*paints.length|0]]);
+    laid=to;list.sort((a,b)=>a[1]-b[1]);
+    const g=new THREE.BufferGeometry(),add=(name,size,f)=>g.setAttribute(name,new THREE.Float32BufferAttribute(list.flatMap(f),size));
+    add('position',3,([x,z])=>[x,.03,z]);add('look',2,([,,size,turn])=>[size,turn]);add('paint',3,p=>{color.set(p[4]).convertLinearToSRGB();return [color.r,color.g,color.b]});
+    const more=new THREE.Points(g,m.material);more.frustumCulled=false;more.renderOrder=-50;more.visible=field.visible;scene.add(more);FLOWERS.push(more);
+  };`);
 /* 맨 뒤 방석보다 조금 뒤까지만 다닌다 */
 /* 확대해 지나친 아이의 글자는 이름표와 함께 숨긴다 */
 one("c.tag.style.visibility=vis?'':'hidden';","c.tag.style.visibility=c.say.style.visibility=c.purr.style.visibility=vis?'':'hidden';");
