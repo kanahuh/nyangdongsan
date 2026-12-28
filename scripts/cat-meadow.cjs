@@ -1,7 +1,7 @@
 // 시험용 초원: 운영 코드(origin/main) 위에 코드로 걷는 새 아이만 얹어 내 컴퓨터에서 연다. 운영 파일과 데이터는 바꾸지 않는다.
 // node scripts/cat-meadow.cjs [포트]   → http://localhost:4310  (같은 와이파이의 휴대폰은 화면에 뜨는 주소)
 const fs=require('fs'),os=require('os'),path=require('path'),http=require('http'),{execSync}=require('child_process'),{randomUUID}=require('crypto'),sharp=require('sharp');
-const root=path.join(__dirname,'..'),K2=3.2,PORT=+process.argv[2]||4310;
+const root=path.join(__dirname,'..'),K2=3.2,PORT=+process.argv[2]||4310,ONLY=process.argv[3]?.split(',');   // 뒤에 이름을 붙이면(4311 회색,흰색) 그 아이만 실어 빨리 켠다. 시험할 때만 쓴다
 const {LIPS,grin}=require('./cat-pet.cjs');
 const SIT_SOLE={};   // 앉은 그림의 발바닥 자리. 시작할 때 잰다
 const CATS={'coats/new-munchkin':{name:'먼치킨',swap:'munchkin'},'coats/new-persian':{name:'페르시안',swap:'persian'},'coats/new-norwegian-forest':{name:'노르웨이숲',swap:'norwegian-forest'},'coats/new-ragdoll':{name:'랙돌',swap:'ragdoll'},'coats/new-turkish-angora':{name:'터키시앙고라',swap:'turkish-angora'},'coats/new-scottish-fold':{name:'스코티시폴드',swap:'scottish-fold'},'coats/new-tuxedo':{name:'턱시도',swap:'ksh-09'},'coats/new-mackerel':{name:'고등어',swap:'ksh-06'},'coats/new-cheese':{name:'치즈',swap:'ksh-07'},'coats/new-gray':{name:'회색',swap:'ksh-03'},'coats/new-white':{name:'흰색',swap:'ksh-02'},'coats/new-black':{name:'검정',swap:'ksh-01'},'coats/new-cream':{name:'크림',swap:'ksh-04'},'coats/new-cheese-white':{name:'치즈와흰색',swap:'ksh-08'},'coats/new-tabby':{name:'고등어단색',swap:'ksh-05'},'coats/new-russian-blue':{name:'러시안블루',swap:'russian-blue'},'coats/new-siamese':{name:'샴',swap:'siamese'},'coats/new-british-shorthair':{name:'브리티시',swap:'british-shorthair'},'coats/new-american-shorthair':{name:'아메리칸',swap:'american-shorthair'},'coats/new-bengal':{name:'뱅갈',swap:'bengal'},'coats/new-cow':{name:'젖소',swap:'ksh-10'},'coats/new-calico':{name:'삼색',swap:'ksh-11'},'coats/new-tortie':{name:'카오스',swap:'ksh-12'},'coats/new-abyssinian':{name:'아비시니안',swap:'abyssinian'}};   // 고르기 목록의 어느 아이를 새 아이로 바꾸는지
@@ -10,6 +10,7 @@ const VIEWS={side:'걷기',diag:'오른쪽45',turn:'정면뒤'},LEFT={sideL:'걷
 // 식빵과 웅크려 자기는 그림이 있는 아이만 싣는다. 좌우 무늬가 다른 아이는 양쪽이 다 있어야 싣는다. 잠은 식빵에서 이어지므로 식빵이 있어야 한다
 const has=f=>fs.existsSync(path.join(root,'output/새아이-'+f)),views=name=>{const two=has(name+'왼-몸.png'),ready=k=>has(name+`-${k}-오른쪽.html`)&&(!two||has(name+`왼-${{앉기:'앉기45',물마시기:'물'}[k]||k}몸.png`)&&has(name+`-${k}-왼쪽.html`)),seat=ready('앉기'),loaf=ready('식빵'),curl=loaf&&ready('잠'),drink=seat&&ready('물마시기'),scratch=seat&&['오른쪽','왼쪽'].every(d=>has(name+'-스크래쳐-'+d+'.html'));
   return {...VIEWS,...two?LEFT:{},...seat?{seat:'앉기-오른쪽',...two?{seatL:'앉기-왼쪽'}:{}}:{},...loaf?{loaf:'식빵-오른쪽',...two?{loafL:'식빵-왼쪽'}:{}}:{},...curl?{curl:'잠-오른쪽',...two?{curlL:'잠-왼쪽'}:{}}:{},...drink?{drink:'물마시기-오른쪽',...two?{drinkL:'물마시기-왼쪽'}:{}}:{},...scratch?{scratch:'스크래쳐-오른쪽',...two?{scratchL:'스크래쳐-왼쪽'}:{}}:{}}};
+if(require.main===module&&ONLY)for(const k in CATS)if(!ONLY.includes(CATS[k].name))delete CATS[k];
 // 걷기 그림이 다 갖춰진 아이만 싣는다
 for(const [k,c] of Object.entries(CATS))if(Object.values(views(c.name)).some(v=>!fs.existsSync(path.join(root,`output/새아이-${c.name}-${v}.html`)))){console.log('아직 걷기 그림이 없어 뺌: '+c.name);delete CATS[k]}
 
@@ -127,7 +128,7 @@ async function build(look){
   const f=await sharp(SIT?sit:path.join(root,`output/새아이-${name}-정면몸.png`)).trim().resize(272,SIT?404:430,{fit:'inside'}).toBuffer({resolveWithObject:true});
   const L=Math.floor((280-f.info.width)/2),T=442-4-f.info.height;
   files[look+'.webp']=await sharp(f.data).extend({left:L,right:280-L-f.info.width,top:T,bottom:4,background:'#0000'}).webp({quality:92}).toBuffer();
-  files['rig/'+CATS[look].swap+'.js']=Buffer.from(`export default {${Object.entries(out.kinds).map(([k,v])=>`${k}:{sitSole:${SIT_SOLE[name]||0},layers:${JSON.stringify(v.layers)},${v.nest?`nest:${JSON.stringify(v.nest)},`:''}${v.snack?`snack:${v.snack},`:''}${v.sip?`sip:${v.sip},`:''}make(){${v.code}}}`).join(',\n')}};`);
+  files['rig/'+CATS[look].swap+'.js']=Buffer.from(`export default {${Object.entries(out.kinds).map(([k,v])=>`${k}:{sitSole:${SIT_SOLE[name]||0},layers:${JSON.stringify(v.layers)},${v.nest?`nest:${JSON.stringify(v.nest)},`:''}${v.snack?`snack:${v.snack},`:''}${v.sip?`sip:${v.sip},`:''}make(){${v.code}}}`).concat(await stretch.build(name,CATS[look].swap,K2,files)||[]).join(',\n')}};`);
   return files;
 }
 // 최신 운영 코드에 아직 없는 것만 덧댄다: 시험용 창구(__dbg·__zoom).
@@ -135,15 +136,16 @@ async function build(look){
 function patch(file,text,beds=true){
   const one=(a,b)=>{if(text.split(a).length!==2)throw Error(file+' 한 곳이 아님: '+a);text=text.replace(a,()=>b)};
   if(file==='nyangdongsan.html')one('window.__dbg={cats,CUSH};','window.__dbg={cats,CUSH,GIFTS,placeGift,addGuest,renderer,walkTo,focusOn,camera,petting,setPose,obstacles,resters,clearSegment,detour,walkable,standingPoint};window.__zoom={behindBed,crowded,clouds,BIRDS,FLOWERS,skyPlane,skyWidth,zoom,nearest,controls,zoomBy,updateView};');
-  text=hunt.patch(file,acts.patch(file,text));return load.patch(file,scratch.patch(file,beds?bed(file,text):text,CATS));   // acts: 확정했지만 아직 운영에 없는 동작. hunt: 쎄쎄 쥐돌이 사냥. scratch: 새 아이 스크래쳐. load: 로딩 단축
+  text=hunt.patch(file,acts.patch(file,stall.patch(file,text)));text=load.patch(file,stretch.patch(file,scratch.patch(file,nap.patch(file,beds?bed(file,text):text),CATS),CATS));text=crouch.patch(file,hold.patch(file,text));return beds?tower.patch(file,text):text;   // acts: 확정했지만 아직 운영에 없는 동작. hunt: 쎄쎄 쥐돌이 사냥. scratch: 새 아이 스크래쳐. stretch: 새 아이 기지개. nap: 식빵으로 졸다가 웅크려 자기(t7m, 12-28 가나 님이 시험용 초원에 승인). load: 로딩 단축. stall: 곤지가 돌아설 때 초원이 멈추던 것(t7h, 12-28). hold: 새 그림이 늦어도 옛 웅크린 그림으로 넘기지 않음(t7m, 12-28). tower: 기본 소품 캣타워(t76, 12-28). crouch: 타워에 뛰기 직전 몸 낮추기(t76, 12-28). 방석 위에 얹히므로 ?bed=0이면 함께 빠진다
 }
-const acts=require('./cat-meadow-acts.cjs'),hunt=require('./cat-meadow-hunt.cjs'),bed=require('./cat-meadow-bed.cjs'),load=require('../output/로딩단축-patch.cjs'),scratch=require('./cat-meadow-scratch.cjs');   // load: 로딩 단축 세 가지(t7h, 12-24 가나 님이 시험용 초원에 승인).   // bed: 구름 방석 시험, 가나 님 확정 전
+const acts=require('./cat-meadow-acts.cjs'),hunt=require('./cat-meadow-hunt.cjs'),bed=require('./cat-meadow-bed.cjs'),nap=require('./cat-meadow-nap.cjs'),stall=require('../output/초원멈춤-수정제안.cjs'),load=require('../output/로딩단축-patch.cjs'),scratch=require('./cat-meadow-scratch.cjs'),stretch=require('./cat-meadow-stretch.cjs'),tower=require('./cat-meadow-tower.cjs'),hold=require('./cat-meadow-hold.cjs'),crouch=require('./cat-meadow-crouch.cjs');   // load: 로딩 단축 세 가지(t7h, 12-24 가나 님이 시험용 초원에 승인).   // bed: 구름 방석, 12-28 가나 님 확정(배포 전)
 module.exports={read,build,patch,CATS};
 if(require.main===module)(async()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nyang-')),base='83b1e4c';   // 12-25 운영 코드(곤지·잼잼·쎄쎄·랄의 확정 동작, 쉬는 시간, 톡톡 안내까지 들어 있다). 운영이 바뀌면 이 값을 올리고 patch에서 이미 들어간 것을 뺀다
   // 끝날 때 이 서버가 만든 복사본 하나만 지운다(하나에 약 60MB)
   process.on('exit',()=>fs.rmSync(dir,{recursive:true,force:true}));for(const k of ['SIGINT','SIGTERM','SIGHUP'])process.on(k,()=>process.exit(0));
   execSync(`git archive ${base} public | tar -x -C "${dir}"`,{cwd:root,shell:'/bin/bash'});acts.lay(path.join(dir,'public'));await hunt.lay(path.join(dir,'public'));
+  fs.cpSync(path.join(root,'output/랄-이마줄-초원그림-1228'),path.join(dir,'public/meadow/ral'),{recursive:true});   // 랄 자는 얼굴: 이마의 짙은 갈색 줄을 뺀 그림(12-28 가나 님 확정, 배포 전)
   const files=Object.assign({},...await Promise.all(Object.keys(CATS).map(build))),cats=[],gifts=[];
   const type={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',svg:'image/svg+xml',png:'image/png',json:'application/json'};
   // 켤 때 그림을 모두 만드느라 CPU를 2분 넘게 쓴다. 덧댄 초원 코드(patch)만 고쳤으면 다시 켜지 않고 새로고침하면 된다
@@ -161,8 +163,9 @@ if(require.main===module)(async()=>{
         return send({error:'unavailable'},503);
       }
       const f=p==='/'||p.startsWith('/cats/')?'nyangdongsan.html':p.slice(1),ext=f.split('.').pop(),k=f.replace(/^meadow\//,'');
-      let body=files[k]??(load.images[k]&&fs.readFileSync(load.images[k]));   // 주소 끝에 ?bed=0을 붙이면 구름 방석 시험을 뺀 초원이 열린다
+      let body=files[k]??(load.images[k]&&fs.readFileSync(load.images[k]))??await tower.image(k);   // 주소 끝에 ?bed=0을 붙이면 구름 방석 시험을 뺀 초원이 열린다
       if(f==='meadow/cat-meadow.js')body=fs.readFileSync(path.join(__dirname,'cat-meadow.js'),'utf8').replace('/*PACKS*/',()=>Object.entries(CATS).map(([k,c])=>`'${k}':'${c.swap}'`).join());
+      if(body&&ext==='js')body=fresh()(f,body.toString(),u.searchParams.get('bed')!=='0');   // 새 아이 코드에도 덧댄다
       if(!body){const at=path.normalize(path.join(dir,'public',f));if(!at.startsWith(path.join(dir,'public')+path.sep)||!fs.existsSync(at)||!fs.statSync(at).isFile()){r.writeHead(404);return r.end()}
         body=fs.readFileSync(at);if(ext==='html'||ext==='js'||ext==='css')body=fresh()(f,body.toString(),u.searchParams.get('bed')!=='0')}
       r.writeHead(200,{'Content-Type':type[ext]||'application/octet-stream','Cache-Control':'no-store'});r.end(body);
