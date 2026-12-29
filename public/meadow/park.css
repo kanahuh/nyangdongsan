@@ -26,11 +26,11 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
 .ntag .in .pl {font-size:13.8px;padding:3px 10px 4px;color:#503a2b;background:#fffdf2;border-color:#f3d7a0;box-shadow:0 3px 6px #51381420}
 .ntag .in .pl em {font-size:10.6px;color:#93663e}
 .ntag .in .w {width:26px;height:19px;margin:0 -5px}
-#card {width:min(410px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:24px 22px;
+#card,#contact {width:min(410px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:24px 22px;
   background:var(--paper);border-radius:30px;color:var(--ink);text-align:center;box-shadow:0 15px 60px #2835273b}
-#card::backdrop {background:#26353960;backdrop-filter:blur(3px)}
-#closeBtn {position:absolute;right:12px;top:12px;border-radius:50%;font-size:26px;width:40px;height:40px;line-height:1;color:#695d4e;background:#f3eedf}
-#cn {font:700 30px/1.18 var(--hand);margin:6px 25px}
+#card::backdrop,#contact::backdrop {background:#26353960;backdrop-filter:blur(3px)}
+#closeBtn,#contact .close {position:absolute;right:12px;top:12px;border-radius:50%;font-size:26px;width:40px;height:40px;line-height:1;color:#695d4e;background:#f3eedf}
+#cn,#contact h2 {font:700 30px/1.18 var(--hand);margin:6px 25px}
 #cd {margin:6px auto 0;font-size:14px;line-height:1.65;color:#73604b;word-break:keep-all}
 #cd:empty {display:none}
 #face {height:106px;max-width:50%;object-fit:contain}
@@ -72,6 +72,33 @@ button:focus-visible {outline:3px solid #266a96;outline-offset:3px}
  #face,#choices img,#gifts img {height:44px}
  #gifts button,#choices button {padding:5px 1px}
 }
+
+/* 문의하기 */
+#contactBtn {flex:none;min-height:44px;padding:0 16px;border-radius:32px;background:var(--paper);box-shadow:var(--shade);font-size:15px;font-weight:700;white-space:nowrap;pointer-events:auto}
+body.greeting #contactBtn {visibility:hidden}
+#contact {box-sizing:border-box;width:min(400px,calc(100vw - 32px));padding:24px 20px 20px}
+#contact h2 {font-size:25px;margin:4px 34px 14px;outline:0}
+#contact form {display:grid;text-align:left}
+#contact label {margin:0 4px 6px;font-size:15px;font-weight:700}
+#contact small {font-size:13px;font-weight:400;color:#73604b}
+#contact textarea,#contact input {box-sizing:border-box;width:100%;margin:0;padding:11px 14px;border:1.5px solid #cbbf9f;border-radius:14px;background:#fff;color:inherit;font:inherit;font-size:16px;line-height:1.5}
+#contact textarea {height:132px;resize:none}
+#contact input {min-height:48px}
+#contact :is(textarea,input)::placeholder {color:#7d6b57;opacity:1}
+#contact :is(textarea,input):focus-visible {outline:3px solid #266a96;outline-offset:2px}
+#contact [aria-invalid] {border-color:#b3402c}
+#contactCount {justify-self:end;margin:4px 4px 8px;font-size:13px;color:#73604b}
+#contact p {margin:0;font-size:15px;line-height:1.55;color:#73604b;word-break:keep-all}
+#contact #contactUse {margin:6px 4px 0;font-size:13.5px}
+#contact #contactNote {margin:10px 4px 0;font-size:14.5px;font-weight:700;color:#9c3522}
+#contactNote:empty {display:none}
+#contact .send {width:100%;min-height:48px;margin-top:16px;border-radius:32px;background:var(--sun);font-size:17px;font-weight:700}
+#contact .send[aria-disabled] {cursor:wait;opacity:.6}
+@media (hover:hover){
+ #contactBtn:hover {background:#e4efd4}
+ #contact .send:not([aria-disabled]):hover {background:#ffc05b}
+}
+@media (max-width:360px) {#contact h2 {font-size:22px}}
 
 #choices button,#cn {overflow-wrap:anywhere}
 #dock {max-width:calc(100% - 12px)}

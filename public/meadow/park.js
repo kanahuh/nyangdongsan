@@ -1,5 +1,6 @@
 import {petTotal,refreshPets} from './petting.js';
 import {photoOf,makePhotos} from './photos.js';
+import {bindContact} from './contact.js';
 
 export function bindPark({shown=()=>[],cats,gifts,placeGift,count,comeClose}) {
   const byId = id => document.getElementById(id);
@@ -92,6 +93,7 @@ export function bindPark({shown=()=>[],cats,gifts,placeGift,count,comeClose}) {
     list.append(button);
   }
   list.append(Object.assign(document.createElement('p'),{textContent:'선물은 7일 동안 곁에 놓여 있어요. 츄르는 먹으면 사라져요.'}));
+  bindContact();
   byId('find').onclick=chooseCat;
   byId('closeBtn').onclick=()=>panel.close();
   give.onclick=()=>{

@@ -384,7 +384,7 @@ function makeRig(shared,renderer){
       if(limb||c.stretched){   // 누르는 자리와 그림자를 뻗은 몸만큼 넓히고, 이름표를 귀 끝에 붙인다
         const w=VIEW[box][4],h=tall(box,R);c.stretched=!!limb;c.mesh.scale.x=w*U;
         if(limb){const S=reach.R,i=Math.min(2,Math.floor(far)),g=f=>S.pc([0,1,2,3].map(f),i,far-i),P=S.D.pt,[nx,ny]=[S.S*R.at.near[0],S.S*(R.at.near[1]-S.TOP)],x0=nx-w/2*S.K,x1=nx+w/2*S.K+g(j=>j?S.RIGHT[j]-S.RIGHT[1]:0)+(far>1?S.RIGHT[1]-(nx+w/2*S.K):far*(S.RIGHT[1]-(nx+w/2*S.K)));
-          const X=v=>flip<0?1-(v-x0)/(x1-x0):(v-x0)/(x1-x0),Y=v=>1-(ny-v)/(h*S.K),a=X(g(j=>P.eNo[j][0])),b=X(g(j=>P.eFo[j][0])),e=g(j=>Math.min(P.eNo[j][1],P.eNi[j][1],P.eFi[j][1],P.eFo[j][1]));
+          const X=v=>flip<0?1-(v-x0)/(x1-x0):(v-x0)/(x1-x0),Y=v=>1-(ny-v)/(h*S.K),a=X(g(j=>P.eNo[j][0])),b=X(g(j=>P.eFo[j][0])),e=g(j=>P.ear?P.ear[j][1]:Math.min(P.eNo[j][1],P.eNi[j][1],P.eFi[j][1],P.eFo[j][1]));
           c.mesh.scale.x=(x1-x0)/S.K*U;c.mesh.position.x=((x0+x1)/2-nx)/S.K*U*flip;rig.face=[Math.min(a,b),Y(e),Math.max(a,b),Y(g(j=>P.nose[j][1])+70)]}}
       if(far>0)drawReach(far,flip,R.at.near);
       return box;

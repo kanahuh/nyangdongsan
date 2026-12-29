@@ -1976,7 +1976,7 @@ const tapHint=bindTapHint({cats,place:hintSpot,at:(x,y)=>catAt(x,y),
   seat(c){if(c.cush!=null)releaseBed(c);c.via=null;c.groomT=0;c.state='idle';setPose(c,'sit');c.t=8}});
 /* 첫 인사(12-28 가나 님): 잼잼이 앞으로 걸어와 앉는다. 4초 안에 못 오면 가까이 앉은 아이가 대신한다 */
 const greet=(()=>{
-  let c=null,spot=null,until=0,told=null,met=false,petted=false,again=0,since=0,quiet=0;
+  let c=null,spot=null,until=0,told=null,met=false,petted=false,again=0,since=0,quiet=0,tapped=0;
   const at=new THREE.Vector3(),px=(x,y,z)=>{at.set(x,y,z).project(camera);return [(at.x+1)/2*innerWidth,(1-at.y)/2*innerHeight]};
   const free=o=>o.mesh.visible&&(!o.code||o.fresh&&o.code.live&&o.code.ready)&&(o.state==='idle'||o.state==='walk')&&o.onCush==null&&!o.transition?.length&&!o.act&&!o.goal&&!o.want&&!o.hop;
   /* 창에 가리지 않고 몸이 다 보이는 자리 */
@@ -2016,8 +2016,8 @@ const greet=(()=>{
     },
     leave(){if(c?.state==='idle')c.t=Math.max(c.t,2);c=spot=told=null;met=true;tapHint.greet(null)},
     petted(o){if(met&&o===c&&told){if(!petted)since=performance.now();petted=true;quiet=0;if(spot){spot=null;tapHint.greet(o)}}},
-    /* 인사하는 아이는 한 번만 닿아도 쓰다듬는다. 카드는 열지 않는다 */
-    touch(e){if(!told||!c||e.button===2||catAt(e.clientX,e.clientY)!==c)return false;if(!petting.down(e))petting.begin(c,e);return true},
+    /* 인사하는 아이는 한 번만 닿아도 쓰다듬는다. 다시 두드리면 하트도 다시 뜬다. 카드는 열지 않는다 */
+    touch(e){if(!told||!c||e.button===2||catAt(e.clientX,e.clientY)!==c)return false;const now=performance.now();if(!petting.down(e)||now-tapped>600){tapped=now;petting.begin(c,e)}return true},
     look(){
       if(!c)return;
       if(spot){
