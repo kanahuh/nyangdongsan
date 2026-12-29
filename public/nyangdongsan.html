@@ -610,9 +610,9 @@ function makeTower([kind,x,z,face,color]){
   const at=([px,py])=>[(px-475)*TS*flip,(foot-py)*TS],put=(m,o)=>{m.material.depthTest=false;m.renderOrder=o;scene.remove(m);grp.add(m);return m};
   const m=put(paper(map,2),2);m.scale.set(950*TS,950*TS,1);m.position.set(0,(foot-475)*TS,0);
   /* 앞 테두리: 같은 그림에서 rim 아래 띠만 한 번 더 그린다 */
-  const edge=[...rim,[rim.at(-1)[0],low],[rim[0][0],low]],geo=new THREE.ShapeGeometry(new THREE.Shape(edge.map(p=>new THREE.Vector2(...at(p))))),uv=geo.attributes.uv,pos=geo.attributes.position;
+  const edge=[...rim,[rim.at(-1)[0],low],[rim[0][0],low]],CUT=560,cutY=(()=>{const i=rim.findIndex(p=>p[0]>560),[a,b]=[rim[i-1],rim[i]];return a[1]+(b[1]-a[1])*(560-a[0])/(b[0]-a[0])})(),geo=new THREE.ShapeGeometry([[...rim.filter(p=>p[0]<CUT),[CUT,cutY],[CUT,low],[rim[0][0],low]],[[CUT,cutY],...rim.filter(p=>p[0]>CUT),[rim.at(-1)[0],low],[CUT,low]]].map(q=>new THREE.Shape(q.map(p=>new THREE.Vector2(...at(p)))))),uv=geo.attributes.uv,pos=geo.attributes.position;
   for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/(950*TS)+.5,(pos.getY(i)-(foot-475)*TS)/(950*TS)+.5);
-  const front=put(paper(map,3),3);front.geometry.dispose();front.geometry=geo;front.visible=false;
+  const front=put(paper(map,3),3);front.geometry.dispose();front.geometry=geo;front.visible=false;{const b=front.userData.back=put(paper(map,3),3);b.geometry.dispose();b.geometry=geo.clone();b.geometry.setDrawRange(geo.groups[1].start,geo.groups[1].count);b.visible=false}
   /* 내려오려고 낮출 때 꼬리가 목 뒤로 지나가게, 머리와 목과 안쪽 테두리 윤곽대로 한 번 더 그린다(잼잼은 꼬리가 길어 머리까지 닿는다) */
   const box=(a,b,y)=>new THREE.Shape([[a,y],[b,y],[b,low],[a,low]].map(p=>new THREE.Vector2(...at(p)))),neck=[[60,0],[300,0],[300,440],[284,462],[268,474],[252,486],[243,490],[247,504],[256,520],[270,533],[285,543],[300,551],[318,557],[335,563],[352,572],[374,589],[374,low],[60,low]],wingGeo=new THREE.ShapeGeometry([kind==='dino'?new THREE.Shape(neck.map(p=>new THREE.Vector2(...at(p)))):box(rim[0][0]-150,rim[0][0]+1,rim[0][1]-300),box(rim.at(-1)[0]-1,rim.at(-1)[0]+150,rim.at(-1)[1]-300)]),wu=wingGeo.attributes.uv,wp=wingGeo.attributes.position;
   for(let i=0;i<wu.count;i++)wu.setXY(i,wp.getX(i)/(950*TS)+.5,(wp.getY(i)-(foot-475)*TS)/(950*TS)+.5);
@@ -654,7 +654,7 @@ const foreAt=(fore,side,t)=>{const q=fore[side];let i=1;while(i<q.length-1&&t>q[
 const ease=(x,a=0,b=1)=>(x=THREE.MathUtils.clamp((x-a)/(b-a),0,1),x*x*(3-2*x));
 const LOOK=1;   // 오른 뒤 서서 둘러보는 시간
 /* 켠 아이는 오른쪽으로 오를 때 걷기 그림의 관절로 뛴다(cat-meadow-leap.cjs의 ON) */
-const LEAPON={"coats/new-cheese":{"name":"치즈","up":"RL","down":"RL"}},kitOf=c=>c.art.rig?.leap??c.code?.kit,rigHop=c=>{const h=c.hop;return h.rig??=!!(kitOf(c)&&LEAPON[c.art.id]?.[h.up?'up':'down'].includes((h.x1-h.x0)*right.x+(h.z1-h.z0)*right.z<0?'L':'R'))};
+const LEAPON={"coats/new-cheese":{"name":"치즈","up":"RL","down":"RL"},"coats/new-mackerel":{"name":"고등어","up":"RL","down":"RL"},"coats/new-tabby":{"name":"고등어단색","up":"RL","down":"RL"},"coats/new-gray":{"name":"회색","up":"RL","down":"RL"},"coats/new-white":{"name":"흰색","up":"RL","down":"RL"}},kitOf=c=>c.art.rig?.leap??c.code?.kit,rigHop=c=>{const h=c.hop;return h.rig??=!!(kitOf(c)&&LEAPON[c.art.id]?.[h.up?'up':'down'].includes((h.x1-h.x0)*right.x+(h.z1-h.z0)*right.z<0?'L':'R'))};
 const rigLeaps=new WeakMap(),leapsOf=c=>{if(LEAPS[c.art.id])return LEAPS[c.art.id];const k=kitOf(c);if(!k)return null;if(!rigLeaps.has(k)){const m={};rigLeaps.set(k,{fore:{get R(){return m.R??=k.fore('R')},get L(){return m.L??=k.fore('L')}},get up(){return k.up}})}return rigLeaps.get(k)};
 function spring(c,dt){
   const kit=rigHop(c)?kitOf(c):null,rig=kit&&c.art.rig?.leap;
@@ -1096,11 +1096,11 @@ function sortDrawings(){
     for(const [i,k] of CUSH.entries())if(!k.off&&(i===(c.onCush??c.cush)&&(!k.tower||c.state!=='walk')||!k.tower&&Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.5))d=Math.min(d,far(k.x,k.z)-.01);
     list.push([d,c.mesh,c]);
   }
-  for(const k of CUSH)if(k.tower)k.front.visible=k.wing.visible=k.ends.visible=false;
+  for(const k of CUSH)if(k.tower)k.front.userData.back.visible=k.front.visible=k.wing.visible=k.ends.visible=false;
   list.sort((a,b)=>b[0]-a[0]).forEach(([,m,c],i)=>{
     m.renderOrder=100+i;
     if(!c)return;
-    const on=towerOf(c);if(on&&!(c.hop&&Math.abs((c.hop.up?c.hop.z0:c.hop.z1)-on.z)>.5)){on.front.visible=true;on.front.renderOrder=on.wing.renderOrder=on.ends.renderOrder=m.renderOrder+.9;on.ends.visible=false;on.wing.visible=!!c.hop&&!c.hop.up&&!!c.hop.leap&&!((c.hop.a??0)>.3);if(c.hop?.leap&&!c.hop.up&&c.hop.a>.15)on.front.visible=false;if(c.hop?.rig&&!c.hop.up&&c.hop.leap?.t>1.75)on.front.renderOrder=m.renderOrder-.05;{const w=on.wing.geometry;w.setDrawRange(0,c.hop?.rig&&!c.hop.up&&c.hop.leap?.t>1.75?w.groups[0].count:Infinity)};on.nap.renderOrder=m.renderOrder-.1}   /* 앞 테두리는 자는 아이 앞 */
+    const on=towerOf(c);if(on&&!(c.hop&&Math.abs((c.hop.up?c.hop.z0:c.hop.z1)-on.z)>.5)){on.front.visible=true;on.front.renderOrder=on.wing.renderOrder=on.ends.renderOrder=m.renderOrder+.9;on.ends.visible=false;on.wing.visible=!!c.hop&&!c.hop.up&&!!c.hop.leap&&!((c.hop.a??0)>.3);if(c.hop?.leap&&!c.hop.up&&c.hop.a>.15)on.front.visible=false;if(c.hop?.rig&&!c.hop.up&&c.hop.leap?.t>1.75)on.front.renderOrder=m.renderOrder-.05;{const g=on.front.geometry,l=c.hop?.up&&c.hop.leap,up=!!l&&(!l.land||l.t>1.73),b=on.front.userData.back;g.setDrawRange(0,up?g.groups[0].count:Infinity);b.visible=up;b.renderOrder=m.renderOrder-.05;b.material.color.copy(on.front.material.color)}{const w=on.wing.geometry;w.setDrawRange(0,c.hop?.rig&&!c.hop.up&&c.hop.leap?.t>1.75?w.groups[0].count:Infinity)};on.nap.renderOrder=m.renderOrder-.1}   /* 앞 테두리는 자는 아이 앞 */
     c.tongue.renderOrder=m.renderOrder+.3;c.art.rig?.order(m.renderOrder);c.code?.kit?.order(m.renderOrder);
     if(c.art.motion?.packet)c.art.motion.packet.renderOrder=m.renderOrder+.2;
     const wave=c.act?.g.m.userData.wave;
