@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
-import {duration,ownerOf,store,status,start,finish,cancel,image,publish,generated,localEnabled,book,booked,land,home}
+import {duration,ownerOf,store,status,start,finish,cancel,image,publish,generated,localEnabled,book,booked,land,home,limits}
   from '../app/api/portraits/jobs.js';
 
 process.env.NYANG_DB=':memory:';
@@ -54,12 +54,30 @@ check('실패와 3분 경계, 재시도, 제한 횟수',db=>{
   assert.equal(status(db,a,1000+duration-1).state,'pending');
   assert.equal(status(db,a,1000+duration).state,'failed');
   assert.equal(finish(db,first.id,drawing),0);
-  for(let n=1;n<6;n++){
-    const job=start(db,a).job;
-    assert.equal(finish(db,job.id,null),1);
-    assert.equal(status(db,a).state,'failed');
-  }
-  assert.equal(start(db,a).code,429);
+  const second=start(db,a).job;
+  assert.equal(finish(db,second.id,null),1);
+  assert.equal(status(db,a).state,'failed');
+});
+check('하루 상한: 한 사람 3회, 전체 6회. 실패와 취소도 세고 한국 자정에 새로 센다',db=>{
+  const noon=Date.parse('2026-12-29T12:00:00+09:00'),other=ownerOf(randomUUID());
+  finish(db,start(db,a,noon).job.id,null,noon);
+  for(let n=0;n<2;n++)cancel(db,a,start(db,a,noon).job.id);
+  assert.equal(start(db,a,noon).code,429);
+  for(let n=0;n<3;n++)cancel(db,b,start(db,b,noon).job.id);
+  assert.equal(start(db,other,noon).code,429);
+  assert.equal(start(db,a,Date.parse('2026-12-29T23:59:59+09:00')).code,429);
+  assert.equal(start(db,a,Date.parse('2026-12-30T00:00:00+09:00')).code,202);
+});
+check('상한은 환경 변수로 바꾸고, 잘못된 값이면 기본값을 쓴다',db=>{
+  try{
+    process.env.NYANG_PORTRAIT_DAILY='0';
+    assert.equal(start(db,a).code,429);
+    process.env.NYANG_PORTRAIT_DAILY='many';process.env.NYANG_PORTRAIT_PER_PERSON='-1';
+    assert.deepEqual(limits(),{day:6,person:3});
+    process.env.NYANG_PORTRAIT_PER_PERSON='1';
+    cancel(db,a,start(db,a).job.id);
+    assert.equal(start(db,a).code,429);
+  }finally{delete process.env.NYANG_PORTRAIT_DAILY;delete process.env.NYANG_PORTRAIT_PER_PERSON;}
 });
 check('등록을 먼저 끝낸 아이는 완성되는 순간 초원에 나온다',db=>{
   const {id}=start(db,a).job;

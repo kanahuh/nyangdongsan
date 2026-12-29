@@ -3,6 +3,7 @@
 # its build output separate. Do not use Supabase. Only --fast reads one secret:
 # the OpenAI key, to draw with the paid image API. NYANG_PORTRAIT_CAP (달러)가
 # 필요하고, 장부의 합계가 그 금액에 닿으면 더 그리지 않는다.
+# 하루 횟수는 NYANG_PORTRAIT_DAILY(전체, 기본 6)와 NYANG_PORTRAIT_PER_PERSON(한 사람, 기본 3)으로 바꾼다.
 set -eu
 cd "$(dirname "$0")/.."
 if [ -n "${VERCEL:-}" ]; then echo "로컬 개발 Mac에서만 열 수 있습니다." >&2; exit 1; fi

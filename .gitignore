@@ -22,6 +22,7 @@
 
 # 시안·검수 결과물 (로컬 보관)
 /output/
+/.local/
 
 # misc
 .DS_Store

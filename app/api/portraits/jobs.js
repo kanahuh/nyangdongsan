@@ -6,6 +6,12 @@ import { styleGuide } from './prompt.js';
 
 export const duration=180000;
 export const keyName='nyang-drawing';
+// 하루에 새로 그릴 수 있는 횟수. 실패하거나 취소한 것도 센다(비용이 이미 들었을 수 있다). 한국 시간 자정에 새로 센다.
+// 값이 없거나 숫자가 아니면 기본값을 쓴다. 0이면 아무도 그리지 못한다.
+const limit=(name,usual)=>/^\d+$/.test(process.env[name]??'')?Number(process.env[name]):usual;
+export const limits=()=>({day:limit('NYANG_PORTRAIT_DAILY',6),person:limit('NYANG_PORTRAIT_PER_PERSON',3)});
+const nine=9*3600000;
+export const today=now=>Math.floor((now+nine)/86400000)*86400000-nine;
 const nonce=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const generated=look=>typeof look==='string' && look.startsWith('generated/') && nonce.test(look.slice(10));
 export function localEnabled(request){
@@ -43,7 +49,8 @@ export function start(db,owner,now=Date.now()){
   try{
     const prior=status(db,owner,now);
     if(prior && ['pending','ready'].includes(prior.state))return {job:prior,code:409};
-    if(db.prepare('SELECT COUNT(*) n FROM drawings').get().n>=6)return {job:null,code:429};
+    const {day,person}=limits(),used=db.prepare('SELECT COUNT(*) n,COALESCE(SUM(owner=?),0) mine FROM drawings WHERE startedAt>=?').get(owner,today(now));
+    if(used.n>=day||used.mine>=person)return {job:null,code:429};
     const job={id:randomUUID(),state:'pending',startedAt:now,finishedAt:null};
     db.prepare('INSERT INTO drawings(id,owner,state,startedAt,base) VALUES (?,?,?,?,?)').run(job.id,owner,job.state,now,styleGuide);
     return {job,code:202};
