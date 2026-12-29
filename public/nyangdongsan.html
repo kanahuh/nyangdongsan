@@ -1,5 +1,18 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
+<!-- Google 태그: 운영 도메인에서만 냥동산 웹 방문을 집계한다. -->
+<script>
+if (location.hostname === 'nyangdongsan.vercel.app') {
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { window.dataLayer.push(arguments); };
+  window.gtag('set', { allow_google_signals: false, allow_ad_personalization_signals: false });
+  window.gtag('js', new Date());
+  const tag = document.createElement('script');
+  tag.async = true;
+  tag.src = 'https://www.googletagmanager.com/gtm.js?id=G-JH46E2NHFP';
+  document.head.appendChild(tag);
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>냥동산 · 고양이별 근황</title>
 <link rel="icon" href="/favicon.ico?v=pat-1" type="image/x-icon">
