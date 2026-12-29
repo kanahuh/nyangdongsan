@@ -1,5 +1,5 @@
 // 랄 땅콩 치고 쫓기(12-29 가나 님 확정, output/네아이-랄-땅콩쫓기-<방향>.html)를 시험용 초원에 잇는다(t7h).
-// 쎄쎄·잼잼과 같은 길을 쓴다. 뒷발차기 화면이 없으므로 땅콩을 앞에 두고 일어선 채 끝난다. 쥐돌이 사냥은 켜지 않는다.
+// 쎄쎄·잼잼과 같은 길을 쓴다. 뒷발차기 화면이 없으므로 땅콩을 앞에 두고 일어선 채 끝난다.
 // 그림은 켤 때마다 확정 화면에서 만든다(변환은 커밋 83b1e4c의 cat-gon-code.cjs 그대로). output에 따로 두지 않는다
 const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..');
 async function lay(pub){

@@ -6,6 +6,7 @@ function rig(text){
   const o={t:text},one=once('rig.js',o);
   const near=text.match(/scratch:\{sitSole:\d+,/)?.[0];if(!near)throw Error('묶음에 스크래쳐가 없음');
   const paw=text.slice(text.indexOf(near)).match(/"near":\{"shoulder":\[[^\]]*\],"elbow":\[[^\]]*\],"wrist":\[[^\]]*\],"paw":(\[[^\]]*\])/)?.[1];if(!paw)throw Error('앞발 자리를 찾지 못함');
+  const xy=JSON.parse(paw);if(xy.length!==2||!xy.every(Number.isFinite))throw Error('앞발 자리가 숫자가 아님 '+paw);
   const GR=+(text.slice(text.indexOf(near)).match(/"GR":([\d.]+)/)?.[1]??0);
   one(near,near.replace('{',`{nut:{paw:${paw},ground:${6+GR}},`));
   one('scratch:{total:TOTAL,','scratch:{armMove,rest:REST_,soles:D.soles,ground:6+(D.GR||0),total:TOTAL,');

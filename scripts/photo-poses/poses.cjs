@@ -177,6 +177,8 @@ const every=async a=>{const r=await Promise.allSettled(a),x=r.find(q=>q.status==
   const files=await m.build('generated/x');for(const [k,b] of Object.entries(files))if(k.startsWith('rig/')&&k!=='rig/x.js')save(k.startsWith('rig/churu-')?'churu-pack.webp':k.slice(6),b);
   // 쓰다듬을 때 선이 잔상처럼 남지 않게 눈 자리와 감은 선을 그림에서 재어 묶음에 넣는다(12-28 가나 님)
   const folded=await require('../cat-eye-fold.cjs').add(files['rig/x.js'].toString(),u=>files[u]);log('눈 자리',JSON.stringify(folded.report));
-  save('rig.js',local(folded.text));learned.splice(0,9,...known());
+  // 땅콩 치고 쫓기: 새 그림 없이 스크래쳐와 45° 걷기를 잇는다(12-29 t7m). 스크래쳐가 비었거나 앞발 자리를 못 찾으면 땅콩만 빼고 묶음은 그대로 내보낸다
+  let rig=local(folded.text);if(did.scratch)try{rig=require(at('cat-meadow-rignut.cjs')).rig(rig);log('땅콩 넣음')}catch(e){log('땅콩 비워 둠:',e.message.slice(0,300))}else log('땅콩 비워 둠: 스크래쳐가 없음');
+  save('rig.js',rig);learned.splice(0,9,...known());
   clearInterval(tick);note('ready',{sec:Math.round((Date.now()-t0)/1000)});log('완성');if(!again)fs.rmSync(ws,{recursive:true,force:true});process.exit(0);
 }catch(e){clearInterval(tick);if(!Object.keys(did).length)tally();note('failed');log('멈춤',e.message,ws);process.exit(1)}})();
