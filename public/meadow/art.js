@@ -5,6 +5,7 @@ import { prepareGonScratch, drawGonScratch, gonScratchDuration } from './gon-scr
 export { gonScratchDuration };
 import { sheets } from './frames.js';
 import { seatPoses, seatedMotion, seatedRig } from './seated.js';
+import { coded, posesBusy, posesLost } from './gon-code.js';
 import { drawChuru, drawScratch, drawLaps, drawNut, drawHunt } from './gift-acts.js';
 
 const loader = new THREE.TextureLoader();
@@ -34,13 +35,27 @@ let openRest;
 const firstScreen = new Promise(resolve => { openRest = resolve; });
 export const restOfSheets = () => openRest();
 const deferred = new Map();
+// 옛 그림은 새 자세를 받는 줄이 빈 뒤에 한 장씩 받는다. 지금 그려야 하는 그림은 hurry로 바로 받는다
+const spare = [];
+let fetching = false, quiet = 0;
+const inLine = key => new Promise(go => spare.push({key,go}));
+const hurry = map => large.get(map)?.rush?.();
+setInterval(() => {
+  if (posesLost()) { for (const one of spare.splice(0)) one.go(); return; }   // 새 자세를 못 받으면 옛 그림이 필요하므로 줄을 세우지 않고 모두 받는다
+  if (!spare.length || fetching || posesBusy()) { quiet = 0; return; }
+  if ((quiet += .25) < 1) return;
+  const {key,go} = spare.shift();
+  fetching = true; quiet = 0; go();
+  (deferred.has(key) ? large.get(deferred.get(key)).arriving : load(key)).catch(() => {}).finally(() => { fetching = false; });
+},250);
 function later(key,after) {
   if (!deferred.has(key)) {
     const map = new THREE.Texture();
     map.anisotropy = 2;
-    const arriving = after.then(() => loader.loadAsync(root + key + '.webp')).then(({image}) => { map.image = image; });
+    let rush;
+    const now = new Promise(go => { rush = go; }), arriving = Promise.race([now,after.then(() => inLine(key))]).then(() => loader.loadAsync(root + key + '.webp')).then(({image}) => { map.image = image; });
     arriving.catch(() => deferred.delete(key));   // a later arrival may try again
-    large.set(map,{used:0,cells:new Map(),arriving});
+    large.set(map,{used:0,cells:new Map(),arriving,rush});
     deferred.set(key,map);
   }
   return deferred.get(key);
@@ -52,12 +67,15 @@ function later(key,after) {
 const large = new Map(), roomMB = 80, idleSeconds = 3;
 let swept = 0;
 const packed = async (map,sheet) => {
+  sheet.ask?.();
   await sheet.arriving;
   return sheet.blob ??= await (await fetch(map.image.src,{cache:'force-cache'})).blob();
 };
 function warm(map) {
   const sheet = large.get(map);
   if (!sheet) return Promise.resolve();
+  sheet.ask?.();
+  hurry(map);
   return sheet.task ??= (async () => {
     await sheet.arriving;
     let image = map.image;
@@ -84,6 +102,8 @@ function resident(map,time) {
   const sheet = large.get(map);
   if (!sheet) return map;
   sheet.used = time;
+  if (!sheet.page) hurry(map);
+  if (sheet.ask && opening) return null;
   if (!sheet.page) warm(map).catch(() => {});
   return sheet.page ?? null;
 }
@@ -150,6 +170,7 @@ function sweep(time) {
 function cutOut(map,[x,y,w,h], prefetch=false) {
   const sheet = large.get(map);
   if (!sheet) return {image:map.image,x,y};
+  if (sheet.ask && opening) return null;
   const key = [x,y,w,h].join();
   if (!sheet.cells.has(key)) {
     sheet.cells.set(key,null);
@@ -168,25 +189,38 @@ export async function coat(id) {
     art.still = await load(id);
     return art;
   }
+  if (coded(id)) {
+    for (const name of ['walk','walk2','seat','rest','loaf','daily']) if (sheets[id+'-'+name]) art[name] = new THREE.Texture();
+    return art;
+  }
   try {
-    art.walk = await load(id + '-walk');
+    // 옛 걷기 그림은 첫 화면을 붙잡지 않는다. 새 그림을 못 열었을 때 쓰려고 나중에 받는다
+    const walk = art.walk = later(id + '-walk',firstScreen);
+    if (inPieces(id + '-walk')) walk.userData.pieces = walk.premultiplyAlpha = true;
+    large.get(walk).arriving.catch(async () => {
+      if (!sheets[id+'-daily'] && sheets[id+'-loaf']) art.loaf = await load(id+'-loaf').catch(() => null);
+      else art.portrait = await load(id).catch(() => null);
+      art.walk = null;
+    });
     if (sheets[id + '-walk2']) {
       // The side and back steps follow at once. The first picture does not wait for them.
-      load(id + '-walk2').then(async map => { await warm(map); art.walk2 = map; }).catch(() => {});
+      firstScreen.then(() => inLine(id + '-walk2')).then(() => load(id + '-walk2')).then(async map => { await warm(map); art.walk2 = map; }).catch(() => {});
     }
-    await warm(art.walk);
     // Sitting comes first after a walk, then lying down, then the older sheet of everything else.
     let after = firstScreen;
     for (const names of [['seat','rest'],['loaf','hunt'],['daily']]) {
       const group = names.filter(name => !(id==='gon' && name==='rest') && sheets[id + '-' + name]).map(name => {
-        const map = art[name] = later(id + '-' + name,after);
+        let ask;
+        const lazy = name === 'seat', map = art[name] = later(id + '-' + name,lazy ? new Promise(resolve => { ask = resolve; }) : after);
+        if (lazy) large.get(map).ask = ask;
         // Without the sheet the cat falls back to an older drawing of the same pose.
-        return large.get(map).arriving.catch(async () => {
+        const done = large.get(map).arriving.catch(async () => {
           if (name === 'daily') art.portrait = await load(id).catch(() => null);
           art[name] = null;
         });
+        return lazy ? null : done;   // 뒤에 받을 그림이 앉기를 기다리지 않는다
       });
-      after = Promise.all(group);
+      after = Promise.all([after,...group]);
     }
   } catch {
     // Even if the first walking sheet fails, keep a full-size seated pose.
@@ -199,7 +233,7 @@ export async function coat(id) {
 // Load the larger set only for a cat that is about to use a gift.
 export function preparePlay(c, kind) {
   // 확정 화면의 코드로 움직이는 동작이면 그것을 연다. 못 열면 옛 그림을 받는다
-  if(c.code && !c.code.off && !(kind==='bowl'&&!c.sip) && c.code.prepare(kind,performance.now()/1000,()=>{c.code.off=true;preparePlay(c,kind);c.code.off=false;}))return;
+  if(c.code){if(!(kind==='bowl'&&!c.sip))c.code.prepare(kind,performance.now()/1000);return;}
   if(kind==='scratch' && c.art.id==='gon')return prepareGonScratch(c);
   const play = kind==='churu' && c.art.id==='gon' ? [] : sheets[c.art.id+'-play'] ? ['play'] : [];
   const needed = kind === 'peanut' ? (sheets[c.art.id+'-walk2'] ? ['nut','walk2'] : ['nut'])
@@ -317,6 +351,7 @@ function restingPose(c) {
 // Views drawn with a passing step between each pair of strides.
 const eightSteps={40:120,100:128,104:136,108:144,112:152,116:160};
 export function frameFor(c, time) {
+  if(c.stay!=null)return c.stay;
   let rest;
   if(c.act||c.hunt){
     c.restMoving=false;
@@ -329,6 +364,7 @@ export function frameFor(c, time) {
   const kind = a?.g.k;
   // 잼잼은 옛 자는 그림의 좌우 번호가 반대다
   if(kind==='house' && (c.art.id==='gon' || c.code?.live))return !!a.g.m.userData.entryRight!==(c.art.id==='jam') ? 82 : 2;
+  if(a?.watch)return c.restSide===105 ? 80 : 1;
   if(a?.snack){
     if(!a.ate)return c.art.id==='jam' ? 81-a.snack : a.snack;
     return seats[c.art.id][a.snack===80?leftStep:rightStep][0];
@@ -849,21 +885,13 @@ function poseLid(c,time,requested){
 }
 export function drawCat(c, time) {
   if(!c.code)return drawSheets(c,time);
-  const drawn=c.code.draw(time,frameFor,frame=>poseLid(c,time,frame));
-  if(drawn!==false){
-    if(drawn && c.art.id==='gon' && c.frame===71 && !c.art.pet)
-      c.art.pet=load('gon-pet').then(map=>{c.art.petImage=map.image;}).catch(()=>{c.art.pet=null;});
-    return c.frame;
-  }
-  // 이 자세는 옛 그림으로 그린다. 그림이 풀리기 전이면 앞서 그린 모습을 그대로 둔다
-  const code=c.mesh.material;
-  c.waiting=false;c.code.leave();
-  const frame=drawSheets(c,time);
-  if(c.waiting && c.drawn){c.mesh.material=code;if(c.petFront!=null)c.petFront=0;}
-  else c.drawn=null;
-  return frame;
+  c.code.draw(time,frameFor,frame=>poseLid(c,time,frame));   // 확정 그림만 그린다. 옛 시트로 넘어가지 않는다
+  return c.frame;
 }
+let opening=false;
 function drawSheets(c, time) {
+  if(c.code)return c.frame;   // 마지막 방어: 네 아이는 어떤 경우에도 옛 시트로 그리지 않는다
+  opening=!!c.code && c.petFront==null && time-(c.codeFrom??=time)<12;
   const breathing=c.mesh.material.uniforms.breath.value.x;
   c.mesh.material.uniforms.breath.value.x=0;   // only a seated page sets it again below
   if(c.art.still)return drawStill(c,time);
@@ -1065,6 +1093,12 @@ export function giftArt(k, variant, gonHouse=false, entryRight=false) {
       const rim=new THREE.CanvasTexture(c);rim.colorSpace=THREE.SRGBColorSpace;rim.anisotropy=2;
       const front=new THREE.Mesh(mesh.geometry,new THREE.MeshBasicMaterial({map:rim,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
       front.visible=false;mesh.add(front);mesh.userData.front=front;
+      // 드나드는 동안 쓰는 세 겹. 입구 윗벽(top)은 처음부터, 아랫벽(low)은 발이 넘어간 뒤부터 아이 앞을 가린다. 빈 집 안(veil)이 걷히며 자는 얼굴이 보인다
+      const layer=(name,geometry,map)=>{const m=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));m.visible=false;mesh.add(m);mesh.userData[name]=m};
+      const part=(a,b)=>{const g=new THREE.PlaneGeometry(1,b-a).translate(0,(a+b)/2,0),u=g.attributes.uv;for(let i=0;i<4;i++)u.setY(i,a+(b-a)*u.getY(i));return g};
+      layer('top',part(.36,1),rim);layer('low',part(0,.36),rim);
+      const v=document.createElement('canvas');v.width=w;v.height=h;const q=v.getContext('2d');q.beginPath();for(let i=0;i<HOUSE_RIM.length;i+=2)q.lineTo(w*HOUSE_RIM[i],h*HOUSE_RIM[i+1]);q.closePath();q.clip();q.drawImage(map.image,0,0);
+      const empty=new THREE.CanvasTexture(v);empty.colorSpace=THREE.SRGBColorSpace;empty.anisotropy=2;layer('veil',mesh.geometry,empty);
     }
     mesh.userData.ready = true;
   }).catch(() => { mesh.userData.ready = false; });

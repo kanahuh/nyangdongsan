@@ -6,15 +6,17 @@ const IDS=['farHind','farFore','nearHind','nearFore'],kindOf=id=>id.endsWith('Fo
 function restLeg(F,id){const k=kindOf(id),s=id.startsWith('far')?F.farShift[k]:[0,0];return F.J[k].map(p=>[p[0]+s[0],p[1]+s[1]])}
 function bend(a,c,l1,l2,side){const dx=c[0]-a[0],dy=c[1]-a[1],d=Math.hypot(dx,dy),k=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-k*k))*side;return [a[0]+dx/d*k-dy/d*h,a[1]+dy/d*k+dx/d*h]}
 // u: 발의 앞뒤(-1~1), up: 들린 정도(0~1). 0,0이면 원화 그대로다.
+let LOW=0;   // 어깨와 엉덩이를 내린 만큼(원화 픽셀)
 function legAt(F,id,u,up){const R=restLeg(F,id),k=kindOf(id),fore=k==='fore',L=[0,1,2].map(i=>dist(R[i],R[i+1]));
   const paw=[R[3][0]+u*F.reach,R[3][1]-up*F.lift[k]],base=Math.atan2(R[2][1]-R[3][1],R[2][0]-R[3][0]),N=F.w.natural,turn=(fore?-(N?N.fore:.12):-(N?N.hind[0]-N.hind[1]*u:.1))*u+(fore?F.w.flex??-.16:N?N.hock:.12)*up;   // flex: 발을 들 때 손목이 접히는 각도. natural: 다리가 겨드랑이 높이에서 돌고 발목 마디도 다리와 같이 기운다
   const low=[paw[0]+Math.cos(base+turn)*L[2],paw[1]+Math.sin(base+turn)*L[2]],top=[R[0][0]+(fore?(N?-N.pivot*u+N.ahead*up:u*F.slide):0),R[0][1]-(fore?(F.w.rise||0)*up:0)],max=Math.max((L[0]+L[1])*.9995,dist(R[0],R[2]));   // 곧게 선 다리는 원화 길이까지 편다
   if(fore&&N?.elbow){   // 팔꿈치 각도를 먼저 정한다: 디딜 때는 원화 각도, 들 때만 부드럽게 굽었다 편다. 어깨 높이는 그 결과로 정해 팔이 갑자기 펴지지 않는다
     const r=dist(R[0],R[2]),f0=Math.acos(Math.max(-1,Math.min(1,(r*r-L[0]*L[0]-L[1]*L[1])/(2*L[0]*L[1])))),f=f0+N.elbow*Math.max(0,up)**.75,d=Math.sqrt(L[0]*L[0]+L[1]*L[1]+2*L[0]*L[1]*Math.cos(f)),dx=low[0]-top[0];top[1]=low[1]-Math.sqrt(d*d-dx*dx)}
   else if(dist(top,low)>max){const dx=low[0]-top[0];top[1]=low[1]-Math.sqrt(max*max-dx*dx)}   // 다리를 늘이지 않고 어깨뼈가 조금 내려온다
+  top[1]+=LOW;
   const c=(R[2][0]-R[0][0])*(R[1][1]-R[0][1])-(R[2][1]-R[0][1])*(R[1][0]-R[0][0]);
   return [top,bend(top,low,L[0],L[1],Math.sign(c)),low,paw]}
-function gait(F,phase,amount){const at={nearHind:0,nearFore:.25,farHind:.5,farFore:.75},o={},D=F.duty;
+function gait(F,phase,amount){amount*=1-LOW/(28*F.k);const at={nearHind:0,nearFore:.25,farHind:.5,farFore:.75},o={},D=F.duty;
   for(const id of IDS){const p=((phase-at[id])%1+1)%1;let u,up=0;if(p<D)u=1-2*p/D;else{const t=(p-D)/(1-D),v=-2*(1-D)/D,a=t*t,b=a*t;u=-(2*b-3*a+1)+(b-2*a+t)*v+(3*a-2*b)+(b-a)*v;up=Math.sin(Math.PI*t)**2}
     o[id]={u:u*amount,up:up*amount,J:legAt(F,id,u*amount,up*amount)}}return o}
 // 꼬리: 밑동은 고정, 끝으로 갈수록 크고 늦게 휜다. 마디 길이는 그대로다.
@@ -36,6 +38,9 @@ function check(F){const bad=[],N=800,step=2*F.reach/F.duty/N;let prev,drop=0;for
   let rest=0;const g=gait(F,.3,0);for(const id of IDS)g[id].J.forEach((p,i)=>rest=Math.max(rest,dist(p,restLeg(F,id)[i])));return {bad:[...new Set(bad)],drop:+drop.toFixed(1),rest:+rest.toFixed(3)}}
 if(typeof module!=='undefined')module.exports={ss,restLeg,legAt,gait,tailAt,earAt,blinkAt,drawEye,check,IDS};
 
+/* 몸길이(12-28 가나 님): 등과 배만 가로로 늘린다. 0은 엉덩이·뒷다리·꼬리, 1은 머리·앞다리. 두 끝은 그림 그대로다 */
+const soft=(a,b,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return .55*u+.45*u*u*(3-2*u)},bandAt=(G,x,y,far)=>{const s=(a,b,v)=>{v=Math.max(0,Math.min(1,(v-a)/(b-a)));return v*v*(3-2*v)},p=far?0:s(...G.yt,y),q=far?1:s(...G.yb,y),e=i=>{const v=G.top[i]+(G.mid[i]-G.top[i])*p;return v+(G.low[i]-v)*q};return soft(e(0),e(1),x)};
+const GROW={"n":72,"top":[524,938],"mid":[494,923],"low":[560,900],"yt":[375,467],"yb":[873,927]};
 const FIT={"W":1417,"H":1344,"k":4.24468085106383,"J":{"fore":[[1002.531914893617,695.7659574468084],[998.2872340425532,916.4893617021277],[998.2872340425532,1196.6382978723404],[1028,1290.0212765957447]],"hind":[[368.8510638297872,666.0531914893617],[441.01063829787233,886.7765957446809],[250,1103.2553191489362],[292.44680851063833,1290.0212765957447]]},"tail":[[262,562],[224,490],[199,436],[185,378],[185,318],[202,260],[234,209],[277,167],[333,144],[410,143]],"sole":1309,"farShift":{"fore":[175,-20],"hind":[152,-18]},"reach":98.47659574468085,"duty":0.62,"lift":{"fore":38.20212765957447,"hind":38.20212765957447},"slide":38.20212765957447,"ear":{"back":[1070,254],"tip":[1167,110],"front":[1239,261],"from":1223,"to":1255},"eye":{"box":[1241,286,1368,429],"edge":[[308,1329],[328,1331],[349,1334],[370,1333],[388,1331],[397,1331],[412,1326]],"top":[[1275,352],[1277,345],[1281,339],[1286,333],[1291,328.5],[1297,325],[1303,324],[1309,325.5],[1315,330],[1320,337],[1324,346],[1326,356],[1328,370],[1331,383],[1334,393]],"bottom":[[1275,352],[1276,361],[1279,369],[1284,377],[1290,384],[1297,389.5],[1304,393],[1311,395],[1317,394],[1322,390.5],[1326,391],[1334,393]],"line":[[1273.5,366.14],[1286.16,372.95],[1298.82,379.78],[1310.33,385.4],[1320.69,389.35],[1334.5,392.34]],"thick":7,"dome":33.45},"name":"쎄쎄","crease":[[723,947.7],[786.3,950.6],[828.4,948.3],[847.5,947.1],[868.6,942.6],[889.7,935.1],[905.2,931.8],[918.2,927.5],[924.2,912.7],[1308,912.7]],"w":{"down":[74,68.7],"bend":[110.9,95.1],"farFore":[812,976],"farHind":[780,930],"creaseY":891,"foreIn":142.6,"foreY":[794,1048],"chest":[999,1145],"chestY":[837,1038],"hindY":[399,1114],"hindX":[68,194],"hindBack":[-184.9,-58.1,891,1114],"hindFull":[965,1038],"paw":[184.9,121.5,31.7],"mid":735,"hindTo":700,"tail":[475,571,79,121,454],"ear":[270,1059],"sway":0.3,"flex":0.22,"toe":0.3,"natural":{"elbow":0.6,"fore":0.2,"hind":[0.16,0.08],"hock":0.14,"pivot":28,"ahead":30},"rise":15.8}},IMG={"far":"42bd2d91cf","rest":"8102762870","belly":"854a17e2ab","belly0":"5cd496485d","body":"b39ceb0bd9","body0":"7f4d296aa8","fill":"306a7e9989","fore":"618bc964fc","fore0":"8d52b6419b","open":"b7dfc198e3","lid":"a875ce0d59"};
 const $=id=>document.getElementById(id),{W,H,k:K}=FIT,OX=120,OY=70,CW=W+240,CH=H+150,E=FIT.eye,Z=FIT.w;
 const REST=Object.fromEntries(IDS.map(i=>[i,restLeg(FIT,i)])),TP=FIT.tail;
@@ -64,12 +69,12 @@ function pose(m,s){const D={};for(const id of IDS){const R=REST[id],J=s.legs[id]
     const t=(id.endsWith('Fore')?Z.toe??.16:.16)*s.legs[id].up;D[id].push([Math.cos(t),Math.sin(t),R[3],J[3]])}   // 디딘 발바닥은 평평하게, 들면 발끝이 살짝 처진다
   const T=tailAt(FIT,s.tail,s.tailAmount??1),A=[];for(let i=0;i<T.length-1;i++)A.push(wrap(ang(T[i],T[i+1])-ang(TP[i],TP[i+1])));const node=[0,...A.slice(1).map((a,i)=>(a+A[i])/2),A.at(-1)];
   const e=FIT.ear,eo=[(e.back[0]+e.front[0])/2,(e.back[1]+e.front[1])/2];
-  m.v.forEach((o,n)=>{let x=o.x,y=o.y;
+  m.v.forEach((o,n)=>{let x=o.x,y=o.y+LOW;
     if(o.leg){const [id,w]=o.leg,P=D[id].map(d=>{const u=o.x-d[2][0],v=o.y-d[2][1];return [d[3][0]+u*d[0]-v*d[1],d[3][1]+u*d[1]+v*d[0]]}),sole=REST[id][3][1],f=ss(sole-Z.paw[id.endsWith('Fore')?0:1],sole-Z.paw[2],o.y);
-      const q=[0,1].map(i=>mix(mix(mix(P[0][i],P[1][i],w[0]),P[2][i],w[1]),P[3][i],f));x+=(q[0]-o.x)*w[2];y+=(q[1]-o.y)*w[2]}
+      const q=[0,1].map(i=>mix(mix(mix(P[0][i],P[1][i],w[0]),P[2][i],w[1]),P[3][i],f));x+=(q[0]-o.x)*w[2];y+=(q[1]-o.y-LOW)*w[2]}
     if(o.tail){const [w,i,t,dx,dy]=o.tail,a=mix(node[i],node[i+1],t),c=Math.cos(a),q=Math.sin(a);x+=(mix(T[i][0],T[i+1][0],t)+dx*c-dy*q-o.x)*w;y+=(mix(T[i][1],T[i+1][1],t)+dx*q+dy*c-o.y)*w}
     if(o.ear&&s.ear){const h=Math.max(0,Math.min(1.1,(eo[1]-o.y)/(eo[1]-e.tip[1]))),a=-.2*s.ear*h*h,u=o.x-eo[0],v=o.y-eo[1];x+=(eo[0]+u*Math.cos(a)-v*Math.sin(a)-o.x)*o.ear;y+=(eo[1]+u*Math.sin(a)+v*Math.cos(a)-o.y)*o.ear}
-    m.pos[n*2]=x;m.pos[n*2+1]=y})}
+    m.pos[n*2]=x+GROW.n*(bandAt(GROW,o.x,o.y,m===M.far)-1);m.pos[n*2+1]=y})}
 for(const k of ['gl','top']){$(k).width=CW;$(k).height=CH}
 document.querySelector('main').style.maxWidth=`max(300px,min(900px,calc((100vh - 170px)*${(CW/CH).toFixed(4)})))`;   // 발과 버튼까지 한 화면에
 const gl=$('gl').getContext('webgl',{premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});
@@ -90,7 +95,7 @@ function draw(s){gl.viewport(0,0,CW,CH);gl.clear(gl.COLOR_BUFFER_BIT);gl.activeT
     for(const [n,b,d] of [['q',uv[k]],['p',vb,m.pos]]){const l=gl.getAttribLocation(pr,n);gl.bindBuffer(gl.ARRAY_BUFFER,b);if(d)gl.bufferData(gl.ARRAY_BUFFER,d,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0)}
     gl.drawElements(gl.TRIANGLES,m.ix.length,gl.UNSIGNED_SHORT,0)}
   const g=$('top').getContext('2d');g.clearRect(0,0,CW,CH);g.fillStyle='#86a56d';for(let x=-(s.ground%230);x<CW;x+=230)g.fillRect(x,OY+FIT.sole+5,74,6);   // 땅의 눈금: 디딘 발과 같은 속도로 지나간다
-  if(!bones)return;g.lineWidth=6;for(const id of IDS){g.strokeStyle=g.fillStyle=id.startsWith('far')?'#7a3fd0':'#e02a00';const P=s.legs[id].J.map(p=>[p[0]+OX,p[1]+OY]);g.beginPath();P.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.stroke();for(const p of P){g.beginPath();g.arc(...p,11,0,7);g.fill()}}}
+  if(!bones)return;g.lineWidth=6;for(const id of IDS){g.strokeStyle=g.fillStyle=id.startsWith('far')?'#7a3fd0':'#e02a00';const P=s.legs[id].J.map(p=>[p[0]+OX-(id.endsWith('Hind')?GROW.n:0),p[1]+OY]);g.beginPath();P.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.stroke();for(const p of P){g.beginPath();g.arc(...p,11,0,7);g.fill()}}}
 let time=0,phase=0,amount=0,run=false,last=0,once={};
 const state=()=>({legs:gait(FIT,phase,amount),amount,tail:time,ear:Math.max(earAt(time),once.ear!=null&&time-once.ear<.34?Math.sin(Math.PI*(time-once.ear)/.34)**2:0),
   blink:Math.max(blinkAt(time),once.blink!=null&&time-once.blink<.4?blinkAt(time-once.blink+2.2):0),ground:phase*2*FIT.reach/FIT.duty});
@@ -98,7 +103,7 @@ function frame(t){const d=Math.max(0,Math.min(.05,(t-last)/1000))*($('slow').get
 const press=(id,f)=>$(id).onclick=()=>{const on=$(id).getAttribute('aria-pressed')!=='true';$(id).setAttribute('aria-pressed',on);f(on)};
 press('play',v=>{run=v;$('play').textContent=v?'멈추기':'걷기'});press('slow',()=>{});press('bones',v=>bones=v);$('blink').onclick=()=>once.blink=time;$('ear').onclick=()=>once.ear=time;
 Promise.all(Object.keys(IMG).map(load)).then(()=>{const h=new URLSearchParams(location.hash.slice(1));
-  window.shot=h=>{h=new URLSearchParams(h);bones=h.has('b');const a=+(h.get('a')??1);draw({legs:gait(FIT,+h.get('p'),a),amount:a,tail:+(h.get('t')||0),tailAmount:+(h.get('ta')??1),ear:+(h.get('ear')||0),blink:+(h.get('blink')||0),ground:0})};document.title='ready';
+  window.shot=h=>{h=new URLSearchParams(h);LOW=28*FIT.k*(+h.get('low')||0);bones=h.has('b');const a=+(h.get('a')??1);draw({legs:gait(FIT,+h.get('p'),a),amount:a,tail:+(h.get('t')||0),tailAmount:+(h.get('ta')??1),ear:+(h.get('ear')||0),blink:+(h.get('blink')||0),ground:0})};document.title='ready';
   if(h.has('p'))shot(location.hash.slice(1));else{$('play').click();requestAnimationFrame(t=>{last=t;frame(t)})}});
 
 }};

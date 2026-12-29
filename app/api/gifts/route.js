@@ -2,6 +2,8 @@ import { foreign, recipient, reply, shared, supabase, uuid } from '../store.js';
 
 // How many drawings each gift has (public/meadow/art.js).
 const variants = {churu:1, house:1, scratch:1, mouse:1, peanut:3, bowl:2};
+// Cats brought here have drawings for these. The card offers the same four.
+const guestKinds = new Set(['churu','house','scratch','bowl']);
 
 export async function GET(request) {
   // Read at request time, including when the app uses cacheComponents.
@@ -25,8 +27,7 @@ export async function POST(request) {
   const cat = recipient(owner);
   if (typeof id !== 'string' || !uuid.test(id) || !Object.hasOwn(variants, kind) ||
       !Number.isInteger(variant) || variant < 0 || variant >= variants[kind] ||
-      // Cats brought here can only eat for now. They have no drawings for the rest.
-      !cat || cat.p_cat && kind !== 'churu') return reply({error:'invalid'},400);
+      !cat || cat.p_cat && !guestKinds.has(kind)) return reply({error:'invalid'},400);
   try {
     if (!shared()) throw new Error('No shared store');
     const saved = await supabase('rpc/give_gift', {

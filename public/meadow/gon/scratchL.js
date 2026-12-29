@@ -11,7 +11,7 @@ const lid=t=>{const c=ss(4.02,4.1,t)*(1-ss(4.26,4.36,t));return c};   // 0 뜬 �
 const V={add:(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s],sub:(a,b)=>[a[0]-b[0],a[1]-b[1]],len:a=>Math.hypot(a[0],a[1])},rot=(p,c,r)=>{const x=p[0]-c[0],y=p[1]-c[1],k=Math.cos(r),s=Math.sin(r);return[c[0]+x*k-y*s,c[1]+x*s+y*k]};
 const T0=D.t0,T1=D.t1,HEAD=Object.keys(T0).filter(k=>k.startsWith('h_')),HIND=/^(hn_|hf_|fn_|ff_\D|b35|b4|rump|groin|back1)/;
 // 앞발: 당길 때는 판에 붙어 가슴 쪽으로, 돌아갈 때는 살짝 들려 앞으로
-const paw=(g,t)=>{const u=turn(t)+(g=='f'?.5:0),f=u-Math.floor(u),a=amp(t),w=f<.54?f/.54*.5:.5+(f-.54)/.46*.5,x=.5-.5*Math.cos(w*PI2),up=w>.5?Math.sin((w-.5)*PI2)**2:0;return{x:-x*(g=='n'?150:132)*a,y:-x*18*a-up*34*a,r:-up*.16*a,back:x*a}};
+let RC=0;const paw=(g,t)=>{const u=turn(t)+(g=='f'?.5:0),f=u-Math.floor(u),a=amp(t),w=f<.54?f/.54*.5:.5+(f-.54)/.46*.5,x0=.5-.5*Math.cos(w*PI2),x=x0*(1-RC),up=w>.5?Math.sin((w-.5)*PI2)**2:0;const q=RC+x*a;return{x:-q*(g=='n'?150:132),y:-q*18-up*34*a,r:-up*.16*a,back:q}};
 const mid=(p,a,b)=>[(p[a][0]+p[b][0])/2,(p[a][1]+p[b][1])/2];
 function limb(o,g,P,dS){   // 팔: 어깨에서 손목까지의 길이를 지키며 팔꿈치를 뒤로 접는다
   const r='r',U=[.2,.4,.6,.8],nm=(e,i)=>g+e+i,A=(p,i)=>[(p[nm('r',i)][0]+p[nm('f',i)][0])/2,(p[nm('r',i)][1]+p[nm('f',i)][1])/2];
@@ -81,6 +81,6 @@ if(location.hash.includes('embed'))document.body.classList.add('embed');
 function frame(t){if(run)time+=Math.max(0,Math.min(.05,(t-last)/1000))*rate;last=t;show(time);requestAnimationFrame(frame)}
 
 (async()=>{const im=new Image;im.src=BOARD;await im.decode();board=im;for(const l of D.layers){const raw=bytes(l.b);l.B=new Float32Array(raw.buffer);l.pos=new Float32Array(l.uv.length*2);l.pb=gl.createBuffer();l.ub=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,l.ub);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(l.uv.flat()),gl.STATIC_DRAW);l.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,l.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(l.tri),gl.STATIC_DRAW);l.T=[];for(const s of l.tex)l.T.push(await load(s));await readyEyes(l);Y[l.name]=l}
-  window.shot=h=>show(+(new URLSearchParams(h).get('t')||0));document.title='ready';if(location.hash.includes('t=')){shot(location.hash.slice(1));return}document.title="곤지 스크래쳐 · 왼쪽";requestAnimationFrame(t=>{last=t;frame(t)})})();
+  window.shot=h=>{RC=+h.reach||0;return show(+(new URLSearchParams(h).get('t')||0))};document.title='ready';if(location.hash.includes('t=')){shot(location.hash.slice(1));return}document.title="곤지 스크래쳐 · 왼쪽";requestAnimationFrame(t=>{last=t;frame(t)})})();
 
 }};

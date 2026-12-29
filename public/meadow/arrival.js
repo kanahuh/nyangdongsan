@@ -62,7 +62,8 @@ export function bindArrival({onArrive, starDay, previewOnly}) {
     document.body.append(dialog);
 
     const photos = [];
-    const profile = {name:'', age:'', date:'',...draft?.profile};
+    const profile = {name:document.getElementById('bring').dataset.name||'', age:'', date:'',...draft?.profile};   // 첫 인사에서 적은 이름
+    delete document.getElementById('bring').dataset.name;
     const find = selector => dialog.querySelector(selector);
     const portrait = look => '/meadow/' + look + '.webp';
     const coats=breeds.flatMap(b=>b.coats);

@@ -12,6 +12,7 @@ export function privateGuests() {
 }
 
 export const previewOnly = location.protocol === 'file:';
+let early=previewOnly?null:fetch('/api/cats?after=0',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null);
 
 // Fallback for browsers without Web Locks. Keep only an expiring timestamp
 // for each operation. The existing 'current' key protects photo generation.
@@ -91,9 +92,13 @@ export function watchGuests(add,report,ready) {
     pending=true;
     try {
       for(;;){
-        const response=await fetch('/api/cats?after='+cursor,{cache:'no-store',signal:AbortSignal.timeout(10000)});
-        if(!response.ok)throw new Error('unavailable');
-        const page=await response.json();
+        const first=cursor===0&&early;early=null;
+        let page=first&&await first;
+        if(!page){
+          const response=await fetch('/api/cats?after='+cursor,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+          if(!response.ok)throw new Error('unavailable');
+          page=await response.json();
+        }
         // If a drawing fails, keep the cursor and retry the page. The scene
         // de-duplicates by public id even when a local POST finishes first.
         const results=await Promise.allSettled(page.cats.map(add));

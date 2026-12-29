@@ -9,8 +9,8 @@ const submit = (data,cookie='',origin=url) => fetch(url+'/api/cats', {
 });
 const read = (after=0) => fetch(url+'/api/cats?after='+after);
 const cat = () => ({
-  requestId:randomUUID(), name:'보리', age:0, date:'2024-02-29', look:'coats/ksh-09',
-  appearance:{version:1,eyes:'green',nose:'pink',tone:3,blaze:'fine'}
+  requestId:randomUUID(), name:'보리', age:0, date:'2024-02-29', look:'coats/new-cheese',
+  appearance:{version:1,eyes:'original',nose:'original',tone:0,blaze:'original'}
 });
 
 test('public registration on an empty, isolated server', {skip:!url}, async () => {
@@ -19,7 +19,7 @@ test('public registration on an empty, isolated server', {skip:!url}, async () =
   assert.equal(initial.headers.get('set-cookie'),null);
   assert.deepEqual((await initial.json()).cats,[]);
   for (const bad of [{name:' '},{name:'ㄱ'},{date:'2024-02-31'},{date:'2099-01-01'},{age:-1},{age:1.5},
-    {look:'jam'}, {appearance:{...cat().appearance,version:2}}, {appearance:{...cat().appearance,src:'file'}},
+    {look:'jam'}, {look:'coats/ksh-09'}, {look:'coats/russian-blue'}, {appearance:{...cat().appearance,version:2}}, {appearance:{...cat().appearance,src:'file'}},
     {photo:'blob:test'}, {name:'a'.repeat(11)}]) {
     const response=await submit({...cat(),...bad});
     assert.equal(response.status,400);
@@ -58,14 +58,14 @@ test('public registration on an empty, isolated server', {skip:!url}, async () =
   assert.equal(new Set((await (await read()).json()).cats.map(c=>c.id)).size,6);
   assert.equal((await fetch(url+'/api/cats',{method:'DELETE'})).status,405);
   const appearance={version:1,eyes:'original',nose:'original',tone:0,blaze:'original'};
-  const direct={...cat(),look:'coats/russian-blue',appearance};
+  const direct={...cat(),look:'coats/new-russian-blue',appearance};
   for(const bad of [{look:'coats/unknown'},{look:'coats/ksh-13'},
     ...[{eyes:'green'},{nose:'dark'},{blaze:'left'},{tone:3}].map(changes=>({appearance:{...appearance,...changes}}))]){
     assert.equal((await submit({...direct,...bad})).status,400);
   }
-  for(const code of ['russian-blue','siamese','persian','scottish-fold','british-shorthair','american-shorthair',
-    'munchkin','ragdoll','bengal','norwegian-forest','turkish-angora']){
-    const look='coats/'+code;
+  for(const code of ['black','white','gray','cream','tabby','mackerel','cheese','cheese-white','tuxedo','cow','calico','tortie','russian-blue','siamese','persian','scottish-fold','british-shorthair','american-shorthair',
+    'munchkin','ragdoll','bengal','norwegian-forest','turkish-angora','abyssinian']){
+    const look='coats/new-'+code;
     const result=await submit({...direct,look,requestId:randomUUID()});
     assert.equal(result.status,201);
     const saved=(await result.json()).cat;

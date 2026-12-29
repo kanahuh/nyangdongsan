@@ -16,11 +16,14 @@ test('shared gifts on an empty, isolated server', {skip:!url}, async () => {
   assert.deepEqual(await list(),[]);
   for (const bad of [{id:'1'},{owner:'jam'},{owner:'resident-none'},{owner:'guest-1'},{kind:'toy'},
     {kind:'constructor'},{variant:1},{variant:-1},{variant:.5},{owner:null},
-    {owner:'guest-'+randomUUID(),kind:'house'}]) {
+    // Cats brought here have no drawings for these two.
+    {owner:'guest-'+randomUUID(),kind:'mouse'},{owner:'guest-'+randomUUID(),kind:'peanut'}]) {
     assert.equal((await post('/api/gifts',gift(bad))).status,400);
   }
   assert.equal((await post('/api/gifts',gift(),'','https://example.org')).status,403);
-  assert.equal((await post('/api/gifts',gift({owner:'guest-'+randomUUID()}))).status,404);
+  for (const kind of ['churu','house','scratch','bowl']) {
+    assert.equal((await post('/api/gifts',gift({owner:'guest-'+randomUUID(),kind}))).status,404);
+  }
   // A visitor leaves no name and gets no cookie. The same request is saved once.
   const first=gift(), pair=await Promise.all([post('/api/gifts',first),post('/api/gifts',first)]);
   assert.deepEqual(pair.map(r=>r.status).sort(),[200,201]);
@@ -30,7 +33,7 @@ test('shared gifts on an empty, isolated server', {skip:!url}, async () => {
   assert.equal(again.status,200);
   assert.equal((await again.json()).id,first.id);
   // Nobody is told who gave a gift, a guardian included. Two cats with one name stay apart.
-  const register=(name,cookie) => post('/api/cats',{requestId:randomUUID(),name,age:null,date:'',look:'coats/ksh-01',
+  const register=(name,cookie) => post('/api/cats',{requestId:randomUUID(),name,age:null,date:'',look:'coats/new-black',
     appearance:{version:1,eyes:'original',nose:'original',tone:0,blaze:'original'}},cookie);
   const a=await register('콩이'), owner=a.headers.get('set-cookie').split(';')[0], b=await register('콩이');
   await register('보리',owner);
@@ -38,10 +41,11 @@ test('shared gifts on an empty, isolated server', {skip:!url}, async () => {
   const sent=await post('/api/gifts',gift({owner:'guest-'+idB}),owner);
   assert.equal(sent.status,201);
   assert.deepEqual(Object.keys(await sent.json()).sort(),['created','id']);
+  assert.equal((await post('/api/gifts',gift({owner:'guest-'+idB,kind:'house'}))).status,201);
   assert.equal((await post('/api/gifts',gift({kind:'peanut',variant:2}))).status,201);
   const all=await list();
   assert.deepEqual(all.map(({owner,kind,variant})=>({owner,kind,variant})),[
-    {owner:'resident-jam',kind:'peanut',variant:2},{owner:'guest-'+idB,kind:'churu',variant:0},{owner:'resident-jam',kind:'churu',variant:0}]);
+    {owner:'resident-jam',kind:'peanut',variant:2},{owner:'guest-'+idB,kind:'house',variant:0},{owner:'guest-'+idB,kind:'churu',variant:0},{owner:'resident-jam',kind:'churu',variant:0}]);
   assert(!all.some(g=>g.owner==='guest-'+idA));
   assert.deepEqual(Object.keys(all[0]).sort(),['age','id','kind','owner','variant']);
   // Petting: anyone may. Every stroke counts, and nothing says who.

@@ -10,12 +10,13 @@ const shape = 'M0 17C-6 11-21 2-21-9C-21-17-15-21-10-21C-5-21-2-18 0-14C2-18 5-2
 // place(c): 하트를 놓을 자리 {x,y,tall}. at(x,y): 그 자리를 누르면 골라지는 아이. seat(c): 걷던 아이를 앉힌다.
 export function bindTapHint({cats,place,at,seat}) {
   const mark = Object.assign(document.createElement('div'),{id:'tapHint',innerHTML:
-    `<svg viewBox="-90 -90 180 180">${'<path class="wave"/>'.repeat(3)}<path class="core"/></svg><span>톡톡 해보세요</span>`});
+    `<svg viewBox="-90 -90 180 180">${'<path class="wave"/>'.repeat(3)}<path class="core"/></svg><span>두 번 눌러 보세요</span>`});
   mark.setAttribute('aria-hidden','true');
   for (const path of mark.querySelectorAll('path')) path.setAttribute('d',shape);
   document.getElementById('c').after(mark);
   let done = !!read(doneKey), mine = read(newKey), cat = null, left = 0, rest = .6, waited = 0, shown = 0, checked = 0, clock = performance.now();
   const seen = new Map();
+  let only = null;
 
   // 앉은 그림을 여는 동안에는 아직 서 있는 모습이 보인다
   const settled = c => { const now = c.code?.shown; return !now || /^(pet)?(sit|loaf)/i.test(now); };
@@ -26,6 +27,7 @@ export function bindTapHint({cats,place,at,seat}) {
   const covered = c => { const p = place(c), w = 48, up = 26, down = 52; return cats.some(o => { if (o === c || !o.tag || o.tag.style.visibility === 'hidden') return false; const t = o.tag.getBoundingClientRect(); return t.left < p.x+w && t.right > p.x-w && t.top < p.y+down && t.bottom > p.y-up; }); };
   const free = c => (c.state === 'walk' || c.state === 'idle' && c.pose !== 'curl' && !(c.groomT > 0)) && !c.transition?.length && !c.act && !c.goal && !c.want && !c.hop;
   const wanted = () => {
+    if (only) return [only];
     if (mine) return cats.filter(c => c.owner === mine);
     const four = cats.filter(c => c.owner.startsWith('resident-'));
     return four.some(c => inside(place(c))) ? four : cats;
@@ -53,12 +55,13 @@ export function bindTapHint({cats,place,at,seat}) {
       hide(restFor);
     },
     arrived(c) { mine = c.owner; write(newKey,mine); shown = 0; hide(1.2); },
+    greet(c) { if (only === c) return; only = c; hide(c ? .3 : .8); },
     look(busy) {
       // 화면이 느려도 안내는 실제 시간에 맞춘다
       const now = performance.now(), dt = Math.min(1,(now-clock)/1000);
       clock = now;
-      if (!cat && (done && !mine || shown >= most)) return;
-      if (busy || document.querySelector('dialog[open]')) { if (cat) { seen.delete(cat); shown--; hide(.8); } return; }
+      if (!cat && !only && (done && !mine || shown >= most)) return;
+      if (busy || document.querySelector(only ? 'dialog[open]:not(#welcome)' : 'dialog[open]')) { if (cat) { seen.delete(cat); shown--; hide(.8); } return; }
       if (cat) {
         left -= dt; checked += dt;
         const p = place(cat);

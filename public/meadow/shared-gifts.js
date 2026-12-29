@@ -21,7 +21,8 @@ export function bindSharedGifts({cats,placed,max,place,remove,visit,offer,note,c
     if (!loaded) return;
     const now = Date.now();
     const live = gifts.filter(g => alive(g,now) && !finished.has(g.id) && catOf(g.owner));
-    const shown = live.filter(g => !ofGuest(g)).slice(0,max);
+    // A new cat eats churu sitting down. Everything else lies on the ground.
+    const shown = live.filter(g => !ofGuest(g) || g.kind !== 'churu').slice(0,max);
     const ids = new Set(shown.map(g => g.id));
     // A gift still being saved, or in use right now, stays until the next look.
     for (const g of [...placed]) if (!g.saving && !g.busy && !ids.has(g.id)) remove(g);

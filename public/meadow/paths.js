@@ -17,6 +17,7 @@ export function obstacles(cat,gifts,beds) {
     blocks.push({x:g.x,z:g.z,rx,rz,object:g});
   }
   for(const bed of beds){
+    if(bed.tower){if(!(cat&&bed.slots[0]===cat&&(cat.onCush!=null||cat.state==='hop')))blocks.push({x:bed.x,z:bed.z,rx:2.4,rz:1.24,object:bed});continue}
     if(!bed.off && bed.slots.some(c=>c && c!==cat))
       blocks.push({x:bed.x,z:bed.z,rx:bed.r+.52,rz:bed.r/1.4+.38,object:bed});
   }
@@ -82,9 +83,9 @@ export function detour(blocks,x,z,tx,tz,inside) {
 // A crossing cat keeps its full height until its trailing paws clear the edge.
 export function stepHeight(x,z,object) {
   const tray=object.k==='scratch';
-  const radius=tray?1.16:object.r;
+  const wide=Math.max(2.32,object.m?.scale.x||0),radius=tray?wide/2:object.r;
   const depth=tray?.65:object.r/1.4;
-  const high=tray?2.32*45/256:object.top;
+  const high=tray?wide*45/256:object.top;
   const d=Math.hypot((x-object.x)/radius,(z-object.z)/depth);
   const t=Math.max(0,Math.min(1,(1.58-d)/.58));
   return high*t*t*(3-2*t);

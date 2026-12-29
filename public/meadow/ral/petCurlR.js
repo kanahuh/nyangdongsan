@@ -1,5 +1,5 @@
 // 네아이-랄-쓰다듬기-잠-오른쪽.html에서 옮김(scripts/cat-gon-code.cjs). 손으로 고치지 않는다
-export default {files:{"debe5bc342":{"url":"debe5bc342.webp","size":[1536,1024],"box":[0.012369791666666666,0.0380859375,0.9720052083333334,0.9697265625]}},scale:0.7,top:false,mirror:"",run({document,window,location,Image,requestAnimationFrame,bytes}){
+export default {files:{"930bb5d8a4":{"url":"930bb5d8a4.webp","size":[1536,1024],"box":[0.012369791666666666,0.0380859375,0.9720052083333334,0.9697265625]}},scale:0.7,top:false,mirror:"",run({document,window,location,Image,requestAnimationFrame,bytes}){
 // 네 아이 걷기 계산. 화면과 검사가 같은 함수를 쓴다. 좌표는 원화 픽셀(y는 아래로 커짐).
 const ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const IDS=['farHind','farFore','nearHind','nearFore'],kindOf=id=>id.endsWith('Fore')?'fore':'hind';
@@ -35,7 +35,7 @@ function check(F){const bad=[],N=800,step=2*F.reach/F.duty/N;let prev,drop=0;for
   let rest=0;const g=gait(F,.3,0);for(const id of IDS)g[id].J.forEach((p,i)=>rest=Math.max(rest,dist(p,restLeg(F,id)[i])));return {bad:[...new Set(bad)],drop:+drop.toFixed(1),rest:+rest.toFixed(3)}}
 if(typeof module!=='undefined')module.exports={ss,restLeg,legAt,gait,tailAt,earAt,blinkAt,drawEye,check,IDS};
 
-const NAME="랄 쓰다듬기 · 자는 모습 오른쪽",FIT={"W":1536,"H":1024,"ears":[],"curl":{"d":5,"top":103,"floor":785,"still":[[700,700],[690,560],[800,470],[870,390],[890,280],[940,180],[1010,105],[1060,112],[1110,220],[1135,330],[1240,385],[1420,300],[1490,340],[1350,610],[1390,770],[1290,885],[1020,900],[850,770]]}},EYES=[],IMG={"body":"debe5bc342"};
+const NAME="랄 쓰다듬기 · 자는 모습 오른쪽",FIT={"W":1536,"H":1024,"ears":[],"curl":{"d":5,"top":103,"floor":785,"still":[[700,700],[690,560],[800,470],[870,390],[890,280],[940,180],[1010,105],[1060,112],[1110,220],[1135,330],[1240,385],[1420,300],[1490,340],[1350,610],[1390,770],[1290,885],[1020,900],[850,770]]}},EYES=[],IMG={"body":"930bb5d8a4"};
 const $=id=>document.getElementById(id),{W,H,d:D,sole:SOLE,cx:CX,tail:T}=FIT,FR=FIT.frame,CW=FR?Math.round(FR[0]):W+120,CH=FR?Math.round(FR[1]):H+110,OX=FR?Math.round((CW-W)/2):60,OY=FR?Math.round(CH*.93-FR[2]):70,   // 틀이 있으면 머리 크기와 발선을 좌우가 똑같이 맞춘다
   G=10;
 const TP=T&&T.line,FL=FIT.flip?-1:1,CU=FIT.curl;

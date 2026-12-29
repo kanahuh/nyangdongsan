@@ -9,9 +9,12 @@ const noop=()=>{},dummy=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrim
 // 받은 파일(압축된 그대로)은 남겨 둔다. 여러 자세가 같은 몸 그림을 쓰고, 치웠던 자세도 다시 받지 않는다
 const kept=new Map();
 function fetched(url){
-  if(!kept.has(url)){const task=fetch(url,{signal:AbortSignal.timeout(20000)}).then(r=>{if(!r.ok)throw Error(url);return r.blob()});kept.set(url,task);task.catch(()=>kept.delete(url))}
+  if(!kept.has(url)){const task=fetch(url,{priority:'high',signal:AbortSignal.timeout(20000)}).then(r=>{if(!r.ok)throw Error(url);return r.blob()});kept.set(url,task);task.catch(()=>kept.delete(url))}
   return kept.get(url);
 }
+
+// 열기 전에 파일부터 받아 둔다
+export const early=url=>import(url).then(({default:pack})=>Promise.all(Object.values(pack.files).map(f=>fetched(url.slice(0,url.lastIndexOf('/')+1)+f.url)))).catch(()=>{});
 
 export function makeStage(renderer){
   const g=renderer.getContext(),info=new WeakMap();let active=null,quad=null;
@@ -30,7 +33,9 @@ export function makeStage(renderer){
     constructor(own,Q,share){this.own=own;this.Q=Q;this.share=share;this.width=300;this.height=150}
     get W(){return this.share?this.share().W:Math.round(this.width*this.Q)}get H(){return this.share?this.share().H:Math.round(this.height*this.Q)}
     get room(){if(this.share)return this.share().room;if(this.made)return this.made;const t=g.createTexture(),f=g.createFramebuffer();g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,t);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,this.W,this.H,0,g.RGBA,g.UNSIGNED_BYTE,null);smooth();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);
-      this.own.push(()=>{g.deleteTexture(t);g.deleteFramebuffer(f)});this.own.bytes+=this.W*this.H*4;info.set(t,{box:[0,0,1,1],w:this.W,h:this.H,up:true});return this.made={t,f}}
+      if(!this.tied){this.tied=true;this.own.push(()=>this.drop())}this.own.bytes+=this.W*this.H*4;info.set(t,{box:[0,0,1,1],w:this.W,h:this.H,up:true});return this.made={t,f}}
+    // 판을 비운다. 다음에 그릴 때 room이 새로 만든다
+    drop(){if(!this.made)return;const {t,f}=this.made;this.made=null;g.deleteTexture(t);g.deleteFramebuffer(f);info.delete(t);this.own.bytes-=this.W*this.H*4}
     getContext(kind){return this.ctx??=kind==='2d'?(this.mute?dummy():pen(this)):webgl(this,this.own)}
   }
   function pen(sheet){
@@ -96,10 +101,12 @@ export function makeStage(renderer){
       try{const p=pack.run({document:doc,window:win,location:{hash:''},Image:Picture,requestAnimationFrame:noop,bytes:k=>files[k].slice()});p?.catch?.(no)}catch(e){no(e)}
     });
     await ready;active=null;const out=(els.view??els.gl);
-    const {t}=out.room;g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
-    const map=new THREE.Texture();map.generateMipmaps=false;Object.assign(renderer.properties.get(map),{__webglTexture:t,__webglInit:true});done();
-    return {map,scale:Q,mirrored:pack.mirror==='all',width:out.width,height:out.height,bytes:own.bytes,probe:win.probe,
-      shot(s){active=null;win.shot(s);g.bindVertexArray(null);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,t);g.generateMipmap(g.TEXTURE_2D);done()},
+    const map=new THREE.Texture();map.generateMipmaps=false;let t=null;
+    const tie=()=>{const now=out.room.t;if(now===t)return;t=now;g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);Object.assign(renderer.properties.get(map),{__webglTexture:t,__webglInit:true})};
+    tie();done();
+    return {map,scale:Q,mirrored:pack.mirror==='all',width:out.width,height:out.height,get bytes(){return own.bytes},probe:win.probe,
+      rest(){if(out.made){out.drop();done()}},
+      shot(s){active=null;tie();active=null;win.shot(s);g.bindVertexArray(null);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,t);g.generateMipmap(g.TEXTURE_2D);done()},
       read(u,v){const p=new Uint8Array(4);g.bindFramebuffer(g.FRAMEBUFFER,out.room.f);g.readPixels(Math.min(out.W-1,Math.floor(u*out.W)),Math.min(out.H-1,Math.floor(v*out.H)),1,1,g.RGBA,g.UNSIGNED_BYTE,p);done();return p[3]},
       close(){for(const f of own.splice(0))f();done()}};
   }

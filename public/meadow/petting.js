@@ -101,7 +101,7 @@ export function bindPetting({canvas,controls,project,sit,setPose,onBegin}) {
     totals.set(owner,petTotal(cat)+1);
     waiting.set(owner,(waiting.get(owner) || 0)+1);
     cat.petted = 2.6;
-    if(cat.art?.id==='gon' && cat.petFront==null)cat.petRequested=true;
+    if(cat.art?.id==='gon' && cat.petFront==null && !cat.code?.live)cat.petRequested=true;
     if (x == null && box) [x,y] = [(box[0]+box[2])/2,box[1]+(box[3]-box[1])*.35];
     if (x != null) heart(x+Math.random()*36-18,y);
     clearTimeout(resting);
