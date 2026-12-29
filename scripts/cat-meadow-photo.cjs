@@ -25,8 +25,8 @@ const POSES=`  const poseKey='nyang-portrait-poses',bar=document.createElement('
     const news=now.state!=='failed'&&told<learned.length?poseNews[learned[told]]:null;if(news&&++held===3){told++;held=0}
     const end=next=>()=>{try{localStorage.removeItem(poseKey);}catch{}bar.hidden=true;next?.();};
     if(news||now.state==='working'){line.textContent=(news||now.step||'동작을 배우고 있어요')+' '+now.done+'/'+now.total;bar.onclick=null;poseTimer=setTimeout(()=>showPoses(id,0),2000);}
-    else if(now.state==='ready'){line.textContent=learned.includes('churu')?'이제 걷고 츄르도 먹을 수 있어요. 보러 가기':'이제 걸을 수 있어요. 보러 가기';bar.onclick=end(()=>page('show',{look:id}));}
-    else{line.textContent=now.loaf?'걷는 모습을 완성하지 못했어요':'동작을 완성하지 못했어요';bar.onclick=end();}
+    else if(now.state==='ready'&&learned.includes('walk')){line.textContent=learned.includes('churu')?'이제 걷고 츄르도 먹을 수 있어요. 보러 가기':'이제 걸을 수 있어요. 보러 가기';bar.onclick=end(()=>page('show',{look:id}));}
+    else{line.textContent=now.loaf||learned.length?'걷는 모습을 완성하지 못했어요':'동작을 완성하지 못했어요';bar.onclick=end();}
   }
   try{const id=localStorage.getItem(poseKey);if(id)showPoses(id,0);}catch{}
   // 등록을 먼저 끝낸 아이(12-28 가나 님): 도착하면 보호자에게 큰 그림을 보인다.
@@ -91,15 +91,17 @@ const swaps={
     ["'사진을 바꿔 다시 시도하거나 비슷한 생김새를 선택할 수 있어요.'}","mine()?'등록은 그대로 있어요. 사진을 바꿔 다시 시도하거나 비슷한 생김새를 선택할 수 있어요.':'사진을 바꿔 다시 시도하거나 비슷한 생김새를 선택할 수 있어요.'}"],
     ["find('.portrait-retry').onclick=()=>again(introduce);","find('.portrait-retry').onclick=()=>{const kid=mine();again(kid?()=>retry(kid):introduce);};"],
     ["find('.portrait-manual').onclick=()=>again(browse);","find('.portrait-manual').onclick=()=>again(()=>{keep(null);browse();});"],
-    ["      const tip='두 눈이 보이는 사진을 먼저 골라 주세요.';",`      if(redo){
+    ["      const tip='얼굴과 무늬가 잘 보이는 사진으로 골라 주세요.';",`      if(redo){
         find('#arrival-title').textContent='다시 시도하기';
         find('.manual').hidden=true;
         for(const e of dialog.querySelectorAll('.pair,.day,label[for="arrived"]'))e.style.display='none';
       }
       if(photos.length)find('.next').textContent=redo?'다시 시도하기':'우리 아이 데려다 주기';
-      const tip=redo?'앞서 보낸 사진은 지웠어요. 같은 사진을 다시 골라 주세요.':'두 눈이 보이는 사진을 먼저 골라 주세요.';`],
+      find('.last-note')?.remove();
+      if(photos.length&&!redo)find('.next').insertAdjacentHTML('beforebegin','<p class="hint last-note" style="text-align:center;margin:16px 0 -8px">등록하면 수정은 어려워요.</p>');
+      const tip=redo?'앞서 보낸 사진은 지웠어요. 얼굴과 무늬가 잘 보이는 사진으로 골라 주세요.':'얼굴과 무늬가 잘 보이는 사진으로 골라 주세요.';`],
     // 오래 걸린다는 느낌을 덜려고 먼저 만나는 시간을 앞에 둔다(12-28 가나 님)
-    ["      note.textContent=tip+' 사진은 그림을","      note.style.whiteSpace='pre-line';\n      note.textContent=(redo?'약 1분이면 초원에 도착해요. 이름과 등록은 그대로예요.':'약 1분이면 초원에 도착해요. 식빵과 걷기는 도착한 뒤 하나씩 배워요. 그림과 정보는 모두에게 보이고, 등록한 뒤에는 이름과 날짜를 고칠 수 없어요.')+'\\n\\n'+tip+' 사진은 그림을"],
+    ["      note.textContent='사진을 보고","      note.style.whiteSpace='pre-line';\n      note.textContent=(redo?'이름과 등록은 그대로예요. ':'')+'사진을 보고"],
     ["      data.set('consent','yes');","      data.set('consent','yes');\n      if(redo)data.set('replace',redo.look);\n      else{data.set('requestId',requestId);data.set('profile',JSON.stringify({name:profile.name,age:profile.age===''?null:Number(profile.age),date:profile.date||''}));}"],
     // 이미 도착한 아이면 서버가 다시 그리지 않고 돌려보낸다. 도착 카드로 이어 간다
     ["  if(response.status===409 && data.job)","  if(response.status===409 && data.error==='landed')return data;\n  if(response.status===409 && data.job)"],
@@ -130,29 +132,41 @@ const swaps={
   'meadow/cat-meadow.js':[
     ["export async function loadRig(look,renderer){\n  if(!packs[look])return null;",`const photoHome=`+API+`',rigAt=url=>/^https?:/.test(url)?url:'/meadow/'+url;
 async function photoRig(look){
-  const now=await fetch(photoHome+'?poses='+look.slice(10),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),stage=now?.state==='ready'?'rig':now?.loaf?'rig-loaf':null,learn=now?.learned?.length??(stage==='rig'?2:1);
-  return stage&&{key:look+now.version+stage+learn,at:photoHome+'?rig='+look.slice(10)+'&v='+now.version+'&n='+learn+'&file=',stage};
+  const now=await fetch(photoHome+'?poses='+look.slice(10),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),done=!!now?.state&&now.state!=='working',stage=now?.state==='ready'?'rig':now?.loaf?'rig-loaf':null,learn=now?.learned?.length??(stage==='rig'?2:1);
+  return stage&&{done,key:look+now.version+stage+learn,at:photoHome+'?rig='+look.slice(10)+'&v='+now.version+'&n='+learn+'&file=',stage};
 }
 export async function loadRig(look,renderer){
   const photo=look.startsWith('generated/')?await photoRig(look):null;
   if(!packs[look]&&!photo)return null;
   if(photo)look=photo.key;`],
-    ["(await import('/meadow/rig/'+packs[look]+'.js')).default,maps={};","(await import(photo?photo.at+photo.stage+'.js':'/meadow/rig/'+packs[look]+'.js')).default,maps={};\n    if(photo)for(const {layers} of Object.values(pack))for(const l of Object.values(layers))if(!l.url.startsWith('http'))l.url=photo.at+l.url;\n    if(photo)for(const {snack} of Object.values(pack))if(snack)for(const l of [snack.pack,snack.tongue])if(!l.url.startsWith('http'))l.url=photo.at+l.url;"],
+    ["(await import('/meadow/rig/'+packs[look]+'.js')).default,maps={};","(await import(photo?photo.at+photo.stage+'.js':'/meadow/rig/'+packs[look]+'.js')).default,maps={};\n    if(photo)for(const {layers} of Object.values(pack))for(const l of Object.values(layers))if(!l.url.startsWith('http'))l.url=photo.at+l.url;\n    if(photo)for(const {snack,sip} of Object.values(pack))for(const l of [snack?.pack,snack?.tongue,sip?.tongue])if(l&&!l.url.startsWith('http'))l.url=photo.at+l.url;"],
+    ["['near','closed','fore'].map(n=>maps[k+n]??=picture('/meadow/'+L[n].url)))","['near','closed','fore'].map(n=>maps[k+n]??=picture(rigAt(L[n].url))))"],   // 스크래쳐(12-29)
+    ["['near','closed'].map(n=>maps[k+n]??=picture('/meadow/'+L[n].url)));maps[k+'near']=a;","['near','closed'].map(n=>maps[k+n]??=picture(rigAt(L[n].url))));maps[k+'near']=a;"],
     ["maps[kind+k]=await picture('/meadow/'+l.url)})));","maps[kind+k]=await picture(rigAt(l.url))})));"],
     ["await(maps[url]??=picture('/meadow/'+url));","await(maps[url]??=picture(rigAt(url)));"],
-    ["    return {pack,maps,hits:{}};","    if(photo&&!pack.side)for(const k of ['side','diag','turn']){pack[k]=pack.loaf;for(const n of ['near','closed'])maps[k+n]=maps['loaf'+n]}   // 식빵만 있는 동안 나머지 방향은 쓰지 않는다\n    return {pack,maps,hits:{}};"],
-    ["  const rig=makeRig(await cache.get(look),renderer);","  const rig=makeRig(await cache.get(look),renderer);\n  if(photo?.stage==='rig-loaf'){const draw=rig.draw;rig.rest=true;rig.draw=(c,...a)=>{c.state='idle';c.pose='loaf';return draw(c,...a)}}"]],
+    ["    return {pack,maps,hits:{}};","    const home=!!photo&&!pack.side;if(home)for(const k in pack)if(!['loaf','seat','curl'].includes(k))delete pack[k];   // 물 마시기처럼 걸어가야 하는 동작은 걷지 못하면 쓰지 않는다\n    const only=home&&['loaf','seat','curl'].find(k=>pack[k]);if(only)for(const k of ['side','diag','turn']){pack[k]=pack[only];for(const n of ['near','closed'])maps[k+n]=maps[only+n]}   // 걷기가 없는 동안 나머지 방향은 쓰지 않는다\n    return {pack,maps,home,hits:{}};"],
+    ["  const rig=makeRig(await cache.get(look),renderer);","  const rig=makeRig(await cache.get(look),renderer);\n  if(rig.rest)rig.done=photo.done;   // 다 만들었는데 걷기가 끝내 없는 아이"],
+    // 걷기가 없는 아이(rig.rest): 서는 그림이 없으므로 일어서지 않고, 눈을 감은 순간에 앉기·식빵·잠을 바로 바꾼다
+    ["  const {pack,maps}=shared,kinds={},","  const {pack,maps,home}=shared,kinds={},"],
+    ["    loaf:!!kinds.loaf,curl:!!kinds.curl,","    loaf:!!kinds.loaf,curl:!!kinds.curl,rest:!!home,seat:!!kinds.seat,"],
+    ["      me=c;\n","      me=c;if(home){c.state='idle';if(!['sit','loaf','curl'].includes(c.pose)||c.pose==='sit'&&!kinds.seat)c.pose='loaf';aside=!!kinds.seat&&(c.pose==='sit'||!kinds.loaf)}\n"],
+    ["const next=now===goal?now:","const next=now===goal?now:home?(now==='curl'||goal==='curl'&&now!=='loaf'?'loaf':goal):"],
+    ["if(c.state==='idle'){c.pose=snack.done?'sit':'loaf';","if(c.state==='idle'){c.pose=snack.done&&!(home&&!kinds.seat)?'sit':'loaf';if(home)aside=c.pose==='sit';"]],
   'meadow/arrival.js':[
     ["src:'/api/portraits?image='","src:"+API+"?image='"],
     ["      dialog,find,show,photos,profile,requestId,introduce,browse,","      dialog,find,show,photos,profile,requestId,introduce,browse,registered:()=>track('adopt_done'),"],
     ["const photoLimit = 8;","const photoLimit = 5;"],["사진 1~8장","사진 1~5장"],["8장 선택 완료","5장 선택 완료"],["'8장까지 담았어요.","'5장까지 담았어요."]],
   'nyangdongsan.html':[
-    ["function pick(c,first){\n","function pick(c,first){\n  if(c.art.rig?.rest){c.nap=0;c.state='idle';setPose(c,'loaf');c.t=60;return}   /* 사진 아이: 걷기를 배우는 동안 식빵으로 쉰다 */\n"],
+    ["function pick(c,first){\n","function pick(c,first){\n  if(c.art.rig?.rest){const R=c.art.rig,nap=c.nap;c.nap=0;c.state='idle';   /* 사진 아이: 걷기를 배우는 동안 식빵으로 쉰다. 걷기가 끝내 없으면 제자리에서 완성된 자세만 한다 */\n    if(R.done&&nap&&!first&&c.pose==='loaf'&&R.curl){setPose(c,'curl');c.t=nap;return}\n    const list=R.done?prof().poses.filter(p=>p==='curl'?R.curl&&c.pose!=='curl':p==='loaf'?R.loaf:p==='sit'&&R.seat):[],to=list[(RND()*list.length)|0]||(R.loaf?'loaf':'sit');\n    if(to==='curl')doze(c,rr(14,24),rr(4,7));else{setPose(c,to);c.t=!R.done||!R.seat&&!R.curl?60:to==='loaf'?rr(9,16):rr(6,12)}return}\n"],
+    // 움직이지 못하는 아이 밑으로 방석이 나타나지 않게, 자리를 고를 때와 같은 기준으로 본다
+    ["if(k.wait&&!cats.some(c=>Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.9))","if(k.wait&&!cats.some(c=>Math.hypot(c.x-k.x,(c.z-k.z)*1.4)<k.r+.9||c.art.rig?.rest&&cover(seen(c.x,c.z,...BODY),bedBox(k))>.12))"],
+    // 걷지 못하는 아이에게는 비켜 달라고 하지 않는다. 지나가는 아이가 돌아간다
+    ["if(o===c||o.art.still&&!o.art.rig||","if(o===c||o.art.still&&(!o.art.rig||o.art.rig.rest)||"],
     ["watchGuests(entry=>addGuest(entry),","watchGuests(entry=>photoGuest(entry),"],
     ["const sharedGifts=bindSharedGifts({",`/* 사진으로 만드는 아이(12-28 가나 님): 등록만 된 동안은 기다렸다가 그림이 되면 놓고, 배운 동작부터 갈아입힌다 */
 const photoKids=window.__photoKids=new Map(),photoAsk=look=>fetch(`+API+`?poses='+look.slice(10),{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).catch(()=>null);
 const photoTell=(type,detail)=>window.dispatchEvent(new CustomEvent('nyang-photo-'+type,{detail}));
-const photoStage=c=>!c.art.rig?0:c.art.rig.rest?1:2;
+const rigStage=rig=>!rig?0:!rig.rest?3:rig.done?2:1,photoStage=c=>rigStage(c.art.rig);   /* 1 배우는 중, 2 다 만들었는데 걷기가 없음, 3 걷기까지 */
 const photoCalm=c=>c.state==='idle'&&c.onCush==null&&c.cush==null&&!c.act&&!c.goal&&!c.want&&!c.hop&&!(c.petted>0);
 function wearRig(c,rig){
   if(c.art.rig)c.grp.remove(...c.art.rig.meshes);
@@ -175,10 +189,10 @@ async function photoStep(kid){
     else{
       if(!kid.cat)kid.cat=await addGuest(entry);
       if(!kid.told){kid.told=now.version;photoTell('arrived',{look:look.slice(10),version:now.version})}
-      const stage=now.state==='ready'?2:now.loaf?1:0;
+      const stage=now.state==='ready'?now.learned?.includes('walk')??true?3:2:now.loaf?now.state==='working'?1:2:0;   /* 다 만들었는데 learned에 없는 자세는 끝내 없다 */
       if(stage>photoStage(kid.cat)&&photoCalm(kid.cat)){
         const worn=await loadRig(look,renderer);
-        if(worn&&photoCalm(kid.cat)&&(worn.rest?1:2)>photoStage(kid.cat))wearRig(kid.cat,worn);
+        if(worn&&photoCalm(kid.cat)&&rigStage(worn)>photoStage(kid.cat))wearRig(kid.cat,worn);
       }
       wait=stage>photoStage(kid.cat)?1500:now.state==='working'?2500:!now.state&&kid.tries++<8?3000:0;   /* 도착한 직후에는 동작 만들기가 아직 시작 전일 수 있다 */
     }

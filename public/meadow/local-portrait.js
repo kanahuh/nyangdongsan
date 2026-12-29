@@ -158,13 +158,13 @@ export async function localPortrait(){
         find('#photo-label span').textContent='그린 모습';
         return;
       }
-      const tip='두 눈이 보이는 사진을 먼저 골라 주세요.';
-      note.textContent=tip+' 사진은 그림을 그리는 데만 써요. 위치 정보를 빼고 OpenAI(GPT)에 보내 그린 뒤, 냥동산에는 저장하지 않고 지워요. 사진은 초원에 공개되지 않아요.';
+      const tip='얼굴과 무늬가 잘 보이는 사진으로 골라 주세요.';
+      note.textContent='사진을 보고 우리 아이를 그리는 데 1분쯤 걸려요.\n'+tip;
       find('.portrait-permission')?.remove();
       if(photos.length)note.insertAdjacentHTML('afterend',`
         <label class="portrait-permission">
           <input type="checkbox" id="portrait-consent" aria-describedby="photo-note">
-          그림을 위해 GPT로 사진을 보내는 데 동의해요.
+          사진을 그림 그리는 AI(GPT)에 보내는 데 동의해요. 냥동산은 그린 뒤 사진을 지워요.
         </label>`);
     }
     async function send(){
