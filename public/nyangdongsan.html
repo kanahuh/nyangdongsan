@@ -391,6 +391,7 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
       bool left=p.x<0.;
       float rise=smoothstep(.55,.66,p.y);
       vec2 hill=p+(left ? vec2(.978,mix(-.0105,.019,rise)) : vec2(-.993,mix(.013,-.001,rise)));
+      hill.y=1.-abs(1.-hill.y);   // 원화 꼭대기를 넘으면 접어 읽는다
       vec3 hills=patchColor(hill);
       vec2 grass=p+vec2(left ? .926 : -.22,-.019);
       vec3 meadow=patchColor(grass);
@@ -419,8 +420,12 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
 
     vec3 extendField(vec2 p,vec3 original){
       if(p.y>1.){
+        float under=max(.9,2.-p.y);
+        original=patchColor(vec2(p.x,under));
         // 무지개보다 높은 하늘의 붓결만 옮긴다.
-        vec2 sky=vec2(p.x,p.y-.177);
+        // 가져올 띠(높이 .17)보다 높이 올려다보면 띠를 위아래로 접어 이어 붙인다. 맨 윗줄이 세로로 늘어나지 않는다.
+        float height=.17-abs(mod(p.y-1.,.34)-.17);
+        vec2 sky=vec2(p.x,.823+height);
         float seam=abs(p.x-.5)-.45,turns=max(0.,floor(seam/.4));
         sky.x+=(p.x<.5 ? .4 : -.4)*turns;
         vec3 blue=patchColor(sky);
@@ -429,9 +434,9 @@ const field=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial
           blue=mix(blue,patchColor(sky),smoothstep(0.,.05,seam-turns*.4));
         }
         // 가져온 부분과 맨 위의 평균 색 차이(RGB 6, 6, 4)를 이음새에서만 맞춘다.
-        blue-=vec3(6.,6.,4.)/255.*(1.-smoothstep(1.,1.16,p.y));
+        blue-=vec3(6.,6.,4.)/255.*(1.-smoothstep(0.,.16,height));
         float out_=max(-p.x,p.x-1.);
-        if(out_>0.) original=mix(original,sideStrip(vec2(p.x,1.),out_),smoothstep(0.,.016,out_));
+        if(out_>0.) original=mix(original,sideStrip(vec2(p.x,under),out_),smoothstep(0.,.016,out_));
         return mix(original,blue,smoothstep(1.,1.011,p.y));
       }
       float side=max(-p.x,p.x-1.);
