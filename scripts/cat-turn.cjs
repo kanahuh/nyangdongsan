@@ -105,8 +105,10 @@ async function build(){
   eyes.forEach((e,i)=>{e.line=[e.line[0]+(e.line[2]-bend)/3,i?-tilt:tilt,bend]});
   if(eyes.some(e=>e.irisLeft>e.iris*.03))F.bad.push('감은 눈에 홍채가 남음');
   const tail=tailLine(tl,X,y=>GY+TAIL-y*K,T.back.tail,K).map(p=>[(p[0]-CX)/K,(GY+TAIL-p[1])/K]);
-  const url=async f=>'data:image/webp;base64,'+(await sharp(f).resize(W,H,{fit:'fill'}).webp({lossless:true}).toBuffer()).toString('base64'),IMG={};
-  await Promise.all(Object.entries({front:'정면몸',hind:'정면뒷다리',closed:'정면눈감음',back:'뒤몸',tail:'꼬리'}).map(async([k,v])=>IMG[k]=await url(file(v))));
+  // 사진 아이는 정면·뒤도 옆·45°처럼 배 아래 다리만 10 짧다(docs/04_prd.md #photo-cat-legs). 정면의 뒷다리는 발이 12 올라가 있어 그만큼 위까지 발로 보고 그대로 둔다
+  const legs={정면몸:[F.size.sole,24],정면눈감음:[F.size.sole,24],뒤몸:[B.size.sole,24],정면뒷다리:[GY,24+T.hindUp]};if(R.PHOTO)R.photo();
+  const url=async k=>{let q=sharp(file(k)).resize(W,H,{fit:'fill'});if(R.PHOTO&&legs[k])q=sharp(R.trimLegs(await q.ensureAlpha().raw().toBuffer(),W,H,K,...legs[k]),{raw:{width:W,height:H,channels:4}});return 'data:image/webp;base64,'+(await q.webp({lossless:true}).toBuffer()).toString('base64')},IMG={};
+  await Promise.all(Object.entries({front:'정면몸',hind:'정면뒷다리',closed:'정면눈감음',back:'뒤몸',tail:'꼬리'}).map(async([k,v])=>IMG[k]=await url(v)));
   const code=['joint','leg','rest','walk','tailAt','earTurn','earPoint','blinkAt'].map(k=>String(R[k])).join('\n')+`\nconst RIG=${JSON.stringify(R.rig)},GROUND=RIG.ground||0,low=${low},T=${JSON.stringify(T)},FIT=${JSON.stringify({W,H,K,CX,GY,TAIL,name,frontSole:F.size.sole,backSole:B.size.sole,eyes:eyes.map(e=>({eye:e.eye,line:e.line})),tail,...TAPER?{root:-9}:{}})},IMG=${JSON.stringify(IMG)};`;
   fs.writeFileSync(path.join(root,`output/새아이-${name}-정면뒤.html`),fs.readFileSync(path.join(__dirname,'cat-turn.html'),'utf8').replace('/*CODE*/',()=>code));
   return {front:F,back:B,eyes,tail:tail.map(p=>p.map(Math.round))};

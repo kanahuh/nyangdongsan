@@ -22,11 +22,18 @@ async function calm(B,GW,GH,gy0,st,sole){const BAND=[2,4,8,16,32],lumOf=(d,n)=>{
   return [log[0],log.at(-1)]}
 // 넓은 흐림도 정확하도록 실수로 계산한다
 function gauss(u,w,h,s){const r=Math.ceil(s*3),k=Array.from({length:2*r+1},(_,i)=>Math.exp(-((i-r)**2)/2/s/s)),z=k.reduce((a,b)=>a+b),a=new Float32Array(w*h),o=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let q=0;for(let i=-r;i<=r;i++){const p=x+i;if(p>=0&&p<w)q+=u[y*w+p]*k[i+r]}a[y*w+x]=q/z}for(let y=0;y<h;y++)for(let i=-r;i<=r;i++){const p=y+i;if(p<0||p>=h)continue;const g=k[i+r]/z;for(let x=0;x<w;x++)o[y*w+x]+=a[p*w+x]*g}return o}
-async function join({name,sole,pick,mirror}){const S=require('./cat-scratch.cjs'),bad=[],GR=S.GR,TR=S.PLUSH?31:S.LONG?27:17,BOARD_AT=[BACKFOOT[name]||-106,928-Math.round(GR*K)],soles={},file=k=>path.join(root,`output/새아이-${name}-${k}.png`);
+// 사진 아이는 이름별 설정이 없다. 먼저 재 보고 걸린 것만 확정 아이에게 쓰던 정리(EARS2·COLLAR)를 켠다. 정리한 뒤에도 걸리면 떨어진다
+async function join(o){const fix=[];if(R.PHOTO&&!process.env.SPILL){const m=await merge(o,true);if(m.겹볼>CHEEKMAX){CHEEKS.add(o.name);fix.push('먼 볼')}if(m.겹귀>EARMAX){EARS2.add(o.name);fix.push('귀')}if(m.꼬리털>TAILMAX){COLLAR.add(o.name);fix.push('꼬리 밑동')}}const q=await merge(o,!!process.env.SPILL);return fix.length?{...q,정리:fix}:q}
+// 12-29 기준: 확정 27장은 겹귀 15 이하·꼬리털 283 이하·겹볼 14 이하(장모종은 볼털이 길어 834 이하), 아메리칸 무늬 시험의 첫 장은 1354·724·1651
+const EARMAX=200,TAILMAX=450,CHEEKMAX=R.LONG?1200:300,CHEEKS=new Set();   // CHEEKS: 먼 볼 밖으로 비친 후보를 턱 위까지 걷어 낸다
+async function merge({name,sole,pick,mirror},only){const S=require('./cat-scratch.cjs'),bad=[],GR=S.GR,TR=S.PLUSH?31:S.LONG?27:17,UP=R.PHOTO?10:0,BOARD_AT=[BACKFOOT[name]||-106,928-Math.round((GR+UP)*K)],soles={},file=k=>path.join(root,`output/새아이-${name}-${k}.png`);
   const p45=fs.readFileSync(path.join(root,`output/새아이-${name}-오른쪽45.html`),'utf8'),FIT=JSON.parse(p45.match(/FIT=(\{.*?\}),IMG=/)[1]),LID=JSON.parse(p45.match(/\/\*lid\*\/(\[\[.*?\]\])\/\*lid\*\//)[1]),i0=p45.indexOf('vec4 lid('),lid=p45.slice(i0,p45.indexOf('void main(){vec2 s=v/',i0));if(i0<0)throw Error('45° 걷기의 눈꺼풀 코드를 찾지 못함');
   const EY=FIT.eyes.map((e,i)=>({E:e.eye,L:e.line,T:LID[i].slice(0,3),S:LID[i].slice(3)}));
   const b=await sharp(pick).ensureAlpha().raw().toBuffer({resolveWithObject:true});if(b.info.width!==S.W||b.info.height!==S.H)throw Error('후보 크기 '+b.info.width+'×'+b.info.height);
   const [h,c,st,sc]=await Promise.all([S.placed('몸',sole,7),S.placed('눈감음',sole,7),S.stand('몸'),S.stand('눈감음')]),far=await sharp(Buffer.from(p45.match(/"far":"data:image\/[a-z]+;base64,([^"]+)/)[1],'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true}).then(q=>{if(q.info.width!==1024||q.info.height!==1536)throw Error('먼 다리 크기 '+q.info.width+'×'+q.info.height);return q.data}),B=b.data,GW=S.W,GH=S.H,DY=Y0-S.GY,lum=(d,i)=>(d[i]*3+d[i+1]*6+d[i+2])/10*d[i+3]/255;
+  // 사진 아이는 서기·걷기의 다리가 10 짧다(docs/04_prd.md #photo-cat-legs). 45° 화면에서 가져온 먼 다리는 이미 줄어 있으므로 가까운 다리와 긁는 그림도 같은 함수로 줄이고, 판과 그림자(UP)를 그만큼 올린다
+  if(UP){for(const d of [st,sc])R.trimLegs(d,1024,1536,K,sole);R.trimLegs(B,GW,GH,K,S.GY)}
+  const lift=J=>UP?Object.fromEntries(Object.entries(J).map(([k,[x,y]])=>[k,[x,y>=100?y:y<=24?y+UP:100-(100-y)*(76-UP)/76]])):J;
   // 후보의 머리를 확정 머리에 맞춘다(정수 이동만)
   let best=[1e18];const hx=Math.round(X0+(S.HD[0]+45)*K),hy=Math.round(S.GY-(235+S.HD[1])*K);const HX=GR?-16:0;   // 먼치킨은 확정 서기의 머리가 4칸(16px) 앞에 있다(cat-diag.cjs HX)
   for(let dy=-24;dy<=24;dy++)for(let dx=HX-24;dx<=HX+24;dx++){let e=0;for(let y=hy-150;y<hy+130;y+=6)for(let x=hx-150;x<hx+150;x+=6){const o=y*GW+x;if(h.m[o]<250)continue;const q=lum(h.d,o*4)-lum(B,((y+dy)*GW+x+dx)*4);e+=q*q}if(e<best[0])best=[e,dx,dy]}
@@ -45,7 +52,7 @@ async function join({name,sole,pick,mirror}){const S=require('./cat-scratch.cjs'
   let same=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,ux=(x-X0)/K,uy=(Y0-y)/K,gx=x+mx,gy=y-DY+my,j=gx>=0&&gy>=0&&gx<GW&&gy<GH?(gy*GW+gx)*4:-1,px=x-sx,py=y-sy,s=px>=0&&py>=0&&px<1024&&py<1536?(py*1024+px)*4:-1;
     const q=[0,0,0,0],over=(d,k,m,g)=>{const a=d[k+3]/255*m;for(let n=0;n<3;n++)q[n]=Math.min(255,d[k+n]*(g?g[n]:1))*a+q[n]*(1-a);q[3]=a+q[3]*(1-a)};
     if(s>=0&&ux<(S.LONG?-38:-60)&&uy>185){const E=ROOT[name],[tx,ty]=COLLAR.has(name)?[12,28]:E&&E.move||[0,0],vx=ux-tx/K,vy=uy+ty/K,z=py>=ty&&px>=tx?s-(ty*1024+tx)*4:s,d=seg(vx,vy),n=COLLAR.has(name)||RUMP.has(name)&&ux>r0[0]?1-ss(24,40,Math.hypot(vx-r0[0],vy-r0[1])):0;over(st,z,(1-ss(TR-5*n,TR+3-5*n,d))*(!E?1:E.end?ss(...E.end,along(vx,vy)):ss(-3,1,vy-E.cut[1]-(vx-E.cut[0])*(E.cut[3]-E.cut[1])/(E.cut[2]-E.cut[0]))))}
-    if(j>=0)over(B,j,EARS2.has(name)&&ux-S.HD[0]>-14?ss(meet-12,meet-2,gy-my):1,gain);
+    if(j>=0)over(B,j,Math.min(EARS2.has(name)&&ux-S.HD[0]>-14?ss(meet-12,meet-2,gy-my):1,CHEEKS.has(name)&&ux-S.HD[0]>50?1-ss(202,206,uy-S.HD[1]):1),gain);
     // 꼬리와 맞닿는 엉덩이 털은 서기 원화처럼 살짝 그늘지게 해, 밝은 테두리가 꼬리와 몸을 갈라 보이지 않게 한다
     if(j>=0&&ux<-85&&uy>185){const w=.09*dim*(1-ss(6,30,Math.hypot((ux-r0[0]-2)*.8,uy-r0[1])));for(let n=0;n<3;n++)q[n]*=1-w}
     let t=0;if(gy-my>=0&&gy-my<GH){const o=(gy-my)*GW+x,m=h.m[o]/255,hu=ux-S.HD[0],hv=uy-S.HD[1];t=m;const o4=o*4;   // 얼굴: 확정 픽셀
@@ -56,6 +63,14 @@ async function join({name,sole,pick,mirror}){const S=require('./cat-scratch.cjs'
   if(same)bad.push('얼굴 픽셀이 바뀜 '+same);
   // 몸에서 떨어진 옅은 얼룩을 지운다
   const seen=new Uint8Array(W*H),q0=[Math.round(Y0-160*K)*W+Math.round(X0-60*K)];seen[q0[0]]=1;while(q0.length){const i=q0.pop(),x=i%W;for(const n of [i-W,i+W,x?i-1:-1,x<W-1?i+1:-1])if(n>=0&&n<W*H&&!seen[n]&&near[n*4+3]>=6){seen[n]=1;q0.push(n)}}for(let i=0;i<W*H;i++)if(!seen[i]){near.fill(0,i*4,i*4+4);shut.fill(0,i*4,i*4+4)}
+  // 자동 검사 두 가지. 겹귀: 확정 머리에서 11px 넘게 벗어나 비친 후보의 귀·이마(px). 꼬리털: 꼬리 밑동에서 몸 밖에 드러난, 꼬리보다 넓은 서기의 엉덩이 털(px)
+  const width=[];for(let i=2;i<line.length-1;i++){const [a,e]=[line[i],line[i+1]],L=Math.hypot(e[0]-a[0],e[1]-a[1]),n=[-(e[1]-a[1])/L,(e[0]-a[0])/L],m=[(a[0]+e[0])/2,(a[1]+e[1])/2];for(const g of [-1,1]){let r=0;while(r<40){const x=Math.round(X0+(m[0]+n[0]*r*g)*K)-sx,y=Math.round(Y0-(m[1]+n[1]*r*g)*K)-sy;if(x<0||y<0||x>=1024||y>=1536||st[(y*1024+x)*4+3]<128)break;r+=.25}width.push(r)}}
+  const half=width.sort((a,b)=>a-b)[width.length>>1],moved=COLLAR.has(name)?[12,28]:ROOT[name]?.move||[0,0];let ears2=0,cheek=0,spill=0;const solid=(x,y)=>x>=0&&y>=0&&x<GW&&y<GH&&h.d[(y*GW+x)*4+3]*h.m[y*GW+x]/255>=40,off=(x,y,R)=>{for(let a=0;a<32;a++){const c=Math.cos(a*Math.PI/16),s=Math.sin(a*Math.PI/16);for(let q=1;q<=R;q++)if(solid(Math.round(x+c*q),Math.round(y+s*q)))return false}return true};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(near[(y*W+x)*4+3]<100)continue;const ux=(x-X0)/K,uy=(Y0-y)/K,hx0=x,hy0=y-DY,ha=hy0>=0&&hy0<GH?h.d[(hy0*GW+hx0)*4+3]*h.m[hy0*GW+hx0]/255:0;
+    if(ux-S.HD[0]>-14&&ux-S.HD[0]<110&&hy0<meet-12&&ha<40&&off(hx0,hy0,11))ears2++;
+    if(ux-S.HD[0]>55&&ux-S.HD[0]<110&&uy-S.HD[1]>206&&hy0>=meet-12&&ha<40&&off(hx0,hy0,4))cheek++;
+    const gx=x+mx,gy=y-DY+my,ba=gx>=0&&gy>=0&&gx<GW&&gy<GH?B[(gy*GW+gx)*4+3]:0,vx=ux-moved[0]/K,vy=uy+moved[1]/K;if(ux<-60&&ba<40&&Math.hypot(vx-r0[0],vy-r0[1])<45&&seg(vx,vy)>half+1.5)spill++}
+  if(ears2>EARMAX)bad.push('귀가 두 겹으로 보임 '+ears2+'px');if(spill>TAILMAX)bad.push('꼬리 밑동의 털 조각 '+spill+'px');if(cheek>CHEEKMAX)bad.push('먼 볼이 두 겹으로 보임 '+cheek+'px');if(only)return {bad,겹귀:ears2,겹볼:cheek,꼬리털:spill};
   // 두 앞다리 사이 빈틈의 가운데(px). 다리를 떼지 않고 이 선을 경계로 따로 움직인다
   const mids=[];let crotch=0;for(let y=Y0+30;y>Y0-125*K;y--){const run=[];let on=false;for(let x=Math.round(X0+18*K);x<W;x++){const v=near[(y*W+x)*4+3]>40;if(v&&!on)run.push([x,x]);if(v)run.at(-1)[1]=x;on=v}const big=run.filter(q=>q[1]-q[0]>24);if(big.length>1)mids.push([y,(big[0][1]+big[1][0])/2,big[1][0]-big[0][1]]);else if(mids.length>60){crotch=y;break}}
   // 갈라진 자리에서 아래로 이어지는 빈틈만 남긴다(발가락 사이를 다리 사이로 읽지 않게)
@@ -85,13 +100,13 @@ async function join({name,sole,pick,mirror}){const S=require('./cat-scratch.cjs'
   // 그림이 있는 칸(10px)만 움직임을 계산한다
   const G=10,cells=d=>{const nx=Math.ceil(W/G),ny=Math.ceil(H/G);let o='';for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let on=0;for(let y=Math.max(0,j*G-2);y<Math.min(H,j*G+G+2)&&!on;y++)for(let x=Math.max(0,i*G-2);x<Math.min(W,i*G+G+2);x++)if(d[(y*W+x)*4+3]){on=1;break}o+=on}return o.replace(/0+|1+/g,m=>m.length+(m[0]==='1'?'a':'b'))};
   // 장모종은 꼬리가 굵어 몸에 닿는 폭이 넓다. 높이 200에서 끊지 않고 서서히 줄여 엉덩이 옆에 턱이 생기지 않게 한다
-  const RAMP="ss(200,224,y)*(",TW=S.PLUSH?[35,45,-34,RAMP]:S.LONG?[29,38,-38,RAMP]:[19,29,-55],DATA={GR,board:BOARD_AT,soles:{stand:soles.서기,hind:soles.긁기.slice(2)},cells:{near:cells(near),fore:cells(fore),stand:cells(stand),far:cells(farT)},W,H,K,X0,Y0,T,eyes,hd,HD:S.HD,mask:S.MASK.map(([x,y])=>[x+S.HD[0],y+S.HD[1]]),near:S.FORE,far:S.FARF,gap:mids.filter((m,i)=>i%6===0||i===mids.length-1).map(m=>[m[0],Math.round(m[1])]),crotch,tail:FIT.tail,ears:JSON.parse(p45.match(/EARS=(\{.*?\}),FIT=/)[1]),motion:R.rig.motion,fore:R.rig.fore};
+  const RAMP="ss(200,224,y)*(",TW=S.PLUSH?[35,45,-34,RAMP]:S.LONG?[29,38,-38,RAMP]:[19,29,-55],DATA={GR,board:BOARD_AT,soles:{stand:soles.서기,hind:soles.긁기.slice(2)},cells:{near:cells(near),fore:cells(fore),stand:cells(stand),far:cells(farT)},W,H,K,X0,Y0,T,eyes,hd,HD:S.HD,mask:S.MASK.map(([x,y])=>[x+S.HD[0],y+S.HD[1]]),UP,near:lift(S.FORE),far:lift(S.FARF),gap:mids.filter((m,i)=>i%6===0||i===mids.length-1).map(m=>[m[0],Math.round(m[1])]),crotch,tail:FIT.tail,ears:JSON.parse(p45.match(/EARS=(\{.*?\}),FIT=/)[1]),motion:R.rig.motion,fore:R.rig.fore};
   const board='data:image/webp;base64,'+(await sharp(path.join(root,'docs/assets/gifts/scratcher-oval.png')).webp({quality:90,alphaQuality:100}).toBuffer()).toString('base64'),css=A.open('곤지','오른쪽45앉기').match(/<style>(.*?)<\/style>/s)[1];
   const code=['joint','tailAt','earTurn','earPoint'].map(k=>String(R[k])).join('\n');
   // '이름왼'은 왼쪽 무늬 원화라 왼쪽 화면만 만든다
   const left=/왼$/.test(name),base=name.replace(/왼$/,'');
   for(const side of left?['왼쪽']:mirror?['오른쪽','왼쪽']:['오른쪽'])fs.writeFileSync(path.join(root,`output/새아이-${base}-스크래쳐-${side}.html`),page({title:`새 아이 ${base} 스크래쳐 · ${side}`,css,code,DATA,TW,IMG,board,lid,flip:side==='왼쪽'}));
-  return {bad,발여유:step.map(v=>v.join(' · ')),크기:size[1],옮김:[mx,my],털색:gain.map(v=>+v.toFixed(3)),...(S.LONG?{물결:wave,먼다리:legs}:{})}}
+  return {bad,겹귀:ears2,겹볼:cheek,꼬리털:spill,발여유:step.map(v=>v.join(' · ')),크기:size[1],옮김:[mx,my],털색:gain.map(v=>+v.toFixed(3)),...(S.LONG?{물결:wave,먼다리:legs}:{})}}
 const page=({title,css,code,DATA,TW,IMG,board,lid,flip})=>`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>${css}main{max-width:640px}.embed main{padding:0;max-width:none!important}.embed h1,.embed nav{display:none}.embed #stage{border-radius:0}</style>
 <main><h1>${title}</h1><div id="stage"><canvas id="cv"></canvas></div>
@@ -99,7 +114,7 @@ ${A.NAV}</main>
 <script>
 ${code}
 const D=${JSON.stringify(DATA)},IMG=${JSON.stringify(IMG)},BOARD=${JSON.stringify(board)},FLIP=${flip};
-const {W,H,K,X0,Y0,T}=D,$=i=>document.getElementById(i),OX=90,OY=30+Math.round(D.GR*K),CW=1720,CH=1715,TOTAL=5.4;
+const {W,H,K,X0,Y0,T}=D,$=i=>document.getElementById(i),OX=90,OY=30+Math.round((D.GR+(D.UP||0))*K),CW=1720,CH=1715,TOTAL=5.4;
 const sat=x=>Math.max(0,Math.min(1,x)),ss=(a,b,x)=>{x=sat((x-a)/(b-a));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t,PI2=Math.PI*2,px=p=>[X0+p[0]*K,Y0-p[1]*K];
 document.documentElement.style.setProperty('--r',CW/CH);
 // 박자(초): 서 있다가 0.38에 눈을 감은 채 자세를 낮춘다. 0.8초씩 두 번, 0.36초씩 네 번 긁고, 쉬다가 4.45에 눈을 감은 채 일어선다
@@ -159,11 +174,11 @@ const show=t=>{pen.setTransform(FLIP?-1:1,0,0,1,FLIP?CW:0,0);t=((t%TOTAL)+TOTAL)
   // 꼬리: 처음과 끝이 이어지도록 5.4초에 두 번 살랑인다
   s.tail=t*D.motion.tail.seconds*2/TOTAL;if(t>4.75&&t<5.09)s.ear=Math.sin(Math.PI*(t-4.75)/.34)**2;
   pen.clearRect(0,0,CW,CH);drawBoard();gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-  if(!down){for(const [x,y] of D.soles.stand)shade(x,y+.6,100,22,.62);shade(-40,6+D.GR,430,52,.22);layer(M.far,'far','far',0,[0,0],s);layer(M.stand,'stand','standShut',b,D.eyes[0].at,s)}
+  if(!down){for(const [x,y] of D.soles.stand)shade(x,y+.6,100,22,.62);shade(-40,6+D.GR+(D.UP||0),430,52,.22);layer(M.far,'far','far',0,[0,0],s);layer(M.stand,'stand','standShut',b,D.eyes[0].at,s)}
   else{const n=paw('near',t),f=paw('far',t),ln=paw('near',t-.05),lf=paw('far',t-.05),a=amp(t),pull=ln.back-lf.back,both=n.back+f.back,rest=ss(3.8,4,t),br=Math.sin(PI2*(t-3.9)/1.6)*.5*rest*(1-ss(4.3,4.45,t)),into=1-ss(DOWN,.78,t),off=ss(4.22,UP,t);
     s.chest=[-both*2.6-into*3-off*3,-both*1.6+into*5+off*5+br];s.nod=[-(ln.back+lf.back)*.6-pull*1.1,-Math.abs(pull)*.9+rest*1.5*(1-off),-pull*.02+fast*Math.sin(turn(t)*PI2*2)*.006*a];
     s.arms={near:armMove('near',n),far:armMove('far',f)};
-    shade(0,6+D.GR,470,52,.22);for(const [x,y] of D.soles.hind)shade(x,y+.6,100,22,.62);for(const [g,q] of [['near',n],['far',f]]){const p=REST_[g][2];shade(p[0]+q.x+1,p[1]-9,100,22,.62*(1-.6*q.up))}
+    shade(0,6+D.GR+(D.UP||0),470,52,.22);for(const [x,y] of D.soles.hind)shade(x,y+.6,100,22,.62);for(const [g,q] of [['near',n],['far',f]]){const p=REST_[g][2];shade(p[0]+q.x+1,p[1]-9,100,22,.62*(1-.6*q.up))}
     layer(M.fore,'fore','fore',0,[0,0],s);layer(M.near,'near','shut',b,[D.eyes[0].at[0]+D.hd[0],D.eyes[0].at[1]+D.hd[1]],s)}
   pen.drawImage(gc,0,0)};
 ${A.CLOCK}
