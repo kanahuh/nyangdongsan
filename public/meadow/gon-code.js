@@ -48,8 +48,8 @@ export function mouseAt(side,p){const n=mice[side];return {x:(n.toy+p.toy[0]-(n.
 // 왼쪽은 품속의 얼굴이 뒤쪽(오른쪽)에 있어 반 바퀴만 굴러 놓여 있던 방향으로 돌아온다. 뒤집은 그림은 땅콩이 곧게 선 순간에 원래 그림으로 바꾼다
 const nutRim=[[279,-284],[630,-236],[664,-164],[526,-60],[518,20],[439,148],[292,212],[-98,216],[-276,296],[-433,276],[-560,168],[-583,80],[-539,-56],[-401,-168]].map(p=>p.map(v=>v/1536));
 const nutLow=r=>Math.max(...nutRim.map(([x,y])=>x*Math.sin(r)+y*Math.cos(r)));
-export function nutRoll(side,t){
-  const n=gonNuts[side],u=Math.min(1,t/.85),go=1-(1-u)**2,[tx,ty,w,tilt]=n.toy,from=n.hug-n.rest+(tx-1155)*n.kick,size=(w*n.kick+(nutWide-w*n.kick)*go)/nutWide;
+export function nutRoll(side,t,id){
+  const own=LOOK[id]?.nuts?.[side]?.kick?LOOK[id]:LOOK.gon,nutWide=own.nutWide,n=own.nuts[side],u=Math.min(1,t/.85),go=1-(1-u)**2,[tx,ty,w,tilt]=n.toy,from=n.hug-n.rest+(tx-1155)*n.kick,size=(w*n.kick+(nutWide-w*n.kick)*go)/nutWide;
   const turn=tilt+((n.dir<0?Math.PI:2*Math.PI)-tilt)*go,flip=n.dir<0&&turn<Math.PI/2,floor=nutLow(n.dir<0&&!flip?Math.PI-turn:turn)*nutWide*size,high=(n.ground-ty)*n.kick,fall=Math.min(1,t/.26);
   return {done:u===1,x:from+(nutLet-from)*go,y:Math.max(floor,high-(high-floor)*fall*fall),turn:n.dir>0?-turn:flip?turn:turn-Math.PI,flip,size};
 }
@@ -87,7 +87,7 @@ const LOOK={
       stretchR:by(3.885,[94,1046,1702],[.41,.3,.641,.523],.026),stretchL:by(3.885,[529,1465,1701],[.368,.3,.6,.523],-.029),
       scratchR:by(4.06,null,[.55,.384,.783,.585]),scratchL:by(4.06,null,[.22,.384,.444,.585]),
       drinkR:by(4.558,null,[.543,.171,.812,.62]),drinkL:by(4.577,null,[.186,.168,.463,.615])}),
-    nuts:{R:chased(1,1188.367,-93,1752,660.8,[-13,560,359,953],[218,283],[-557,359,290]),L:chased(-1,1198.631,-85,1752,660.8,[-7,555,343,953],[218,290],[-557,359,290])},
+    nuts:{R:{...chased(1,1188.367,-93,1752,660.8,[-13,560,359,953],[218,283],[-557,359,290]),...{kick:.00168,ground:1263,hug:.387,rest:.439,toy:[1364.6,1064.7,299.7,.0444],lay:[1352,606,1697,1002],box:[561,1744]}},L:{...chased(-1,1198.631,-85,1752,660.8,[-7,555,343,953],[218,290],[-557,359,290]),...{kick:.00168,ground:1263,hug:.379,rest:.373,toy:[1363.5,1064.9,300.7,.0479],lay:[1349,610,1695,1003],box:[559,1744]}}},
     low:{stretchR:[.56,.676,.824,.895],stretchL:[.17,.678,.436,.9]},
     tray:{R:[[769,1735],[0,424]],L:[[921,1735],[0,424]]},mug:{R:[1249.8,1048.6],L:[464.6,1048.6]},still:jamStill,sip:{R:.974,L:.878},stride:.479,nutWide:.5373,back:0,cup:1.073,
     nest:{R:[.2685,.8365],L:[.7306,.8363]}},
@@ -315,7 +315,7 @@ export function giveCode(c){
       if(key!==drawnKey||going||amount>0||a||time-drawnAt>=1/31||id!=='gon'&&frame===54&&!!c.hop?.leap){m.shot(s);drawnAt=time;drawnKey=key}p.seen=time;
       let x,y,put=null;
       if(kind==='bowl'&&frame===12){const [mx,my]=mug[a.sip];x=-(mx-m.width/2)*P.k;y=-a.g.m.scale.y*23/256-(m.height-my)*P.k}
-      else if(frame===53){x=nut.dir*(nut.hug-nut.rest);y=-(m.height-nut.ground)*P.k;put={face:[1290,540,1690,930],box:[502,1794]}}
+      else if(frame===53){x=nut.dir*(nut.hug-nut.rest);y=-(m.height-nut.ground)*P.k;put={face:nut.lay??[1290,540,1690,930],box:nut.box??[502,1794]}}
       else if(frame===57){
         const at=m.probe(s.t),off=at.cat-at.cam;x=nut.dir*(m.width/2-off-nut.body)*P.k;y=-(m.height-nut.foot)*P.k;
         put={face:nut.face.map((v,i)=>v+(i%2?0:off)+nut.bow[i%2]*at.low),box:[off+nut.wide[0],off+nut.wide[1]+nut.wide[2]*at.low]};
