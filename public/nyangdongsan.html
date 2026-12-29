@@ -5,7 +5,13 @@
 if (location.hostname === 'nyangdongsan.vercel.app') {
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
-  window.gtag('set', { allow_google_signals: false, allow_ad_personalization_signals: false });
+  // 공개 카드 주소에 포함된 개별 ID는 보고서에서 한 경로로 합친다. UTM은 유지한다.
+  const page = new URL(location.href);
+  if (page.pathname.startsWith('/cats/')) page.pathname = '/cats/';
+  window.gtag('set', {
+    allow_google_signals: false, allow_ad_personalization_signals: false,
+    page_location: page.href
+  });
   window.gtag('js', new Date());
   const tag = document.createElement('script');
   tag.async = true;
@@ -52,9 +58,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfe8f6;font-family:'G
 </style>
 <link rel="stylesheet" href="/meadow/park.css">
 <link rel="stylesheet" href="/meadow/arrival.css">
-<!-- 건수 집계: Vercel Web Analytics (결정안 Q18). 방문자 키를 만들지 않고 화면 열기·카드 열기·선물 두기 건수만 센다 -->
-<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};
-function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e){}}</script>
+<!-- 기존 집계 지점에서 GA4에는 정해진 이벤트 이름만 보낸다. -->
+<script>
+window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+function trackMeadow(eventName) {
+  try { window.gtag?.('event', eventName, { send_to: 'G-JH46E2NHFP' }); }
+  catch { /* 집계 실패가 등록이나 선물 저장 결과에 영향을 주지 않도록 한다. */ }
+}
+function count(name, data) {
+  try { window.va('event', data ? { name, data } : { name }); } catch {}
+  switch (name) {
+    case 'card_open': trackMeadow('view_cat'); break;
+    case 'gift_place': trackMeadow('send_gift'); break; // 서버가 새로 저장한 경우만
+    case 'adopt_click': trackMeadow('start_registration'); break;
+    case 'adopt_done': trackMeadow('complete_registration'); break;
+  }
+}
+</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -87,6 +107,27 @@ function count(name,data){try{window.va('event',data?{name,data}:{name})}catch(e
   <button id="giftBtn">선물하기</button>
   <div id="gifts" hidden></div>
 </dialog>
+<script>
+if (location.hostname === 'nyangdongsan.vercel.app') {
+  document.querySelector('#welcome .visit').addEventListener('click', () => trackMeadow('explore_meadow'));
+  document.getElementById('giftBtn').addEventListener('click', () => trackMeadow('open_gift_menu'));
+
+  // 찾기 창을 열 때마다 첫 유효 입력만 집계한다. 한글 조합 중이거나 공백이면 기다린다.
+  let searched = false;
+  document.getElementById('find').addEventListener('click', () => {
+    searched = false;
+    trackMeadow('open_cat_search');
+  });
+  const search = document.getElementById('seekName');
+  function recordSearch(event) {
+    if (searched || event.isComposing || !search.value.trim()) return;
+    searched = true;
+    trackMeadow('search_cat');
+  }
+  search.addEventListener('input', recordSearch);
+  search.addEventListener('compositionend', recordSearch);
+}
+</script>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
