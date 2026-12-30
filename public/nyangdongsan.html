@@ -1747,7 +1747,7 @@ function endAct(c){const a=c.act,g=a.g;
     const p=nutPath(a.nut),n=p.dir*(p.stand+p.end);[c.x,c.z]=[a.x0+a.rx*n,a.z0+a.rz*n];[g.x,g.z]=nutSpot(a.x0,a.z0,p.dir*(p.stand+p.toy),-p.back);g.tx=g.x;g.tz=g.z;c.view=a.nut.endsWith('L')?104:108;saveGifts();
   }
   else if(a.nut){
-    const p=nutPath(a.nut,c.art.id);[g.x,g.z]=nutSpot(c.x,c.z,p.dir*(p.toy-p.end),-p.back);g.tx=g.x;g.tz=g.z;if(p.roll)g.roll={t:0,side:a.nut,id:c.art.id,x:c.x,z:c.z};c.view=a.nut==='L'?104:108;saveGifts();
+    const p=nutPath(a.nut,c.art.id);[g.x,g.z]=nutSpot(c.x,c.z,p.dir*(p.toy-p.end),-p.back);g.tx=g.x;g.tz=g.z;if(p.roll)g.roll={t:0,side:a.nut,id:c.art.id,x:c.x,z:c.z,c};c.view=a.nut==='L'?104:108;saveGifts();
   }
   else if(g.k==='peanut'){
     g.x=g.tx=c.x+a.rx*.56;g.z=g.tz=c.z+a.rz*.56;saveGifts();
@@ -1842,6 +1842,7 @@ function updateGifts(dt){const t=uTime.value;
     if(g.k==='scratch'&&!g.fit&&g.m.userData.ready&&rigTray(g.owner)){g.fit=true;g.m.scale.multiplyScalar(1.2116)}   /* 확정 화면에서 아이와 판의 크기 비율 */
     if(g.k==='bowl'&&!g.fit&&!g.e&&g.m.userData.ready){g.fit=true;g.m.scale.multiplyScalar(cupScale(lookOf(g.owner)))}   /* 확정 화면에서 아이와 컵의 크기 비율 */
     const inset=g.m.scale.y*GROUND[g.k][g.e%GROUND[g.k].length];
+    if(g.roll?.c){const r=g.roll;if(!r.c.act&&cats.includes(r.c)&&r.c.code?.shown?.startsWith('kick')){g.m.visible=g.sh.visible=false;continue}r.c=null}   /* 품속 땅콩과 겹쳐 두 개로 보이지 않게 몸이 바뀐 장면부터 굴린다 */
     if(g.roll){const q=nutRoll(g.roll.side,g.roll.t+=dt,g.roll.id),way=nutPath(g.roll.side,g.roll.id),[rx,rz]=nutSpot(g.roll.x,g.roll.z,way.dir*q.x,-way.back);
       g.size??=g.m.scale.clone();g.m.scale.copy(g.size).multiplyScalar(q.size);if(q.flip)g.m.scale.x*=-1;g.m.position.set(rx,groundH(rx,rz)+q.y,rz);g.m.rotateZ(q.turn);g.m.translateY(-g.m.scale.y/2);under(g.sh,rx,rz,g.sh.scale.y*.8);g.sh.position.y=.015;
       if(q.done){g.roll=null;g.m.scale.copy(g.size)}continue}
