@@ -604,7 +604,7 @@ const TOWERS=portraitLayout
   ?[['dino',-2.8,-10.4,'left','mint'],['dino',3.8,-12.8,'right','pink'],['dino',-.2,-16,'right','white'],['dino',-5.8,-6.8,'right','orange'],['dino',6.9,-8.8,'left','green'],['dino',-10.8,-10.8,'left','yellow']]
   :[['dino',-3.7,-3.4,'left','mint'],['dino',3.7,-3.4,'right','pink'],['dino',-9,-10.2,'right','white'],['dino',9,-10.4,'left','green'],['dino',0,-12.4,'left','orange'],['dino',-4.6,-11.8,'left','yellow']],TS=3.85/950;   /* 웅크린 아이 폭의 약 2.4배 */
 /* 공룡에 오르는 아이. 오르내리는 모습이 확정된 아이만 적는다. 나머지는 방석과 풀밭에서 쉰다 */
-const CLIMBERS=['gon','ses','jam','coats/new-cheese'],mayRest=(k,c)=>!k.tower||CLIMBERS.includes(c.art.id);
+const CLIMBERS=['gon','ses','jam','coats/new-cheese','coats/new-mackerel','coats/new-tabby','coats/new-gray','coats/new-white'],mayRest=(k,c)=>!k.tower||CLIMBERS.includes(c.art.id);
 function makeTower([kind,x,z,face,color]){
   const {rim,low,seat,foot,feet}=TOWER[kind],map=painting('tower/'+kind+'-'+color+'-'+face+'.webp'),grp=new THREE.Group(),flip=face==='left'?1:-1;map.anisotropy=4;
   const at=([px,py])=>[(px-475)*TS*flip,(foot-py)*TS],put=(m,o)=>{m.material.depthTest=false;m.renderOrder=o;scene.remove(m);grp.add(m);return m};
