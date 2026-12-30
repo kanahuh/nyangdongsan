@@ -1384,7 +1384,7 @@ function pick(c,first){
   /* 쉬는 자세: 앉기·식빵·웅크리기. 쉬는 동안에는 제자리 */
   c.laps=0;const stay=full&&c.state==='idle'&&(c.pose==='sit'||c.pose==='loaf'),list=P.poses.filter(p=>p!=='curl'||!full&&c.pose!=='curl');c.state='idle';if(!stay)setPose(c,list[(RND()*list.length)|0]);if(c.pose==='curl'&&!stay)doze(c,rr(30,60),rr(4,7));else c.t=rr(5,11)*P.rest*(1.6-c.mood*.6);if(full)c.t=rr(1.5,3);
   /* 그루밍: 앉아 있을 때 가끔 앞발에 침 묻혀 세수 (제자리). 핥기부터 한 바퀴 2.1초, 도중에 시작하지 않는다 */
-  c.groomT=0;if(!full&&c.pose==='sit'&&RND()<P.groom){c.groomT=c.code?.ready?codeTimes.wash:2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
+  c.groomT=0;if(!full&&c.pose==='sit'&&RND()<P.groom){c.groomT=c.code?.ready||c.art.rig?.groom?codeTimes.wash:2.1*(RND()<.5?2:3);c.t=Math.max(c.t,c.groomT+rr(1.5,3))}}
 // Each frame sheet has a separate texture transform for its cat.
 // 놓인 자리만 이 기기에 남긴다. 무엇을 누구에게 언제 줬는지는 서버가 기준이다.
 const GKEY='nyang-gifts-v2',GMAX=16;
@@ -2380,7 +2380,7 @@ function tick(){
       if(c.art.id!=='gon'&&!c.code?.live||c.pose!=='stretch'||(c.frame>=87&&c.frame<=96)||c.frame===11||c.frame===27||c.stretchFailed)c.t-=dt;
       if(c.groomT>0){
         // 세수 시트가 처음 풀리는 동안 첫 자세를 건너뛰지 않는다.
-        if((c.art.id==='gon' && c.art.seat || c.code?.live) && !((c.frame>=45&&c.frame<=48)||(c.frame>=73&&c.frame<=76)||(c.frame>=83&&c.frame<=86))){
+        if(c.art.rig?.groom?!c.art.rig.washing:(c.art.id==='gon' && c.art.seat || c.code?.live) && !((c.frame>=45&&c.frame<=48)||(c.frame>=73&&c.frame<=76)||(c.frame>=83&&c.frame<=86))){
           c.t+=dt;
         }else c.groomT-=dt;
         setPose(c,c.groomT<=0?'sit':(c.groomT%1.8)>.9?'groomA':'groomB')}   /* 핥기 0.9초 ↔ 세수 0.9초 */

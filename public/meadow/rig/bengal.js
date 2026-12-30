@@ -484,4 +484,5 @@ const OUT=Object.fromEntries(['near','fore'].map(k=>[k,{v:RAW[k].v.map(o=>({x:o.
 return {W,H,K,M:OUT,
   eyes:D.eyes.map(e=>({eye:[e.E[0]+AT[0],e.E[1]+AT[1],e.E[2],e.E[3]]})),place:(k,v,s)=>{const m=OUT[k];m.src??=m.v.map(q=>q.o);place({v:m.src,pos:m.pos},s)},frag:FRAG,root:0,at:{near:[X0-34*K,BASE]},rig:null,earTurn:()=>0,blinkAt:()=>0,state:()=>({}),
   scratch:{total:TOTAL,low,blink,moved,board:[(D.board[0]+887-X0+34*K)/K,(BASE-D.board[1]-887)/K],
-    shades:(t,s)=>{const g=(D.GR||0)+6,p=([x,y,w,h,k])=>[x+34,y-g,w/K,h/K,k];return (low(t)?[[0,g,470,52,.22],...D.soles.hind.map(([x,y])=>[x,y+.6,100,22,.62]),...[['near',s.n],['far',s.f]].map(([q,m])=>[REST_[q][2][0]+m.x+1,REST_[q][2][1]-9,100,22,.62*(1-.6*m.up)])]:[...D.soles.stand.map(([x,y])=>[x,y+.6,100,22,.62]),[-40,g,430,52,.22]]).map(p)}}};}}};
+    shades:(t,s)=>{const g=(D.GR||0)+6,p=([x,y,w,h,k])=>[x+34,y-g,w/K,h/K,k];return (low(t)?[[0,g,470,52,.22],...D.soles.hind.map(([x,y])=>[x,y+.6,100,22,.62]),...[['near',s.n],['far',s.f]].map(([q,m])=>[REST_[q][2][0]+m.x+1,REST_[q][2][1]-9,100,22,.62*(1-.6*m.up)])]:[...D.soles.stand.map(([x,y])=>[x,y+.6,100,22,.62]),[-40,g,430,52,.22]]).map(p)}}};}},
+groom:{F:'rig/bengal-groomF.js',R:'rig/bengal-groomR.js'}};

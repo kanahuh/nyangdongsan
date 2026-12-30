@@ -167,7 +167,7 @@ function tailAt(r,time){
 }
 const LEAPFIT={"coats/new-mackerel":{"fine":[-45,-10,90,116],"full":1,"fly":[[-98,104],[-78,109],[-62,110.5],[-48,110],[-42,110],[-36,109],[-29,105],[-22,100.5],[0,96.5],[30,96.5]],"rim":[-44,-24,176,190,116,130]},"coats/new-tabby":{"fine":[-45,-10,90,116],"full":1,"hock":34,"rim":[-44,-24,176,190,116,130]},"coats/new-gray":{"fine":[-45,-10,90,116],"full":1,"tone":[[200,-33,100,100,99,100,100,100,99,97,97,98,99,100],[192,-34,100,100,100,102,100,98,96,97,97,98,99,100],[184,-34,100,102,103,103,100,98,96,97,98,100,100,100],[176,-34,100,102,102,101,102,101,98,99,99,101,102,100],[168,-33,100,102,103,102,101,100,100,100,100,101,102,100],[160,-33,100,102,103,102,103,101,101,99,98,97,97,100],[152,-33,100,101,104,104,104,104,100,98,97,97,99,100],[144,-33,100,102,103,107,107,106,100,96,95,96,98,100],[136,-33,100,103,104,108,110,110,97,93,93,95,98,100],[128,-33,100,102,106,110,113,112,94,89,91,95,99,100],[120,-33,100,104,107,111,116,115,90,88,92,96,100,100],[112,-33,100,101,102,105,107,108,86,91,96,100,102,100]],"fly":[[-98,104],[-78,109],[-62,110.5],[-48,110],[-42,110],[-36,109],[-29,105],[-22,100.5],[0,96.5],[30,96.5]],"hock":34,"fill":[14,-46,-38,-24,-18],"rim":[-44,-24,176,190,104,116]},"coats/new-white":{"full":1,"fine":[-45,-10,90,116],"fly":[[-98,104],[-78,109],[-62,110.5],[-48,110],[-42,110],[-36,109],[-29,105],[-22,100.5],[0,96.5],[30,96.5]],"hock":34,"rim":[-44,-24,176,190,116,130]}};
 const LEAPT=["leap-farHind","leap-farFore","leap-hindBack","leap-foreBack","leap-tail","leap-near","leap-hind","leap-fore","leap-head"];
-const LAYERS=['under','far','tail','belly','near','hind','front','back','back-tail','sit','seat','loaf','nest-floor','curl','nest-edge','drink','scuff','scratch-fore','scratch','stretch-tail','stretch-arm','stretch','pack','tongue',...LEAPT],ease=x=>x*x*(3-2*x);
+const LAYERS=['under','far','tail','belly','near','hind','front','back','back-tail','sit','seat','wash','wash-shade','wash-arm','loaf','nest-floor','curl','nest-edge','drink','scuff','scratch-fore','scratch','stretch-tail','stretch-arm','stretch','pack','tongue',...LEAPT],ease=x=>x*x*(3-2*x);
 const RING=[112,108,40,116,100,104];   // 돌아설 때 거치는 순서
 
 const side=(pack,view)=>VIEW[view][3]<0&&pack[VIEW[view][0]+'L']?VIEW[view][0]+'L':VIEW[view][0];   // 왼쪽 원화가 따로 있는 아이
@@ -177,7 +177,7 @@ export async function loadRig(look,renderer){
   if(!packs[look])return null;
   if(!cache.has(look))cache.set(look,(async()=>{
     const pack=(await import('/meadow/rig/'+packs[look]+'.js')).default,maps={};
-    await Promise.all(Object.entries(pack).filter(([kind])=>!/^(drink|scratch|stretch)/.test(kind)).flatMap(([kind,{layers}])=>Object.entries(layers).map(async([k,l])=>{
+    await Promise.all(Object.entries(pack).filter(([kind])=>!/^(drink|scratch|stretch|groom)/.test(kind)).flatMap(([kind,{layers}])=>Object.entries(layers).map(async([k,l])=>{
       maps[kind+k]=await picture('/meadow/'+l.url)})));
     if(renderer)feed(renderer,Object.entries(maps).sort(([a],[b])=>b.startsWith('turn')-a.startsWith('turn')).map(([,t])=>t));
     return {pack,maps,hits:{}};
@@ -244,7 +244,7 @@ function makeRig(shared,renderer){
         const u=R.under=new THREE.Mesh(g,low);u.name='under';u.frustumCulled=false;u.visible=false;all.push(u)}
     }
   };
-  for(const kind in pack)if(!/^(scratch|stretch)/.test(kind))addKind(kind);   // 스크래쳐는 계산 준비가 길어(약 60ms) 처음 받을 때 한다
+  for(const kind in pack)if(!/^(scratch|stretch|groom)/.test(kind))addKind(kind);   // 스크래쳐는 계산 준비가 길어(약 60ms) 처음 받을 때 한다
   const HW=575.194*U,HH=HW*2106/2304,shade=pack.curl?.nest?['nest-floor','nest-edge'].map(k=>{
     const m=new THREE.Mesh(new THREE.PlaneGeometry(HW,HH),new THREE.MeshBasicMaterial({map:nestShade(k,pack.curl.nest.floor),transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false}));
     m.name=k;m.position.y=HH*(.5-61/1199);m.frustumCulled=false;m.visible=false;all.push(m);return m}):[];
@@ -292,6 +292,30 @@ function makeRig(shared,renderer){
     for(const [g,arm] of i===2?[[3,1],[2,0]]:i+q===2?[[1,1],[1,0]]:[[i,0]]){const mesh=arm?reach.arm:reach.body,key=(arm?'arm':'b')+(i+q),a=sheet(g,n,q),b=sheet(g,n+1,q),to=mesh.geometry.attributes.q;for(let j=0;j<a.length;j++)to.array[j]=(a[j]+(b[j]-a[j])*m)/8;to.needsUpdate=true;
       wear(mesh,M[key],L[key].box,i+q===1?1-S.ss(.98,1.3,z):1,i+q===1?1-S.ss(.14,.95,z):0)}
   }
+  // 세수: 앉은 자리에서 눈을 감은 순간 확정 화면의 몸·그늘·팔로 바꾼다. 보는 방향의 그림만 처음 세수할 때 받고, 끝나면 그래픽 장치에서 내린다
+  const baths={};let bath=null,bathCalm=0,bathWait=0;
+  const loadBath=(c,key)=>{const b=baths[key]={state:1};
+    ((shared.bath??={})[key]??=(async()=>{const P=(await import('/meadow/'+pack.groom[key])).default,maps={P,users:0};await Promise.all(Object.entries(P.layers).map(async([k,l])=>{maps[k]=await picture('/meadow/'+l.url)}));return maps})().catch(e=>{delete shared.bath[key];throw e})).then(async maps=>{
+      const {P}=maps,B=P.make(),L=P.layers,own=[],blend={transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor};
+      const attr=n=>{const a=new THREE.BufferAttribute(new Float32Array(n*2),2);a.setUsage(THREE.DynamicDrawUsage);return a};
+      const layer=(name,k,from)=>{const to=new Map(),[bx,by,bw,bh]=L[k].box,near=i=>{const {x,y}=B.V[i];return x>bx-15&&x<bx+bw+15&&y>by-15&&y<by+bh+15},ix=Array.from(B.ix).filter((_,i,all)=>{const j=i-i%3;return near(all[j])&&near(all[j+1])&&near(all[j+2])}).map(i=>{if(!to.has(i))to.set(i,to.size);return to.get(i)}),old=[...to.keys()],g=new THREE.BufferGeometry(),p=attr(old.length),r=k==='shade'?attr(old.length):null;
+        g.setAttribute('p',p);g.setAttribute('q',new THREE.BufferAttribute(new Float32Array(old.flatMap(i=>[B.V[i].x,B.V[i].y])),2));if(r)g.setAttribute('r',r);g.setIndex(ix);
+        const m=new THREE.Mesh(g,new THREE.RawShaderMaterial({...blend,vertexShader:r?vertexShader.replace('attribute vec2 p,q;','attribute vec2 p,q,r;varying vec2 w;').replace('v=q;','v=q;w=r;'):vertexShader,
+          fragmentShader:'precision highp float;varying vec2 v;uniform sampler2D a;uniform vec4 boxA;uniform vec3 tint;'+(r?'varying vec2 w;uniform sampler2D c;uniform vec4 boxC;':'')+'void main(){vec4 k=texture2D(a,(v-boxA.xy)/boxA.zw,-.6);'+(r?'k*=texture2D(c,(w-boxC.xy)/boxC.zw,-.6).a;':'')+'gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a);}',
+          uniforms:{a:{value:maps[k]},c:{value:maps.base},boxA:{value:new THREE.Vector4(...L[k].box)},boxC:{value:new THREE.Vector4(...L.base.box)},tint,fit:{value:new THREE.Vector4()}}}));
+        m.name=name;m.userData.put=()=>{const s=(a,f)=>{for(let j=0;j<old.length;j++){a.array[j*2]=f[old[j]*2];a.array[j*2+1]=f[old[j]*2+1]}a.needsUpdate=true};s(p,from);if(r)s(r,B.PS)};own.push(m);return m};
+      layer('wash','base',B.PB);layer('wash-shade','shade',B.PA);layer('wash-arm','arm',B.PA);
+      const g=new THREE.BufferGeometry();g.setAttribute('p',attr(4));g.setAttribute('q',new THREE.BufferAttribute(new Float32Array([0,0,1,0,0,1,1,1]),2));g.setIndex([0,1,2,1,3,2]);
+      const lick=new THREE.Mesh(g,new THREE.RawShaderMaterial({...blend,vertexShader,fragmentShader:'precision highp float;varying vec2 v;uniform sampler2D a;uniform vec4 cell;uniform vec3 tint;void main(){vec4 k=texture2D(a,cell.xy+v*cell.zw,-.6);gl_FragColor=vec4(k.rgb*mix(vec3(1.),tint,.22),k.a);}',uniforms:{a:{value:maps.tongue},tint,cell:{value:new THREE.Vector4()},fit:{value:new THREE.Vector4()}}}));lick.name='tongue';own.push(lick);
+      if(renderer){const g=new THREE.Group();g.add(...own);await renderer.compileAsync(g,new THREE.Camera(),new THREE.Scene()).catch(()=>{});g.remove(...own)}
+      for(const m of own){m.frustumCulled=false;m.visible=false}all.push(...own);c.grp.add(...own);Object.assign(b,{B,own,lick,maps,state:2})}).catch(()=>{b.state=3})};
+  const feedBath=b=>{b.state=4;b.maps.users++;const list=['base','shade','arm','tongue'].map(k=>b.maps[k]);if(renderer)feed(renderer,[...list,()=>{b.state=5}]);else b.state=5};
+  const dropBath=b=>{if(b.state<4)return;b.state=2;if(--b.maps.users===0)for(const k of ['base','shade','arm','tongue'])b.maps[k].dispose()};
+  function drawBath(b,s,fit){
+    const {B,own,lick}=b,{lick:t,tip}=B.wash(s),[x,y]=B.GR.lip,[w,h]=B.GR.cell;
+    for(const m of own){m.material.uniforms.fit.value.set(...fit);m.visible=true;m.userData.put?.()}
+    lick.visible=t>0;if(t){const f=Math.min(23,Math.floor(t*24)),a=lick.geometry.attributes.p;[[0,0],[1,0],[0,1],[1,1]].forEach(([i,j],n)=>a.setXY(n,...tip(x+i*w,y+j*h)));a.needsUpdate=true;lick.material.uniforms.cell.value.set(f%8/8,Math.floor(f/8)/3,1/8,1/3)}
+  }
   let me=null;const busy=()=>!!(snack||me?.want||me?.goal||me?.act);   // 선물은 한 번에 하나씩 받는다
   const motion=pack.loaf?.snack?{packet:null,purr:false,watch(){},accepts:k=>(k==='churu'||k==='house'&&nest||k==='bowl'&&sipKinds.length||k==='scratch'&&trayKinds.length)&&!busy(),
     offer(c,k){
@@ -315,6 +339,7 @@ function makeRig(shared,renderer){
   const leap={ready:(side,c)=>now==='stand'&&!shut&&wink===0&&!!leapOf(leapKind(side==='L'),c),standing:side=>still&&view===(side==='L'?104:108),fore:side=>leapRig.fore(kinds[leapKind(side==='L')],U),get up(){return leapRig.UP}};
   const rig={
     leap,
+    groom:!!pack.groom,get washing(){return !!bath},
     stretch:!!pack.stretch&&'DecompressionStream' in window,face:null,
     motion,meshes:all,
     speed:kinds.side.rig.ground?.6:.75,nest,   // 보폭이 짧은 아이는 조금 천천히, 발은 더 자주 옮긴다
@@ -378,10 +403,21 @@ function makeRig(shared,renderer){
       if(yoga&&!limbDone&&!limb){c.t=Math.max(c.t,.5);if(reachState===2)feedReach();
         if(now==='stand'&&view===want&&!shut&&wink===0&&amount===0){if(reachState===5)limb={t:0,view};else if((limbWait+=dt)>4||reachState===3){limbDone=true;c.t=0}}}
       else if(limb){limb.t+=dt;if(yoga)c.t=Math.max(c.t,.5);if(limb.t>=REACH+SETTLE){limb=null;limbDone=true;dropReach();if(yoga)c.t=0}}
+      // 앉은 자세로 눈을 뜨고 있고 그림이 다 실리면 세수를 시작한다. 도중에 부르면 눈을 감은 채 앉은 그림으로 돌아와 다음 동작으로 간다
+      const soap=!!pack.groom&&c.state==='idle'&&c.groomT>0&&/^(sit|groom)/.test(c.pose)&&!snack&&(goal==='sit'||goal==='seat');
+      if(bath&&(!soap||bath.goal!==goal)){const y=bath.B.shutAt(bath.s);if(c.groomT>0||!soap&&bath.s<bath.B.TOTAL-.1)wink=Math.max(wink,.5-Math.sin(Math.asin(1-2*y)/3));dropBath(bath.b);bath=null}
+      if(soap&&!bath){const key=goal==='sit'?'F':lieView===104&&pack.groom.L?'L':'R',b=baths[key];
+        if(!b)loadBath(c,key);else if(b.state===2)feedBath(b);
+        if(b?.state===5&&now===goal&&view===want&&!shut&&wink===0&&petEye===0)bath={b,B:b.B,goal,s:0};
+        else if(b?.state===3||(bathWait+=dt)>12){c.groomT=0;c.pose='sit'}}   // 그림을 받지 못하면 그냥 앉아 쉰다
+      if(bath||!soap)bathWait=0;
+      if(bath)bath.s=Math.max(0,bath.B.TOTAL-c.groomT);
+      const washing=!!bath&&bath.s>=bath.B.IN&&bath.s<bath.B.OUT;
+      bathCalm=Math.max(0,Math.min(1,bathCalm+(bath&&bath.s<bath.B.OUT+.3?dt:-dt)/.9));   // 숨과 꼬리를 원화 자리에 모은 뒤 그림을 바꾼다
       const calm=!limb?0:limb.t<REACH?ease(Math.min(1,limb.t/.4)):1-ease((limb.t-REACH)/SETTLE),far=limb&&limb.t<REACH?Math.max(0,Math.min(3,reach.R.at(limb.t))):0;rig.face=null;
       const moving=c.step-step>1e-5;step=c.step;amount=Math.max(0,Math.min(1,amount+(moving?dt:-dt)/.35));
       const [,at,order,flip]=VIEW[view],R=kinds[side(pack,view)],t=time+offset;
-      const s=R.state(c.step/cycle(R.rig)+(flip<0?.5:0),amount,t,R.earTurn(R.rig,t),Math.max(tray&&trayState===2?kinds.scratch.scratch.blink(trayT):0,R.blinkAt(R.rig,t),petLid,ease(wink)));
+      const s=R.state(c.step/cycle(R.rig)+(flip<0?.5:0),amount,t,R.earTurn(R.rig,t)*(1-ease(bathCalm))+(bath?bath.B.ear(bath.s):0),Math.max(bath?bath.B.shutAt(bath.s):0,tray&&trayState===2?kinds.scratch.scratch.blink(trayT):0,R.blinkAt(R.rig,t),petLid,ease(wink)));
       if(R.crouch)R.crouch(s,c.hop?.low??0,c.step/cycle(R.rig)+(flip<0?.5:0),amount);
       still=amount===0&&now==='stand'&&!shut&&wink===0;const jump=c.hop?.leap;if(!(s.blink>.02))awake=!!jump;if(awake)s.blink=0;   // 뛰는 동안에는 깜빡임을 쉰다. 이미 감던 눈은 마저 뜨고, 내려서면 다음 깜빡임부터 잇는다
       for(const m of all)m.visible=false;
@@ -395,7 +431,8 @@ function makeRig(shared,renderer){
         const s2=S.moved(trayT,t,s.ear);S.shades(trayT,s2).forEach(([x,y,w,h,k],i)=>{const m=scuffs[i];m.visible=true;m.position.set((x+tx)*U*traySide,(y+ty)*U,0);m.scale.set(w*U,h*U,1);m.material.opacity=k*(show==='scratch'?1:on)});
         if(show==='scratch'){const N=kinds[side(pack,box)],[x,y]=N.at.near;for(const k of ['fore','near']){const m=N.mesh[k],u=m.material.uniforms;N.place(k,'near',s2);m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=k==='near'?s2.blink:0;u.fit.value.set(x-tx*N.K,y+ty*N.K,U/N.K,traySide)}}}
       if(show==='scratch'||far>0);
-      else if(show==='sit'){const m=R.mesh.sit,u=m.material.uniforms;R.placeSit(s,1);m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=s.k;u.smile.value=ease(smile);u.fit.value.set(R.at.sit[0],R.at.sit[1],U/R.K,1)}
+      else if(washing){const N=kinds[side(pack,box)],[x,y]=N.at.near||[];drawBath(bath.b,bath.s,show==='sit'?[R.CX,R.at.sit[1]-R.floor+pack.turn.sitSole,U/R.K,1]:[x+back*N.K,y-low*N.K,U/N.K,flip])}
+      else if(show==='sit'){const m=R.mesh.sit,u=m.material.uniforms;R.placeSit(s,1);if(bathCalm){const {v,pos}=R.M.sit,k=ease(bathCalm),dx=R.at.sit[0]-R.CX,dy=R.floor-pack.turn.sitSole;for(let i=0;i<v.length;i++){pos[i*2]+=(v[i].x+dx-pos[i*2])*k;pos[i*2+1]+=(v[i].y+dy-pos[i*2+1])*k}}m.geometry.attributes.p.needsUpdate=true;m.visible=true;u.b.value=s.k;u.smile.value=ease(smile);u.fit.value.set(R.at.sit[0],R.at.sit[1],U/R.K,1)}
       else if(show==='stand'&&jump)leapOf(side(pack,view),c).draw(jump.t,s,flip,jump.land,ty,!c.hop.up);
       else if(show==='stand')for(const k of order){const m=R.mesh[k],u=m.material.uniforms;R.place(k,at,s);if(calm)m0(R.M[k],calm);m.geometry.attributes.p.needsUpdate=true;m.visible=true;
         u.b.value=(s.blink??s.k)*(1-calm);u.fit.value.set(R.at[at][0]-tx*R.K,R.at[at][1]+ty*R.K,U/R.K,flip);if(k==='near'&&R.under)R.under.visible=true;m.name=k==='tail'&&at==='back'?'back-tail':k}
