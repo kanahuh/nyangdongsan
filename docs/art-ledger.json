@@ -444,15 +444,15 @@
  },
  "gon-churu": {
   "state": "통과",
-  "by": "t76",
+  "by": "t7h",
   "proof": "docs/gon-churu/review.md",
-  "proofSha": "cbb43920b690f601",
-  "playback": "70d38f9b7bb5aca6",
+  "proofSha": "63fd0b6211901063",
+  "playback": "554098e05aef4c8c",
   "measure": "docs/gon-churu/measure.json",
   "measureSha": "afc56d0f8c2a161b",
   "sha": "66dc068be59d4162",
   "base": "1c1313f62434aded",
-  "on": "2026-12-29"
+  "on": "2026-12-30"
  },
  "gon-daily#0": {
   "state": "다름",
