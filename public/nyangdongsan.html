@@ -604,7 +604,7 @@ const TOWERS=portraitLayout
   ?[['dino',-2.8,-10.4,'left','mint'],['dino',3.8,-12.8,'right','pink'],['dino',-.2,-16,'right','white'],['dino',-5.8,-6.8,'right','orange'],['dino',6.9,-8.8,'left','green'],['dino',-10.8,-10.8,'left','yellow']]
   :[['dino',-3.7,-3.4,'left','mint'],['dino',3.7,-3.4,'right','pink'],['dino',-9,-10.2,'right','white'],['dino',9,-10.4,'left','green'],['dino',0,-12.4,'left','orange'],['dino',-4.6,-11.8,'left','yellow']],TS=3.85/950;   /* 웅크린 아이 폭의 약 2.4배 */
 /* 공룡에 오르는 아이. 오르내리는 모습이 확정된 아이만 적는다. 나머지는 방석과 풀밭에서 쉰다 */
-const CLIMBERS=['gon','ses','jam','coats/new-cheese','coats/new-mackerel','coats/new-tabby','coats/new-gray','coats/new-white'],mayRest=(k,c)=>!k.tower||CLIMBERS.includes(c.art.id);
+const CLIMBERS=['gon','ses','jam','ral','coats/new-cheese','coats/new-mackerel','coats/new-tabby','coats/new-gray','coats/new-white'],mayRest=(k,c)=>!k.tower||CLIMBERS.includes(c.art.id);
 function makeTower([kind,x,z,face,color]){
   const {rim,low,seat,foot,feet}=TOWER[kind],map=painting('tower/'+kind+'-'+color+'-'+face+'.webp'),grp=new THREE.Group(),flip=face==='left'?1:-1;map.anisotropy=4;
   const at=([px,py])=>[(px-475)*TS*flip,(foot-py)*TS],put=(m,o)=>{m.material.depthTest=false;m.renderOrder=o;scene.remove(m);grp.add(m);return m};
@@ -648,7 +648,7 @@ const SPRING={down:.36,hold:.06,push:.1,kick:.08,fly:.46,land:.2,sink:.1,back:.1
 const FORE={R:[[1.7,.222,.002],[1.72,.264,.007],[1.74,.35,.027],[1.76,.475,.056],[1.78,.636,.094],[1.79,.763,.121],[1.8,.832,.137],[1.82,1.089,.208],[1.86,1.457,.316]],L:[[1.7,.305,0],[1.72,.346,.007],[1.74,.431,.024],[1.76,.565,.053],[1.78,.736,.088],[1.79,.844,.115],[1.8,.906,.13],[1.82,1.173,.204],[1.86,1.61,.307]]};
 const SESFORE={R:[[1.7,.28,.003],[1.71,.28,.002],[1.72,.3,.005],[1.73,.345,.017],[1.74,.399,.035],[1.75,.472,.06],[1.76,.558,.089],[1.77,.659,.123],[1.78,.764,.161],[1.785,.812,.18],[1.79,.874,.204],[1.795,.931,.206],[1.8,.991,.229],[1.81,1.089,.264],[1.82,1.184,.292],[1.84,1.346,.338],[1.86,1.516,.363]],L:[[1.7,.334,.001],[1.71,.344,0],[1.72,.36,.003],[1.73,.395,.015],[1.74,.464,.034],[1.75,.527,.057],[1.76,.614,.086],[1.77,.716,.12],[1.78,.831,.16],[1.785,.879,.179],[1.79,.941,.203],[1.795,.982,.205],[1.8,1.043,.226],[1.81,1.141,.26],[1.82,1.236,.289],[1.84,1.401,.335],[1.86,1.571,.36]]};
 /* 도약 그림이 있는 아이. up: 눌렸다가 펴기 시작할 때, 눌린 그림(1.7)과 높이가 같은 서기 그림의 시각 */
-const LEAPS={gon:{fore:FORE,up:.88},ses:{fore:SESFORE,up:.837},jam:{fore:{R:[[1.7,0.25,0.005],[1.71,0.255,0.005],[1.72,0.285,0.009],[1.73,0.315,0.019],[1.74,0.374,0.036],[1.75,0.431,0.059],[1.76,0.507,0.091],[1.77,0.586,0.128],[1.78,0.673,0.172],[1.785,0.719,0.197],[1.79,0.768,0.223],[1.795,0.817,0.252],[1.8,0.856,0.278],[1.81,0.94,0.333],[1.82,1.021,0.389],[1.84,1.164,0.49],[1.86,1.225,0.547]],L:[[1.7,0.215,0],[1.71,0.225,0],[1.72,0.25,0.004],[1.73,0.29,0.014],[1.74,0.339,0.031],[1.75,0.401,0.055],[1.76,0.477,0.086],[1.77,0.576,0.128],[1.78,0.659,0.17],[1.785,0.713,0.197],[1.79,0.759,0.221],[1.795,0.803,0.247],[1.8,0.852,0.273],[1.81,0.932,0.323],[1.82,1.024,0.377],[1.84,1.168,0.468],[1.86,1.215,0.514]]},up:.837}};
+const LEAPS={ral:{fore:{R:[[1.7,0.157,0.002],[1.71,0.179,0.002],[1.72,0.202,0.006],[1.73,0.267,0.022],[1.74,0.338,0.048],[1.75,0.406,0.076],[1.76,0.446,0.102],[1.77,0.522,0.136],[1.78,0.614,0.176],[1.785,0.671,0.196],[1.79,0.716,0.216],[1.795,0.772,0.233],[1.8,0.81,0.251],[1.81,0.904,0.285],[1.82,1.002,0.319],[1.84,1.181,0.375],[1.86,1.34,0.41]],L:[[1.7,0.257,0],[1.71,0.271,0],[1.72,0.296,0.003],[1.73,0.34,0.017],[1.74,0.39,0.038],[1.75,0.457,0.066],[1.76,0.529,0.099],[1.77,0.616,0.136],[1.78,0.705,0.175],[1.785,0.75,0.193],[1.79,0.798,0.214],[1.795,0.846,0.231],[1.8,0.892,0.248],[1.81,0.98,0.283],[1.82,1.07,0.317],[1.84,1.231,0.368],[1.86,1.233,0.378]]},up:.837},gon:{fore:FORE,up:.88},ses:{fore:SESFORE,up:.837},jam:{fore:{R:[[1.7,0.25,0.005],[1.71,0.255,0.005],[1.72,0.285,0.009],[1.73,0.315,0.019],[1.74,0.374,0.036],[1.75,0.431,0.059],[1.76,0.507,0.091],[1.77,0.586,0.128],[1.78,0.673,0.172],[1.785,0.719,0.197],[1.79,0.768,0.223],[1.795,0.817,0.252],[1.8,0.856,0.278],[1.81,0.94,0.333],[1.82,1.021,0.389],[1.84,1.164,0.49],[1.86,1.225,0.547]],L:[[1.7,0.215,0],[1.71,0.225,0],[1.72,0.25,0.004],[1.73,0.29,0.014],[1.74,0.339,0.031],[1.75,0.401,0.055],[1.76,0.477,0.086],[1.77,0.576,0.128],[1.78,0.659,0.17],[1.785,0.713,0.197],[1.79,0.759,0.221],[1.795,0.803,0.247],[1.8,0.852,0.273],[1.81,0.932,0.323],[1.82,1.024,0.377],[1.84,1.168,0.468],[1.86,1.215,0.514]]},up:.837}};
 const NOSE=.3;   // 앞발이 닿을 때 앞으로 숙인 각도
 const foreAt=(fore,side,t)=>{const q=fore[side];let i=1;while(i<q.length-1&&t>q[i][0])i++;const a=q[i-1],b=q[i],u=THREE.MathUtils.clamp((t-a[0])/(b[0]-a[0]),0,1);return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]};
 const ease=(x,a=0,b=1)=>(x=THREE.MathUtils.clamp((x-a)/(b-a),0,1),x*x*(3-2*x));
@@ -679,7 +679,7 @@ const T=S.down+S.hold+S.push;
   else{
     p=Math.min(1.86,1.7+(s-T));a=THREE.MathUtils.clamp((s-T-S.kick)/S.fly,0,1);p-=.07*ease(a,.6,1);
     s-=T+S.kick+S.fly;if(s>=0){down=ease(s/S.land);p=1.79-.09*down;s-=S.land;if(s>=0){const mid=s-S.sink-S.back;tb=ease((mid+S.sink+S.back)/(S.sink+S.back));const top=leapsOf(c).up;p=mid<0?1.6999-.022*(s<S.sink?ease(s/S.sink):1-ease((s-S.sink)/S.back)):top-(top-.4)*ease(mid/S.rise);sit=mid>=S.rise}}}
-  h.a=a;h.leap={side,t:p,land:a>=1,calm:true,tb};h.u=a**1.35;h.y=1.3*(1-((a-.68)/.68)**2)*(a<1?1:0)+(a<1?0:1);if(a===0)h.y=0;
+  h.a=a;h.leap={side,t:p,land:a>=1,calm:true,tb,ts:h.s};h.u=a**1.35;h.y=1.3*(1-((a-.68)/.68)**2)*(a<1?1:0)+(a<1?0:1);if(a===0)h.y=0;
   h.tilt=.34*ease(h.s,T-.02,T+S.kick+.04)*(1-ease(a,.15,.6))-NOSE*ease(a,.45,.95)*(1-down);h.plant=ease(a,.6,1);
   if(!h.up){   /* 내려오기: 살짝 떠서 앞으로 나간 뒤 떨어진다. 뒷발로 밀 때 몸을 세우지 않고, 앞발이 먼저 닿게 숙인다 */
     h.u=a;h.y=1-a*a+.5*a*(1-a);h.tilt=-NOSE*ease(a,.1,.8)*(1-down)}
@@ -1129,6 +1129,7 @@ function changePose(c,previous,pose){
   if(c.nested||c.hop?.nest)return;   /* 집에는 걸어서 드나든다. 앉은 그림을 거치지 않는다 */
   if(c.transition?.length||!(c.art.daily||c.art.id==='ses'&&c.art.walk))return;
   const fromWalk=previous==='walk'||previous==='hop';
+  if(previous==='act'&&c.frame===54&&c.art.id==='ral'&&c.state==='idle'&&c.code){c.transition=[[c.view===104?105:109,.1]];return}
   if(previous==='act'&&c.frame===57&&c.state==='idle'&&c.code){c.transition=[[c.view===104?105:109,.3]];return}   /* 땅콩을 놓고 선 자리에서 앉는다 */
   if(previous==='act'&&c.lastTray){c.view=c.art.scratch?.view??108;return;}   /* 긁고 나서 그 위에 그대로 앉는다 */
   if(c.state==='act'&&isMouse(c.act?.g.k)&&!c.act.nut&&fromWalk&&c.art.walk){
@@ -1743,7 +1744,7 @@ function endAct(c){const a=c.act,g=a.g;
   }
   if(a.nut&&isMouse(g.k)){
     // 잡은 쥐돌이는 그 자리에 두고, 아이는 얼굴이 이어지는 자리에 엎드렸다 앉는다
-    const p=nutPath(a.nut),n=p.dir*(p.stand+p.end);[c.x,c.z]=[a.x0+a.rx*n,a.z0+a.rz*n];[g.x,g.z]=nutSpot(a.x0,a.z0,p.dir*(p.stand+p.toy));g.tx=g.x;g.tz=g.z;c.view=a.nut.endsWith('L')?104:108;saveGifts();
+    const p=nutPath(a.nut),n=p.dir*(p.stand+p.end);[c.x,c.z]=[a.x0+a.rx*n,a.z0+a.rz*n];[g.x,g.z]=nutSpot(a.x0,a.z0,p.dir*(p.stand+p.toy),-p.back);g.tx=g.x;g.tz=g.z;c.view=a.nut.endsWith('L')?104:108;saveGifts();
   }
   else if(a.nut){
     const p=nutPath(a.nut,c.art.id);[g.x,g.z]=nutSpot(c.x,c.z,p.dir*(p.toy-p.end),-p.back);g.tx=g.x;g.tz=g.z;if(p.roll)g.roll={t:0,side:a.nut,id:c.art.id,x:c.x,z:c.z};c.view=a.nut==='L'?104:108;saveGifts();
@@ -1833,7 +1834,7 @@ function updateGifts(dt){const t=uTime.value;
       // 쫓을 쪽을 보게 돌아선다. 확정 화면의 왼쪽은 쥐돌이도 뒤집혀 있다
       const to=g.nut?.endsWith('L')?-1:1;g.face??=to;g.face+=THREE.MathUtils.clamp(to-g.face,-dt*8,dt*8);
       const wide=g.size.x*(Math.abs(g.face)<.08?.08:g.face),p=using&&c.act.nut&&c.code.probe(c.act.nut,c.transition?.length?0:c.act.t);g.m.scale.set(wide,g.size.y,1);g.sh.material.opacity=.6;
-      if(p){const q=mouseAt(c.act.nut,p),a=c.act,[tx,tz]=nutSpot(a.x0,a.z0,c.dir*q.x),up=g.size.x*.18,low=g.size.y*GROUND.mouse[0];
+      if(p){const q=mouseAt(c.act.nut,p),a=c.act,[tx,tz]=nutSpot(a.x0,a.z0,c.dir*q.x,-nutPath(c.act.nut).back),up=g.size.x*.18,low=g.size.y*GROUND.mouse[0];
         g.m.scale.y*=q.flat;g.m.position.set(tx,groundH(tx,tz)+up+q.y,tz);g.m.translateX(wide*.1);g.m.rotateZ(q.turn);g.m.translateX(-wide*.1);g.m.translateY(-up-low);
         under(g.sh,tx,tz,g.sh.scale.y*.8);g.sh.position.y=.015;g.sh.material.opacity=.6*Math.max(.3,1-q.y*1.6);continue}
     }

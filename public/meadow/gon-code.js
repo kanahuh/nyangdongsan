@@ -37,8 +37,9 @@ const hindFix=(side,t)=>{const [to,...q]=hindAt[side];let i=1;while(i<q.length-1
 const mice={mR:{dir:1,k:.00143,body:1004.5,foot:1604,toy:2707.5,run:1200,roll:500,rest:.555},mL:{dir:-1,k:.001417,body:954,foot:1604,toy:2712.9,run:1200,roll:500,rest:.523},
   sR:{dir:1,k:.0064/4.585/.94,body:1203,foot:1552,toy:2545.65,from:0,run:1160,roll:560,rest:.132,caught:3.22,box:[700,1705]},sL:{dir:-1,k:.0064/4.713/.918,body:1164.6,foot:1552,toy:2510.9,from:0,run:1160,roll:560,rest:.06,caught:3.22,box:[660,1665]}};
 Object.assign(mice,{jR:{dir:1,k:.0015527,body:1323,foot:1973,toy:2407.77,from:0,run:1160,roll:560,rest:-.063,caught:3.22,tail:1.7,box:[842,1804]},jL:{dir:-1,k:.0015543,body:1329,foot:1970,toy:2442.85,from:0,run:1160,roll:560,rest:-.112,caught:3.22,tail:1.7,box:[848,1810]}});
-const hunters={gon:['mR','mL'],ses:['sR','sL'],jam:['jR','jL']},leapers=new Set(['gon','ses','jam']);   // 쥐돌이 사냥 화면이 있는 아이. from: 화면이 처음 쥐돌이에 더해 둔 거리
-export const mouseScale=id=>({ses:.493,jam:.517}[id]??.474)/.88;const mouseTime=5.4,mouseCaught=3.19;
+Object.assign(mice,{"rR":{"dir":1,"k":0.0014006,"body":1267.4,"foot":1591.7,"toy":2628.06,"from":0,"run":1160,"roll":560,"rest":0,"caught":3.22,"time":6,"back":0.125,"box":[734,1801]},"rL":{"dir":-1,"k":0.0014005,"body":1229,"foot":1592.6,"toy":2649.8,"from":0,"run":1160,"roll":560,"rest":0,"caught":3.22,"time":6,"back":0.128,"box":[696,1762]}});
+const hunters={gon:['mR','mL'],ses:['sR','sL'],jam:['jR','jL'],ral:['rR','rL']},leapers=new Set(['gon','ses','jam','ral']);   // 쥐돌이 사냥 화면이 있는 아이. from: 화면이 처음 쥐돌이에 더해 둔 거리
+export const mouseScale=id=>({ses:.493,jam:.517,ral:.466}[id]??.474)/.88;const mouseTime=5.4,mouseCaught=3.19;
 const mousePlay=side=>'hunt'+side[1];
 export const nutSides=(k,id)=>k==='peanut'?['R','L']:[...hunters[id]??hunters.gon];
 // 놀이 중 쥐돌이의 자리. x: 아이가 처음 선 자리에서 앞으로, y: 높이, turn: 구른 각도, flat: 앞발에 눌린 정도
@@ -74,6 +75,7 @@ function looks(p){return {...p,washR:p.sitR,washL:p.sitL,washF:p.sitF,petSitF:p.
 const chased=(dir,run,body,foot,reach,face,bow,wide)=>({dir,k:unit/3.95,run,body,foot,reach,face,bow,wide});
 // 랄은 귀 끝~턱이 88칸으로 다른 아이보다 작다. 45° 화면들의 얼굴은 서기와 1:1이라 배율도 하나다
 const ralStill={...still,0:'sitF',16:'sitF'},ralR=(...a)=>by(4.571,...a);
+const ralNut=(...a)=>({...chased(...a),k:unit/(4.571*.9826)});
 const LOOK={
   gon:{poses,nuts:gonNuts,low:gonLow,tray:gonTray,mug:gonMug,still,sip:{R:.88,L:.76},stride:.474,nutWide,back:nutBack,cup:1},
   jam:{poses:looks({
@@ -117,13 +119,14 @@ const LOOK={
       curlR:at(.001067,[150,1536,1001],0,-.001,[.523,.164,.926,.73]),curlL:at(.001067,[106,1514,1002],0,-.001,[.065,.206,.457,.73]),
       stretchR:ralR([104,1136,1349],[.404,.089,.621,.38],-.004),stretchL:ralR([713,1742,1352],[.397,.094,.609,.385],-.012),
       drinkR:at(.56/397.71,null,0,0,[.554,.246,.78,.631]),scratchR:ralR(null,[.55,.255,.795,.5]),scratchL:ralR(null,[.205,.255,.45,.5])}),tray:{R:[[845,1407],[0,400]],L:[[872,1407],[0,400]]},mug:{R:[1233.8,1045.8]},sip:{R:.75},cup:1,
-    low:{stretchR:[.53,.618,.774,.893],stretchL:[.226,.612,.469,.893]},still:ralStill,stride:.448,
+    low:{stretchR:[.53,.618,.774,.893],stretchL:[.226,.612,.469,.893]},still:ralStill,stride:.448,nutWide:.4725,back:0,
+    nuts:{R:ralNut(1,1292.857,-113.5,1752,652.894,[-11,549,372,946],[223,282],[-620,372,295]),L:ralNut(-1,1292.857,-161.1,1752,652.894,[-23,552,351,950],[232,286],[-655,351,315])},
     nest:{R:[.2953,.8372],L:[.7184,.8372]}}
 };
 // 땅콩에서 본 자리들: 서는 곳, 달린 뒤 아이가 쉬는 곳, 놓아 준 땅콩. 앞쪽(+)이 달리는 쪽이다
 // 발차기 화면이 확정된 아이(곤지)만 안고 눕는다. 다른 아이는 쫓기 화면의 끝처럼 일어서서 마치고, 땅콩은 앞에 놓인다
 export const nutPath=(side,id)=>{
-  if(mice[side]){const n=mice[side],stand=(n.toy-n.body)*n.k;return {dir:n.dir,stand,back:0,end:n.run*n.k+n.rest-stand,toy:n.roll*n.k,roll:false,stop:n.caught??mouseCaught,time:mouseTime,body:[1.1,1.3],tail:n.tail??1.18}}
+  if(mice[side]){const n=mice[side],stand=(n.toy-n.body)*n.k;return {dir:n.dir,stand,back:n.back??0,end:n.run*n.k+n.rest-stand,toy:n.roll*n.k,roll:false,stop:n.caught??mouseCaught,time:n.time??mouseTime,body:[1.1,1.3],tail:n.tail??1.18}}
   const l=LOOK[id]?.nuts?LOOK[id]:LOOK.gon,n=l.nuts[side],far=(n.reach-n.body)*n.k,end=n.run*n.k+(n.rest??0)-far;
   return {dir:n.dir,stand:far,back:l.back,end,toy:end+(n.kick?nutLet:far),roll:!!n.kick,stop:n.kick?nutCut:chaseStop,time:n.kick?nutCut+nutTo-nutFrom:chaseTime,body:n.kick?[1.1,1.3]:[.85,1.7],tail:.8}};
 export const nutScale=id=>(LOOK[id]??LOOK.gon).nutWide/.76,cupScale=id=>LOOK[id]?.cup??1,sipSide=(id,side)=>LOOK[id].sip[side];
@@ -258,8 +261,8 @@ export function giveCode(c){
       else if(!turning&&kind==='scratch'){if(!tray||id==='ral'&&!c.art.scratch?.coded)return false;key=c.art.scratch?.view===104?'scratchL':'scratchR';s={t:Math.min(a.t,codeTimes.scratch-.001)};frame=49}
       else if(!turning&&kind==='bowl'){if(!a.sip)return false;key='drink'+a.sip;s={t:Math.min(a.t,codeTimes.sip-.001)};frame=12}
       else if(!turning&&kind==='peanut'){if(!a.nut)return false;const lie=!!nuts[a.nut].kick&&a.t>=nutCut;key=(lie?'kick':'chase')+a.nut;s={t:lie?Math.min(a.t-nutCut+nutFrom,nutTo):Math.min(a.t,chaseTime)};frame=lie?53:57}
-      else if(!turning&&mice[a?.nut]){key=mousePlay(a.nut);s={t:Math.min(a.t,mouseTime-.001)};frame=54}
-      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land&&id==='gon'?hindFix(l.side,l.t):0,calm:l.calm,tb:l.tb};frame=54}
+      else if(!turning&&mice[a?.nut]){key=mousePlay(a.nut);s={t:Math.min(a.t,(mice[a.nut].time??mouseTime)-.001)};frame=54}
+      else if(!turning&&c.hop?.leap){const l=c.hop.leap;key='hunt'+l.side;s={t:l.t,fx:l.land&&id==='gon'?hindFix(l.side,l.t):0,calm:l.calm,tb:l.tb,ts:l.ts};frame=54}
       if(!c.goal&&!a)wanted=[];
       const nestTo=c.hop?.nest??(c.goal?.k==='house'?c.goal:null);if(nestTo){const r=nestTo.m.userData.entryRight;wanted=['walkB',r?'curlL':'curlR','walkF'];for(const k of wanted)get(k,time)}
       if(c.climbs&&leapers.has(id)){wanted=['hunt'+c.climbs,'walk'+c.climbs+'45','loaf'+c.climbs];for(const k of wanted)urgent(get(k,time),1,time)}
@@ -310,7 +313,7 @@ export function giveCode(c){
         p=q;key=was;p.used=time;}
       }else held=null;
       if(!late&&calmly&&s.blink!=null){eyeNow=key===drawnKey||eyeNow>s.blink?Math.max(s.blink,eyeNow-dt/.17):s.blink;s.blink=eyeNow}   // 바꾼 뒤에는 감은 눈에서 이어 뜬다
-      const m=p.ready,leap=frame===54?c.hop?.leap:null,mouse=leap?mice[({ses:'s',jam:'j'}[id]??'m')+leap.side]:frame===54?mice[a?.nut]:null,nut=mouse??(frame===53||frame===57?nuts[a.nut]:null),P=mouse??(nut?{k:frame===53?nut.kick:nut.k}:poses[key]),w=m.width*P.k,h=m.height*P.k;
+      const m=p.ready,leap=frame===54?c.hop?.leap:null,mouse=leap?mice[({ses:'s',jam:'j',ral:'r'}[id]??'m')+leap.side]:frame===54?mice[a?.nut]:null,nut=mouse??(frame===53||frame===57?nuts[a.nut]:null),P=mouse??(nut?{k:frame===53?nut.kick:nut.k}:poses[key]),w=m.width*P.k,h=m.height*P.k;
       // 쉬는 그림은 1초에 서른 번이면 충분하다. 걷기와 놀이는 매번 그린다
       if(key!==drawnKey||going||amount>0||a||time-drawnAt>=1/31||id!=='gon'&&frame===54&&!!c.hop?.leap){m.shot(s);drawnAt=time;drawnKey=key}p.seen=time;
       let x,y,put=null;
